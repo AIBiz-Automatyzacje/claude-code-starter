@@ -259,7 +259,7 @@ test('pierwsza instalacja uruchamia doctor projektu, kolejny sync — nie', () =
     git(zrodlo, ['commit', '-q', '-m', 'doctor'])
 
     const pierwszy = sync(zrodlo, projekt)
-    assert.match(pierwszy, new RegExp(`DOCTOR-ATRAPA ${projekt}`))
+    assert.ok(pierwszy.includes(`DOCTOR-ATRAPA ${projekt}`), pierwszy)
     assert.match(pierwszy, /DOCTOR_KOD: 1/)
 
     writeFileSync(join(zrodlo, '.claude', 'settings.json'), '{"a":1}\n')
@@ -408,7 +408,8 @@ test('profil z szablon.repo: sync klonuje to repo i zapisuje jego SHA', () => {
     assert.equal(w.status, 0, w.stdout + w.stderr)
     assert.match(w.stdout, /APPLIED: zaaplikowano zmiany\./)
     assert.equal(readFileSync(join(projekt, '.claude', '.template-version'), 'utf8').trim(), git(zrodlo, ['rev-parse', 'HEAD']))
-    assert.equal(readFileSync(join(projekt, '.claude', 'workflows', 'dev-x-wf.js'), 'utf8'), "export const meta = { name: 'dev-x-wf' }\nlog('zażółć')\n")
+    // Fixture bez .gitattributes: na Windows z core.autocrlf=true klon ma CRLF (LF pilnuje test klonu z .claude/.gitattributes).
+    assert.equal(readFileSync(join(projekt, '.claude', 'workflows', 'dev-x-wf.js'), 'utf8').replace(/\r\n/g, '\n'), "export const meta = { name: 'dev-x-wf' }\nlog('zażółć')\n")
   } finally {
     rmSync(zrodlo, { recursive: true, force: true })
     rmSync(projekt, { recursive: true, force: true })

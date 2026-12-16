@@ -12,6 +12,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { commit, git, noweRepo, usun, zapisz } from '../../../scripts/bramki/__tests__/repo-testowe.mjs'
+import { polecenie } from '../../../scripts/system/platforma.mjs'
 
 const BRAMKI = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SKRYPT = resolve(BRAMKI, '..', '..', 'scripts', 'bramki', 'bramki.mjs')
@@ -61,7 +62,7 @@ function projekt() {
 
 /** @param {string} repo @param {string[]} pliki @returns {{ regula: string | null, poziom: number }[]} */
 function lint(repo, pliki) {
-  const p = spawnSync(join(repo, 'node_modules', '.bin', 'eslint'), ['--format', 'json', ...pliki], { cwd: repo, encoding: 'utf8' })
+  const p = spawnSync(...polecenie(join(repo, 'node_modules', '.bin', 'eslint'), ['--format', 'json', ...pliki]), { cwd: repo, encoding: 'utf8' })
   /** @type {{ messages: { ruleId: string | null, severity: number }[] }[]} */
   const raport = JSON.parse(p.stdout)
   return raport.flatMap((r) => r.messages.map((m) => ({ regula: m.ruleId, poziom: m.severity })))
@@ -256,7 +257,7 @@ test('eslint.config.ts z szablonu przechodzi tsc (projekt z *.config.ts w includ
         include: ['eslint.config.ts'],
       }),
     })
-    const p = spawnSync(join(repo, 'node_modules', '.bin', 'tsc'), ['-p', 'tsconfig.konfiguracja.json'], { cwd: repo, encoding: 'utf8' })
+    const p = spawnSync(...polecenie(join(repo, 'node_modules', '.bin', 'tsc'), ['-p', 'tsconfig.konfiguracja.json']), { cwd: repo, encoding: 'utf8' })
     assert.equal(p.status, 0, p.stdout + p.stderr)
   } finally {
     usun(repo)
