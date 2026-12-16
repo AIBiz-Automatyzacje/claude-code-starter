@@ -1,0 +1,3 @@
+# Skrypty powloki i pliki czytane przez maszynerie maja konce linii LF takze na Windows: Git for Windows (core.autocrlf=true)
+# zapisalby je z CRLF, a bash nie uruchomi wtedy doctora ani hookow. Plik lezy w .claude/, wiec /sync-template przenosi go do projektow.
+* text=auto eol=lf

@@ -19,6 +19,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'n
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { bezCr, zUkosnikami } from '../system/platforma.mjs'
 import { pozycjaBajtuSterujacego } from '../wiedza/walidacja.mjs'
 
 import { kontraktBota, ostrzezeniaSynca } from '../pr/kontrakt-bota.mjs'
@@ -48,12 +49,12 @@ function git(projekt, argumenty) {
 function plikiRekurencyjnie(katalog) {
   if (!existsSync(katalog)) return []
   return readdirSync(katalog, { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name !== '.DS_Store')
-    .map((d) => relative(katalog, join(d.parentPath, d.name)))
+    .map((d) => zUkosnikami(relative(katalog, join(d.parentPath, d.name))))
 }
 
 /** @param {string} tekst @returns {boolean} */
 function maPaths(tekst) {
-  const fm = /^---\n([\s\S]*?)\n---/.exec(tekst)
+  const fm = /^---\n([\s\S]*?)\n---/.exec(bezCr(tekst))
   return Boolean(fm && /^paths:/m.test(fm[1] ?? ''))
 }
 

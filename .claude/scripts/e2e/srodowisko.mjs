@@ -15,10 +15,10 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 
 import { bramkaMigrationsSum } from '../bramki/migrations-sum.mjs'
+import { KATALOG_TYMCZASOWY } from '../system/platforma.mjs'
 import { adresHttp, HOSTY_LOKALNE } from './adres.mjs'
 import { markerBazy, seedyZMarkerem, TABELA_MARKERA } from './marker.mjs'
 import { PROFIL } from '../stack/profil.mjs'
@@ -38,7 +38,7 @@ const LIMIT_STARTU_SEK = 90
 const MAKS_STARTU_SEK = 500
 // Log i plik PID serwera. Na Windows `/tmp` w Node to C:\tmp (zwykle nie istnieje), a `/tmp` Git Basha agentow to katalog
 // tymczasowy uzytkownika — os.tmpdir() trafia w ten sam katalog z obu stron.
-export const KATALOG_PLIKOW_SERWERA = process.platform === 'win32' ? tmpdir() : '/tmp'
+export const KATALOG_PLIKOW_SERWERA = KATALOG_TYMCZASOWY
 
 /**
  * @typedef {{ url: string, zdrowie: string, zdrowieTresc: string | null, port: number, lokalny: boolean, start: string, limitSek: number, log: string, pid: string,

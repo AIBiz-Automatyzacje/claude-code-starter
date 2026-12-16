@@ -17,6 +17,23 @@ const plan = (cialo, fm = 'design_md: null\nfigma_spec: null\nfigma_screens: {}\
 
 const TABELA = '| Akcja | Plik | Linie dziś → po | Wymiary | Werdykt |\n|---|---|---|---|---|\n'
 
+test('plan z koncami linii CRLF (kopia robocza na Windows) daje to samo co z LF', () => {
+  const md = plan(`### Faza 1 — A
+
+**Zależy od:** Brak
+
+- [ ] **IU-1: Pierwsza**
+
+**Pliki:**
+
+${TABELA}| Stwórz | \`src/a.ts\` | 0 → 10 | — | nowy |
+
+**Delegate to:** feature-builder-data
+`, 'design_md: null\nfigma_spec: null\nfigma_screens: {}\noperator_prep: docs/operator/x.md')
+  assert.equal(parsujPlan(md).fazy[0]?.iu[0]?.pliki[0]?.sciezka, 'src/a.ts')
+  assert.deepEqual(parsujPlan(md.replace(/\n/g, '\r\n')), parsujPlan(md))
+})
+
 test('naglowek IU z dopiskiem po ** i z myslnikiem: jednostki nie sklejaja sie, pola nie nadpisuja poprzedniej', () => {
   const p = parsujPlan(plan(`### Faza 1 — A
 

@@ -2,6 +2,8 @@
 
 import { spawnSync } from 'node:child_process'
 
+import { polecenie } from '../system/platforma.mjs'
+
 // Raport ESLint/knip/Strykera na duzym projekcie ma kilka MB JSON.
 const BUFOR_WYJSCIA = 64 * 1024 * 1024
 
@@ -21,7 +23,7 @@ const BUFOR_WYJSCIA = 64 * 1024 * 1024
  */
 export function uruchom(bin, argumenty, o) {
   const start = performance.now()
-  const p = spawnSync(bin, argumenty, {
+  const p = spawnSync(...polecenie(bin, argumenty), {
     cwd: o.cwd,
     env: o.env ?? process.env,
     encoding: 'utf8',

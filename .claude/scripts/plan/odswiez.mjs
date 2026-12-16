@@ -19,6 +19,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { bezCr } from '../system/platforma.mjs'
 import { parsujPlan } from './plan-techniczny.mjs'
 import { sprawdzPlan } from './walidacja-planu.mjs'
 import { checkboxyIu, naglowekFazy, wierszFazy } from './zadanie.mjs'
@@ -269,7 +270,7 @@ export function odswiezZadanie(projekt, zadanie, opcje = {}) {
   const plikZadan = nazwy.find((n) => n.endsWith('-zadania.md'))
   const plikPlanu = nazwy.find((n) => n.endsWith('-plan.md'))
   if (!plikZadan || !plikPlanu) return odmow(w, `w ${zadanie} nie ma plików <zadanie>-zadania.md i <zadanie>-plan.md`)
-  const zadania = readFileSync(join(katalog, plikZadan), 'utf8')
+  const zadania = bezCr(readFileSync(join(katalog, plikZadan), 'utf8'))
   const sciezkaPlanu = /^Plan techniczny: `([^`]+)`/m.exec(zadania)?.[1] ?? null
   if (!sciezkaPlanu || !existsSync(join(projekt, sciezkaPlanu))) return odmow(w, 'plik zadań nie wskazuje istniejącego planu technicznego (linia „Plan techniczny:”)')
   w.plan = sciezkaPlanu
@@ -305,7 +306,7 @@ export function odswiezZadanie(projekt, zadanie, opcje = {}) {
   const pula = new Map()
   usun(linie, stare, nowe, w, pula, opcje.pominBrakujace === true)
   dodaj(linie, stare, nowe, w, pula)
-  const liniePlanu = readFileSync(join(katalog, plikPlanu), 'utf8').split('\n')
+  const liniePlanu = bezCr(readFileSync(join(katalog, plikPlanu), 'utf8')).split('\n')
   for (const f of nowe) {
     const stary = stare.find((s) => s.numer === f.numer)?.wiersz
     if (!stary || stary === f.wiersz) continue

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
 
+import { zUkosnikami } from '../system/platforma.mjs'
 import { czytajFrontmatter } from './frontmatter.mjs'
 import { POLA_WIEDZY, POLE_BRAMKI, WAGI, czyZawsze, walidujWpis } from './walidacja.mjs'
 
@@ -87,7 +88,7 @@ export function wczytajWpisy(projekt, pliki) {
   /** @type {{ wpisy: Wpis[], bezPol: string[], niepoprawne: { plik: string, bledy: string[] }[] }} */
   const wynik = { wpisy: [], bezPol: [], niepoprawne: [] }
   if (!existsSync(katalog)) return wynik
-  const md = readdirSync(katalog, { recursive: true, encoding: 'utf8' })
+  const md = readdirSync(katalog, { recursive: true, encoding: 'utf8' }).map((p) => zUkosnikami(p))
     .filter((p) => p.endsWith('.md') && !p.split('/').includes(ARCHIWUM)).sort()
   for (const wzgledna of md) {
     const plik = `${KATALOG_SOLUTIONS}/${wzgledna}`

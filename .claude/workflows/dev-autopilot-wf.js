@@ -689,7 +689,7 @@ ${BLOK_DLUGIE_KOMENDY}
    ZAKAZ \`supabase db query -f\` jako fallbacku: CLI wysyla plik jako JEDNO prepared statement, wiec
    seed z \`begin; do $$ ... $$; commit;\` pada na "cannot insert multiple commands into a prepared
    statement" (42601) — to narzedzie do jednozdaniowych sprawdzen, nie do seedow. Brak psql ->
-   status "niepowodzenie" z instrukcja instalacji w detal (brew install libpq / apt install postgresql-client).
+   status "niepowodzenie" z instrukcja instalacji w detal (brew install libpq / apt install postgresql-client / Windows: scoop install postgresql).
    Bledy duplikatow przy nieidempotentnym seedzie odnotuj, nie failuj.
 4. KONTO TESTOWE: sprawdz czy user E2E_TEST_EMAIL istnieje (GET /auth/v1/admin/users przez
    service_role). Brak -> utworz (POST /auth/v1/admin/users, email_confirm:true, haslo E2E_TEST_PASSWORD).
@@ -1010,14 +1010,16 @@ K-6 (P1 naprawiane przez fix: ${p1.length ? p1.join(', ') : 'brak — zwroc test
 test dodany przez fix i uruchom go na rodzicu najstarszego commita fixa. Worktree: \`git worktree add --detach ${worktree} <najstarszy>^\`
 (gdy katalog zostal z poprzedniego przebiegu, najpierw \`git worktree remove --force ${worktree}\`), skopiuj do niego plik testu
 z HEAD, dowiaz zaleznosci (\`ln -s "$(git rev-parse --show-toplevel)/node_modules" ${worktree}/node_modules\`, w monorepo takze
-node_modules pakietu z testem), uruchom sam ten plik testu komenda testow z package.json, na koniec
+node_modules pakietu z testem; Windows: \`ln -s\` kopiuje caly katalog, wiec worktree zakladasz w
+.git/kontrola-fixa-faza-${numerFazy} zamiast w /tmp i nic nie dowiazujesz, node znajdzie node_modules repo), uruchom sam ten plik testu komenda testow z package.json, na koniec
 \`git worktree remove --force ${worktree}\`. Wpis: {finding: plik:linia P1, test: plik testu albo null, czerwonyPrzedPoprawka:
 czy test padl na kodzie sprzed poprawki}. Czy wpis jest pozycja, liczy orkiestrator.
 K-7: wypisz pliki commitow fixa, ktorych nie wskazuje zaden finding z listy ani test do niego. Zmiana w takim pliku to
 pozycja do cofniecia. Pliki w ${sciezka}/ pomin: checkboxy, zwiniecie "Do poprawy" i known-issues to ksiegowosc zlecona fixowi.
 
 Bramki mechaniczne na plikach fixa (drzewo robocze = stan po fixie):
-\`node .claude/scripts/bramki/bramki.mjs --baza <najstarszy>^ > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}.
+\`node .claude/scripts/bramki/bramki.mjs --baza <najstarszy>^ > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
+(Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`).
 Kazde trafienie bramki ze statusem porazka to pozycja w bramki.pozycje, opis "<bramka>: <regula> — <opis>" (migracje
 i migracjeSuma = edycja wypchnietej migracji). Status blad, brak i pominieta wpisz w bramki.sprawdzono; ostrzezenia
 eslint i trafienia strykera pomijasz.

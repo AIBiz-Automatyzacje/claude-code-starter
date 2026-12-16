@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 
+import { zUkosnikami } from '../system/platforma.mjs'
+
 // Duzy diff fazy (lockfile, wygenerowane typy) nie moze wywrocic bramek limitem bufora.
 const BUFOR_GITA = 64 * 1024 * 1024
 
@@ -89,13 +91,14 @@ export function zmianyFazy(repo, baza) {
 
 /**
  * Sciezka z raportu narzedzia (bezwzgledna albo wzgledna) jako sciezka wzgledem projektu. Obie strony po realpath:
- * na macOS katalog tymczasowy /var to dowiazanie do /private/var, a narzedzia raportuja rozne warianty.
+ * na macOS katalog tymczasowy /var to dowiazanie do /private/var, a narzedzia raportuja rozne warianty. Wynik z `/` jak sciezki
+ * z gita — z `\` z Windows trafienia ESLint nie pasowaly do linii fazy i bramka przechodzila po cichu.
  * @param {string} projekt
  * @param {string} sciezka
  * @returns {string}
  */
 export function wzgledna(projekt, sciezka) {
-  if (!isAbsolute(sciezka)) return sciezka
+  if (!isAbsolute(sciezka)) return zUkosnikami(sciezka)
   const prawdziwa = (/** @type {string} */ s) => (existsSync(s) ? realpathSync(s) : s)
-  return relative(prawdziwa(projekt), prawdziwa(sciezka))
+  return zUkosnikami(relative(prawdziwa(projekt), prawdziwa(sciezka)))
 }

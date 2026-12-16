@@ -45,6 +45,8 @@ function srodowisko() {
     }
     symlinkSync(process.execPath, join(bin, 'node'))
   }
+  // Znany plan konta: bez niego wiersz Dynamic Workflows dodaje uwage do kazdego testu.
+  writeFileSync(join(dom, '.claude.json'), '{"oauthAccount":{"organizationType":"claude_max"}}')
   atrapa(bin, 'git', 'echo "git version 2.39.5"')
   atrapa(bin, 'gh', '[ "$1" = auth ] && exit 0; echo "gh version 2.80.0"')
   return { katalog, projekt, dom, bin }
@@ -290,19 +292,58 @@ test('plugin wylaczony w settings.local.json → nie dotyczy (lokalny plik wygry
   assert.equal(wiersz(w.stdout, 'plugin figma@claude-plugins-official')[1], 'UWAGA')
 }))
 
-test('Dynamic Workflows: domyslnie wlaczone; enableWorkflows false w ustawieniach usera → BRAK; local wygrywa', () => zSrodowiskiem((s) => {
-  assert.deepEqual(wiersz(doctor(s).stdout, 'Dynamic Workflows').slice(1, 3), ['OK', 'włączone (domyślnie)'])
+// Kursant na Pro (2026-12-15) dostal „OK, wlaczone (domyslnie)” i sesje bez narzedzia Workflow: domyslna zalezy od planu.
+test('Dynamic Workflows bez ustawienia: Pro → BRAK z naprawa, inny plan → OK, plan nieznany → UWAGA bez blokady', () => zSrodowiskiem((s) => {
+  json(s.dom, '.claude.json', { oauthAccount: { organizationType: 'claude_pro' } })
+  const pro = doctor(s)
+  assert.notEqual(pro.status, 0)
+  const w = wiersz(pro.stdout, 'Dynamic Workflows')
+  assert.deepEqual(w.slice(1, 3), ['BRAK', 'wyłączone: plan Pro ma je domyślnie wyłączone'])
+  assert.match(w[3], /"enableWorkflows": true w \.claude\/settings\.json .*\/sync-template/)
 
+  json(s.dom, '.claude.json', { oauthAccount: { organizationType: 'claude_max' } })
+  assert.deepEqual(wiersz(doctor(s).stdout, 'Dynamic Workflows').slice(1, 3), ['OK', 'włączone (domyślnie, konto claude_max)'])
+
+  rmSync(join(s.dom, '.claude.json'))
+  const nieznany = doctor(s)
+  assert.equal(nieznany.status, 0)
+  assert.equal(wiersz(nieznany.stdout, 'Dynamic Workflows')[1], 'UWAGA')
+}))
+
+test('Dynamic Workflows: ustawienia szablonu wlaczaja je na Pro i przy wylaczonych na koncie', () => zSrodowiskiem((s) => {
+  const szablon = JSON.parse(readFileSync(resolve(REPO_DOCTORA, '..', '..', 'settings.json'), 'utf8'))
+  assert.equal(szablon.enableWorkflows, true)
+  json(s.dom, '.claude.json', { oauthAccount: { organizationType: 'claude_pro' } })
+  json(s.dom, '.claude/settings.json', { enableWorkflows: false })
+  json(s.projekt, '.claude/settings.json', { enableWorkflows: szablon.enableWorkflows })
+  assert.deepEqual(wiersz(doctor(s).stdout, 'Dynamic Workflows').slice(1, 3), ['OK', 'włączone (enableWorkflows: true)'])
+}))
+
+test('Dynamic Workflows: enableWorkflows false w ustawieniach usera → BRAK; local wygrywa', () => zSrodowiskiem((s) => {
   json(s.dom, '.claude/settings.json', { enableWorkflows: false })
   const wylaczone = doctor(s)
   assert.notEqual(wylaczone.status, 0)
   const w = wiersz(wylaczone.stdout, 'Dynamic Workflows')
   assert.equal(w[1], 'BRAK')
   assert.ok(w[2].includes(join(s.dom, '.claude', 'settings.json')), w[2])
-  assert.match(w[3], /\/config/)
+  assert.match(w[3], /usuń enableWorkflows: false z tego pliku/)
 
   json(s.projekt, '.claude/settings.local.json', { enableWorkflows: true })
   assert.equal(doctor(s).status, 0)
+}))
+
+test('Windows (Git Bash): braki dostaja komendy winget i scoop, zadnego brew', () => zSrodowiskiem((s) => {
+  rmSync(join(s.bin, 'gh'))
+  plik(s.projekt, '.claude/hooks/z-jq.sh', '#!/bin/sh\njq -r .session_id\n')
+  plik(s.projekt, 'Dockerfile', 'FROM node:22-alpine\n')
+  mkdirSync(join(s.projekt, 'supabase'))
+  const w = doctor(s, { DOCTOR_OSTYPE: 'msys' })
+  assert.equal(wiersz(w.stdout, 'gh')[3], 'winget install --id GitHub.cli -e, potem: gh auth login')
+  assert.equal(wiersz(w.stdout, 'jq')[3], 'winget install --id jqlang.jq -e')
+  assert.equal(wiersz(w.stdout, 'docker')[3], 'winget install --id Docker.DockerDesktop -e')
+  assert.match(wiersz(w.stdout, 'supabase')[3], /scoop install supabase/)
+  // README kieruje do PowerShell, a wersja 5.1 nie zna `&&`.
+  assert.doesNotMatch(w.stdout, /brew|&&/)
 }))
 
 test('telemetria swieza (zapis < 24 h) → OK bez skanu', () => zSrodowiskiem((s) => {

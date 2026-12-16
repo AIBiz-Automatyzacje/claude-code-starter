@@ -4,7 +4,7 @@
 // start E2E konczyl sie „komenda startu nie wystartowala”, zanim pipeline sprawdzil kod wyjscia (projekt od zera = STOP zamiast
 // `odroczone`). Czas startu procesu czytamy z PowerShella w ISO 8601 UTC — format niezalezny od locale sesji (jak locale C w `ps`).
 // Port: Get-NetTCPConnection (stan Listen jako enum, nie lokalizowany tekst netstata). Zatrzymanie: `taskkill /T /F` — cale drzewo
-// procesow (cmd.exe z shell: true -> npm -> vite), bo potomek bez rodzica trzymalby port jak w P19.
+// procesow (cmd.exe z shell: true -> npm -> serwer aplikacji), bo potomek bez rodzica trzymalby port jak w P19.
 
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
@@ -20,9 +20,16 @@ const LIMIT_PID_STARTU_MS = 20000
 const argumentyPs = (skrypt) => ['-NoProfile', '-NonInteractive', '-EncodedCommand',
   Buffer.from(`$ProgressPreference = 'SilentlyContinue'; ${skrypt}`, 'utf16le').toString('base64')]
 
+/**
+ * Srodowisko bez PSModulePath: `claude` uruchomiony z PowerShell 7 przekazuje swoja sciezke modulow do powershell.exe 5.1, ktory ich
+ * nie laduje, i Start-Process, Get-Process oraz Get-NetTCPConnection nie istnieja (about_PSModulePath). Bez zmiennej 5.1 bierze domyslna.
+ * @param {NodeJS.ProcessEnv} env @returns {NodeJS.ProcessEnv}
+ */
+export const envPowershella = (env) => Object.fromEntries(Object.entries(env).filter(([klucz]) => klucz.toLowerCase() !== 'psmodulepath'))
+
 /** @param {string} skrypt @returns {{ ok: boolean, wyjscie: string }} wynik PowerShella; ok = false przy braku programu albo kodzie != 0 */
 function powershell(skrypt) {
-  const w = spawnSync('powershell.exe', argumentyPs(skrypt), { encoding: 'utf8', windowsHide: true })
+  const w = spawnSync('powershell.exe', argumentyPs(skrypt), { encoding: 'utf8', windowsHide: true, env: envPowershella(process.env) })
   return { ok: !w.error && w.status === 0, wyjscie: (w.stdout ?? '').trim() }
 }
 
@@ -95,7 +102,7 @@ export function uruchomWTleWindows({ projekt, start, log, env }) {
     'exit $p.ExitCode',
   ].join('; ')
   const proces = spawn('powershell.exe', argumentyPs(polecenie), {
-    cwd: projekt, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env,
+    cwd: projekt, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: envPowershella(env),
   })
   let bledy = ''
   proces.stderr?.on('data', (dane) => { bledy += String(dane) })

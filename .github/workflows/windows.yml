@@ -1,0 +1,39 @@
+# Testy maszynerii na prawdziwym Windows (zgłoszenie kursanta 2026-12-15: autopilot nie ruszał na Windows 11). Osobny workflow, nie job
+# w maszyneria.yml: publikuj-mobile.yml czeka na wynik `maszyneria`, a część testów repo zakłada POSIX, więc czerwony wynik tutaj
+# nie może zatrzymać publikacji. Zakres: skrypty, od których zależy start autopilota w projekcie kursanta.
+name: windows
+
+on:
+  push:
+    branches: [main, 'popr/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  skrypty:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Doctor uruchamia się w Git Bash
+        run: bash .claude/scripts/doctor/doctor.sh || test $? -eq 1
+      - name: Testy skryptów
+        run: >-
+          node --test
+          '.claude/scripts/system/__tests__/*.test.mjs'
+          '.claude/scripts/doctor/__tests__/doctor.test.mjs'
+          '.claude/scripts/bramki/__tests__/*.test.mjs'
+          '.claude/scripts/dossier/__tests__/*.test.mjs'
+          '.claude/scripts/e2e/__tests__/srodowisko.test.mjs'
+          '.claude/scripts/plan/__tests__/*.test.mjs'

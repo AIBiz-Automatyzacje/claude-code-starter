@@ -1,6 +1,8 @@
 // Frontmatter plikow docs/solutions/ (PLAN-POPRAWY P10): odczyt i zapis podzbioru YAML, ktorego uzywaja solutions
 // (skalary, cudzyslowy, listy blokowe i inline). Bez biblioteki YAML: skrypt dziala w projekcie, ktory jej nie ma.
-// Zapis dotyka tylko podanych pol — reszta naglowka i tresc zostaja bajt w bajt.
+// Zapis dotyka tylko podanych pol — reszta naglowka i tresc zostaja bez zmian (konce linii: LF).
+
+import { bezCr } from '../system/platforma.mjs'
 
 const ZNACZNIK = '---'
 const KLUCZ = /^([A-Za-z_][\w-]*):(?:\s(.*))?$/
@@ -36,7 +38,8 @@ function wartosc(surowa) {
  * @returns {Naglowek | null} pola naglowka, linie pliku i indeks linii zamykajacej; null gdy pliku nie otwiera `---`
  */
 function naglowek(tekst) {
-  const linie = tekst.split('\n')
+  // CRLF kopii roboczej na Windows: `---\r` nie otwieral naglowka i regula po cichu znikala z wiedzy projektu.
+  const linie = bezCr(tekst).split('\n')
   if (linie[0] !== ZNACZNIK) return null
   const zamkniecie = linie.indexOf(ZNACZNIK, 1)
   if (zamkniecie === -1) return null

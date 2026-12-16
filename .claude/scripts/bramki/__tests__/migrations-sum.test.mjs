@@ -56,6 +56,22 @@ test('przejscie -> edycja migracji z sumy -> porazka migrations-sum -> przejscie
   }
 })
 
+test('konce linii kopii roboczej (CRLF z Git for Windows) nie sa zmiana migracji ani sumy; zmiana tresci z CRLF nadal porazka', () => {
+  const repo = noweRepo()
+  try {
+    zapisz(repo, { [`supabase/migrations/${A}`]: 'create table oferty (\n  id int\n);\n' })
+    dopiszSume(repo)
+    const suma = readFileSync(join(repo, SUMA), 'utf8')
+    zapisz(repo, { [`supabase/migrations/${A}`]: 'create table oferty (\r\n  id int\r\n);\r\n', [SUMA]: suma.replace(/\n/g, '\r\n') })
+    const crlf = bramkaMigrationsSum(repo)
+    assert.deepEqual([crlf.status, crlf.powod], ['ok', undefined])
+    zapisz(repo, { [`supabase/migrations/${A}`]: 'create table oferty (\r\n  id bigint\r\n);\r\n' })
+    assert.equal(bramkaMigrationsSum(repo).status, 'porazka')
+  } finally {
+    usun(repo)
+  }
+})
+
 test('dopiszSume dopisuje tylko nowe migracje i nigdy nie nadpisuje istniejacego wpisu', () => {
   const repo = noweRepo()
   try {

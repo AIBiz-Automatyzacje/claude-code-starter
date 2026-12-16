@@ -1,6 +1,7 @@
 // Plan techniczny z dev-plan (PLAN-POPRAWY P13): frontmatter, fazy i Implementation Units z polami, ktore generator
 // przepisuje do docs/active/, a walidacja sprawdza. Linie w blokach ``` nie sa naglowkami ani polami.
 
+import { bezCr } from '../system/platforma.mjs'
 import { bezPlaceholdera, jednostka, pole } from './pola-iu.mjs'
 import { sekcjaCzesci } from './czesci-pr.mjs'
 import { rejestrStalych } from './rejestr-stalych.mjs'
@@ -102,7 +103,7 @@ function wymagania(md) {
  * @returns {Plan}
  */
 export function parsujPlan(md) {
-  const wszystkie = md.split('\n')
+  const wszystkie = bezCr(md).split('\n')
   const { pola, koniec } = frontmatter(wszystkie)
   /** @type {Faza[]} */
   const fazy = []

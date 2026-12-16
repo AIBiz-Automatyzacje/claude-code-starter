@@ -122,7 +122,7 @@ async function start(projekt, o) {
   for (const f of ['kolejka.jsonl', 'dostarczone.jsonl']) rmSync(join(stan, f), { force: true })
   const log = openSync(join(stan, 'serwer.log'), 'w')
   const dziecko = spawn(process.execPath, [fileURLToPath(import.meta.url), 'serwer', '--projekt', projekt, '--smoke', smoke, '--aplikacja', aplikacja.origin, '--port', String(p), '--zgloszenia', zgloszenia], {
-    detached: true, stdio: ['ignore', log, log], env: { ...process.env, MAKIETA_TOKEN: token },
+    detached: true, windowsHide: true, stdio: ['ignore', log, log], env: { ...process.env, MAKIETA_TOKEN: token },
   })
   closeSync(log)
   /** @type {number | string | null} */

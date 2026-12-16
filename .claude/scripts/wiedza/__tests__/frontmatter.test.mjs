@@ -34,6 +34,10 @@ test('czytajFrontmatter: skalary, cudzyslowy, listy blokowe i inline', () => {
   assert.deepEqual(f.pola.tags, ['a', 'b'])
 })
 
+test('czytajFrontmatter: CRLF (kopia robocza na Windows) czytane jak LF', () => {
+  assert.deepEqual(czytajFrontmatter(SOLUTION.replace(/\n/g, '\r\n')), czytajFrontmatter(SOLUTION))
+})
+
 test('czytajFrontmatter: plik bez naglowka albo bez zamkniecia = null', () => {
   assert.equal(czytajFrontmatter('# Tytul\n\ntresc'), null)
   assert.equal(czytajFrontmatter('---\ntitle: x\n# brak zamkniecia'), null)

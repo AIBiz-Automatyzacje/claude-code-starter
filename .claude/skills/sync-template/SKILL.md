@@ -64,6 +64,8 @@ Skrypt wypisuje ustrukturyzowany raport, który streszczasz userowi po polsku:
 - `APPLIED: …` → potwierdź, że zmiany zaaplikowano.
 - `BACKUP: <ścieżka>` → podaj userowi tę ścieżkę jako punkt odwrotu (tam są
   poprzednie wersje nadpisanych/usuniętych plików).
+- Po `APPLIED` powiedz userowi, żeby zacommitował **cały** folder `.claude/` (bez `.claude/.backups/`), nie wybrane pliki. Na Windows
+  pierwszy sync zmienia też same końce linii, a pominięty plik zostawia brudne drzewo i zatrzymuje autopilota.
 - `NOWA SESJA: …` → przekaż userowi dosłownie jako ostatnie zdanie raportu: instrukcje i skille
   są buforowane w sesji, więc `/dev-autopilot-wf` uruchomiony w tej sesji działałby na starej
   maszynerii.
