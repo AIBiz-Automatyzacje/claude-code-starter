@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 
 const PLIK_MARKERA = join('.claude', '.template-version')
 const PLIK_HASHY = join('.claude', '.template-hashes')
@@ -41,7 +41,7 @@ function dzieciZmienione(repo, hashe, glowny, startMs) {
   if (!existsSync(katalog)) return false
   return readdirSync(katalog)
     .filter((n) => n.endsWith('-wf.js'))
-    .map((n) => join(KATALOG_WORKFLOWOW, n))
+    .map((n) => posix.join(KATALOG_WORKFLOWOW, n))
     .filter((sciezka) => sciezka !== glowny)
     .some((sciezka) => {
       const pelna = join(repo, sciezka)
@@ -63,7 +63,7 @@ export function wersjaSzablonu(we) {
   const marker = existsSync(plikMarkera) ? readFileSync(plikMarkera, 'utf8').trim() || null : null
   const hashe = hasheSzablonu(we.repo)
   if (!hashe || !we.workflowName) return { marker, skrypt_sha: skryptSha, zgodny: null, dzieci_zmienione: null }
-  const glowny = join(KATALOG_WORKFLOWOW, `${we.workflowName}.js`)
+  const glowny = posix.join(KATALOG_WORKFLOWOW, `${we.workflowName}.js`)
   const hashGlownego = hashe.get(glowny)
   return {
     marker,

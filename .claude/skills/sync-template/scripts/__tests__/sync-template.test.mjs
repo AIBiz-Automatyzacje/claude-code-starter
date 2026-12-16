@@ -3,7 +3,7 @@
 // (`run.szablon.zgodny`). Hash repo projektu tego nie mowi — 33/55 runow autopilota puscilo skrypt spoza historii szablonu.
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -225,6 +225,28 @@ test('sync, ktory zmienil .claude/, konczy sie komunikatem o nowej sesji; UP_TO_
   }
 })
 
+// Windows 2026-12-15: Git for Windows (core.autocrlf=true) klonowal szablon z CRLF i bash nie uruchamial doctora ani hookow.
+test('klon z core.autocrlf=true: .claude/.gitattributes trzyma LF w skryptach i trafia do projektu', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    execFileSync('cp', [resolve(dirname(SKRYPT), '..', '..', '..', '.gitattributes'), join(zrodlo, '.claude', '.gitattributes')])
+    mkdirSync(join(zrodlo, '.claude', 'hooks'), { recursive: true })
+    writeFileSync(join(zrodlo, '.claude', 'hooks', 'h.sh'), '#!/bin/bash\necho ok\n')
+    git(zrodlo, ['add', '.'])
+    git(zrodlo, ['commit', '-q', '-m', 'lf'])
+    const galaz = execFileSync('git', ['-C', zrodlo, 'branch', '--show-current'], { encoding: 'utf8' }).trim()
+    const env = { ...process.env, PROJECT_DIR: projekt, TEMPLATE_REPO_URL: `file://${zrodlo}`, TEMPLATE_BRANCH: galaz,
+      GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'true' }
+    execFileSync('bash', [SKRYPT], { env, encoding: 'utf8' })
+    assert.equal(readFileSync(join(projekt, '.claude', 'hooks', 'h.sh'), 'utf8'), '#!/bin/bash\necho ok\n')
+    assert.ok(existsSync(join(projekt, '.claude', '.gitattributes')))
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
 // P2: pierwsza instalacja (brak .template-version) uruchamia doctor z projektu — brak narzedzia wychodzi przed pierwszym
 // runem. Wynik doctora nie zmienia kodu wyjscia syncu (sync sie udal); kolejne synci doctora nie wolaja.
 test('pierwsza instalacja uruchamia doctor projektu, kolejny sync — nie', () => {
@@ -237,7 +259,7 @@ test('pierwsza instalacja uruchamia doctor projektu, kolejny sync — nie', () =
     git(zrodlo, ['commit', '-q', '-m', 'doctor'])
 
     const pierwszy = sync(zrodlo, projekt)
-    assert.match(pierwszy, new RegExp(`DOCTOR-ATRAPA ${projekt}`))
+    assert.ok(pierwszy.includes(`DOCTOR-ATRAPA ${projekt}`), pierwszy)
     assert.match(pierwszy, /DOCTOR_KOD: 1/)
 
     writeFileSync(join(zrodlo, '.claude', 'settings.json'), '{"a":1}\n')
@@ -281,6 +303,8 @@ test('sync: stara baza wiedzy w projekcie → linia HIGIENA z naprawa przy kazdy
     execFileSync('cp', ['-R', join(skrypty, 'wiedza'), join(zrodlo, '.claude', 'scripts', 'wiedza')])
     // a kontrakt .coderabbit.yaml z pr/kontrakt-bota.mjs.
     execFileSync('cp', ['-R', join(skrypty, 'pr'), join(zrodlo, '.claude', 'scripts', 'pr')])
+    // i sciezki z system/platforma.mjs.
+    execFileSync('cp', ['-R', join(skrypty, 'system'), join(zrodlo, '.claude', 'scripts', 'system')])
     git(zrodlo, ['add', '.'])
     git(zrodlo, ['commit', '-q', '-m', 'higiena'])
     mkdirSync(join(projekt, '.claude', 'rules'), { recursive: true })
@@ -304,6 +328,7 @@ test('sync: vitest bez configu i test pod .claude/ → linia RUNNER TESTÓW z po
   try {
     mkdirSync(join(zrodlo, '.claude', 'scripts', 'doctor'), { recursive: true })
     execFileSync('cp', [resolve(dirname(SKRYPT), '..', '..', '..', 'scripts', 'doctor', 'runner-testow.mjs'), join(zrodlo, '.claude', 'scripts', 'doctor')])
+    execFileSync('cp', ['-R', resolve(dirname(SKRYPT), '..', '..', '..', 'scripts', 'system'), join(zrodlo, '.claude', 'scripts', 'system')])
     git(zrodlo, ['add', '.'])
     git(zrodlo, ['commit', '-q', '-m', 'runner'])
     writeFileSync(join(projekt, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' }, devDependencies: { vitest: '3' } }))
@@ -383,7 +408,8 @@ test('profil z szablon.repo: sync klonuje to repo i zapisuje jego SHA', () => {
     assert.equal(w.status, 0, w.stdout + w.stderr)
     assert.match(w.stdout, /APPLIED: zaaplikowano zmiany\./)
     assert.equal(readFileSync(join(projekt, '.claude', '.template-version'), 'utf8').trim(), git(zrodlo, ['rev-parse', 'HEAD']))
-    assert.equal(readFileSync(join(projekt, '.claude', 'workflows', 'dev-x-wf.js'), 'utf8'), "export const meta = { name: 'dev-x-wf' }\nlog('zażółć')\n")
+    // Fixture bez .gitattributes: na Windows z core.autocrlf=true klon ma CRLF (LF pilnuje test klonu z .claude/.gitattributes).
+    assert.equal(readFileSync(join(projekt, '.claude', 'workflows', 'dev-x-wf.js'), 'utf8').replace(/\r\n/g, '\n'), "export const meta = { name: 'dev-x-wf' }\nlog('zażółć')\n")
   } finally {
     rmSync(zrodlo, { recursive: true, force: true })
     rmSync(projekt, { recursive: true, force: true })

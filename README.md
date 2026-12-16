@@ -65,8 +65,9 @@ Wszystko instalujesz **w projekcie**, nie globalnie na koncie, więc inne Twoje 
    claude plugin install figma@claude-plugins-official --scope project
    ```
    `figma` czyta makiety (bez makiet niepotrzebny), `dev-browser` to przeglądarka do Twojej ręcznej pracy z Claude.
-3. Włącz **Dynamic Workflows**: `/config` → *Dynamic workflows* = `true`. To ustawienie konta, projekt nie włączy go za Ciebie.
-   Bez tego `dev-autopilot-wf` nie istnieje.
+3. **Dynamic Workflows** włącza szablon (`"enableWorkflows": true` w `.claude/settings.json`), także na planie Pro, gdzie domyślnie są
+   wyłączone. Bez nich `dev-autopilot-wf` nie istnieje. Gdy doctor pokazuje przy nich `BRAK`, podaje plik i wpis do poprawy.
+   Na planie Pro licz się z limitem użycia: autopilot uruchamia wielu agentów, więc zacznij od małego zadania.
 4. Sprawdź projekt doctorem:
    ```bash
    bash .claude/scripts/doctor/doctor.sh
@@ -79,20 +80,48 @@ Aktualizacja szablonu w projekcie: `/sync-template` (zaciąga zmiany z tego repo
 Po niej zacznij nową sesję - skille i instrukcje wczytują się na starcie. Gdy aktualizacja zmienia sam skrypt synchronizacji
 (raport wymienia `sync-template.sh`), uruchom `/sync-template` drugi raz: pierwszy bieg idzie jeszcze starym skryptem z projektu.
 
+### Windows
+
+Szablon działa w **Git Bash** z pakietu [Git for Windows](https://git-scm.com/downloads/win); Claude Code używa go wtedy jako powłoki.
+
+1. Otwórz PowerShell i wklej:
+   ```powershell
+   winget install --id Git.Git -e
+   winget install --id OpenJS.NodeJS.LTS -e
+   winget install --id GitHub.cli -e
+   ```
+2. Zamknij PowerShell, żeby system zobaczył nowe programy. Otwórz **Git Bash** z menu Start i wklej:
+   ```bash
+   gh auth login
+   npm install -g agent-browser
+   agent-browser install
+   ```
+3. Tylko gdy projekt ma bazę Supabase: w PowerShell zainstaluj [Scoop](https://scoop.sh), a nim Supabase CLI i `psql`:
+   ```powershell
+   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+   Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+   scoop bucket add supabase https://github.com/supabase/scoop-bucket.git
+   scoop install supabase postgresql
+   ```
+4. Zamknij i otwórz Claude Code, żeby widział nowe narzędzia.
+
+Pozostałe komendy z tego README (`bash …`, `cp …`) uruchamiaj w Git Bash albo poproś o to Claude.
+
 ## Wymagania
 
 Doctor sprawdza listę pod Twój projekt: narzędzie warunkowe tylko wtedy, gdy projekt go używa. **BRAK** blokuje start
 autopilota, **UWAGA** nie blokuje.
 
-| Element | Kiedy | Instalacja (macOS) |
-|---|---|---|
-| git, node ≥ 22, gh (zalogowany) | zawsze | `brew install git node gh && gh auth login` |
-| menedżer pakietów z lockfile | jest lockfile | np. `npm install -g pnpm` |
-| supabase CLI | jest katalog `supabase/` | `brew install supabase/tap/supabase` |
-| agent-browser (globalnie) | plan ma scenariusze `[E2E]` | `npm install -g agent-browser && agent-browser install` |
-| jq | hook projektu go woła | `brew install jq` |
-| Dynamic Workflows | zawsze | `/config` → Dynamic workflows: `true` |
-| CodeRabbit (aplikacja GitHub) | opcjonalnie: bot recenzji PR dla `/dev-pr` | `/coderabbit-setup`; bez bota `/dev-pr --bez-bota` (wybór zapisuje się w `.claude/projekt.json`) |
+| Element | Kiedy | macOS | Windows |
+|---|---|---|---|
+| git, node ≥ 22, gh (zalogowany) | zawsze | `brew install git node gh && gh auth login` | `winget install` jak wyżej, potem `gh auth login` |
+| menedżer pakietów z lockfile | jest lockfile | np. `npm install -g pnpm` | tak samo |
+| supabase CLI | jest katalog `supabase/` | `brew install supabase/tap/supabase` | `scoop install supabase` (najpierw `scoop bucket add` jak wyżej) |
+| agent-browser (globalnie) | plan ma scenariusze `[E2E]` | `npm install -g agent-browser && agent-browser install` | te same komendy w Git Bash |
+| jq | hook projektu go woła | `brew install jq` | `winget install --id jqlang.jq -e` |
+| psql | testy E2E z seedami bazy | `brew install libpq` | `scoop install postgresql` |
+| Dynamic Workflows | zawsze | włącza szablon (`enableWorkflows` w `.claude/settings.json`) | tak samo |
+| CodeRabbit (aplikacja GitHub) | opcjonalnie: bot recenzji PR dla `/dev-pr` | `/coderabbit-setup`; bez bota `/dev-pr --bez-bota` (wybór zapisuje się w `.claude/projekt.json`) | tak samo |
 
 ## Bramki domknięcia
 

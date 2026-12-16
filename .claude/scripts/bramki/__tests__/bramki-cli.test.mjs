@@ -16,7 +16,7 @@ const MIGRACJA = 'supabase/migrations/20260901000000_oferty.sql'
 const KOD = 'export function wczytaj(tekst: string): unknown {\n  try {\n    return JSON.parse(tekst)\n  } catch (e) {\n    throw new Error(\'zly JSON\', { cause: e })\n  }\n}\n'
 
 /** @param {string[]} argumenty @param {NodeJS.ProcessEnv} [env] */
-function cli(argumenty, env = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }) {
+function cli(argumenty, env = process.platform === 'win32' ? process.env : { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }) {
   const p = spawnSync(process.execPath, [CLI, ...argumenty], { encoding: 'utf8', env })
   return { kod: p.status, wynik: p.stdout ? JSON.parse(p.stdout) : null, stderr: p.stderr }
 }
@@ -36,7 +36,7 @@ function projekt() {
   })
   // node_modules projektu: @eslint/js szablonu, eslint i tsc przez skrypt exec (shim pnpm liczy sciezki od $0, dowiazanie by go zepsulo)
   mkdirSync(join(repo, 'node_modules', '@eslint'), { recursive: true })
-  symlinkSync(join(NODE_MODULES_SZABLONU, '@eslint', 'js'), join(repo, 'node_modules', '@eslint', 'js'))
+  symlinkSync(join(NODE_MODULES_SZABLONU, '@eslint', 'js'), join(repo, 'node_modules', '@eslint', 'js'), 'junction')
   mkdirSync(join(repo, 'node_modules', '.bin'))
   for (const bin of ['eslint', 'tsc']) {
     writeFileSync(join(repo, 'node_modules', '.bin', bin), `#!/bin/sh\nexec "${join(NODE_MODULES_SZABLONU, '.bin', bin)}" "$@"\n`)

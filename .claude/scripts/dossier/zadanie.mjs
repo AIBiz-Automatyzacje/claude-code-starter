@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { bezCr } from '../system/platforma.mjs'
 import { czyFigmaScreens, liczE2e, sciezkaPlanu, sekcjaDesignerska, sekcjaFazy, sekcjaPlanu, wierszeWymagan } from './dokumenty.mjs'
 
 /**
@@ -19,7 +20,7 @@ import { czyFigmaScreens, liczE2e, sciezkaPlanu, sekcjaDesignerska, sekcjaFazy, 
  */
 export function plikZadania(katalog, sufiks) {
   const nazwa = existsSync(katalog) ? readdirSync(katalog).filter((p) => p.endsWith(sufiks)).sort()[0] : undefined
-  return nazwa ? { nazwa, tresc: readFileSync(join(katalog, nazwa), 'utf8') } : null
+  return nazwa ? { nazwa, tresc: bezCr(readFileSync(join(katalog, nazwa), 'utf8')) } : null
 }
 
 /**
@@ -34,7 +35,7 @@ export function wycinkiZadania(projekt, sciezka, faza) {
   const zadania = plikZadania(katalog, '-zadania.md')
   const kontekst = plikZadania(katalog, '-kontekst.md')
   const wskaznik = [plan, zadania, kontekst].map((p) => (p ? sciezkaPlanu(p.tresc) : null)).find(Boolean) ?? null
-  const planTechniczny = wskaznik && existsSync(join(projekt, wskaznik)) ? readFileSync(join(projekt, wskaznik), 'utf8') : null
+  const planTechniczny = wskaznik && existsSync(join(projekt, wskaznik)) ? bezCr(readFileSync(join(projekt, wskaznik), 'utf8')) : null
   const planFazy = planTechniczny ? sekcjaFazy(planTechniczny, faza) : null
   const zadaniaFazy = zadania ? sekcjaFazy(zadania.tresc, faza) : null
   const designerski = kontekst ? sekcjaDesignerska(kontekst.tresc) : null

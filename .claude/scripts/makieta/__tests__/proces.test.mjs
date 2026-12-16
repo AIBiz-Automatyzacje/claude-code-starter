@@ -18,3 +18,8 @@ test('opisObcego: inny proces = sam program bez argumentow; brak lsof = proces n
   assert.equal(opisObcego({ pid: 6, komenda: 'node /p/.claude/scripts/makieta/__tests__/makieta-cli.test.mjs' }), 'PID 6: node')
   assert.equal(opisObcego(null), 'proces nieznany (brak lsof)')
 })
+
+test('opisObcego: linia polecen z Windows — projekt ze sciezki z `\\\\`, program ze spacja w cudzyslowie bez argumentow', () => {
+  assert.match(opisObcego({ pid: 7, komenda: '"C:\\Program Files\\nodejs\\node.exe" C:\\Kod\\akademia-dashboard\\.claude\\scripts\\makieta\\makieta.mjs serwer' }), /projektu akademia-dashboard\./)
+  assert.equal(opisObcego({ pid: 8, komenda: '"C:\\Program Files\\nodejs\\node.exe" serwer.js --authtoken abc' }), 'PID 8: node.exe')
+})

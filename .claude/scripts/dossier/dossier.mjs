@@ -3,7 +3,7 @@
 //
 // Uzycie:
 //   node .claude/scripts/dossier/dossier.mjs --sciezka <katalog zadania> --faza <N> [--baza <commit sprzed fazy>]
-//     [--bramki <wynik JSON bramek>] [--projekt <katalog>] [--wyjscie <katalog plikow, domyslnie /tmp>]
+//     [--bramki <wynik JSON bramek>] [--projekt <katalog>] [--wyjscie <katalog plikow, domyslnie /tmp, na Windows katalog tymczasowy uzytkownika>]
 //
 // Pliki (sciezki deterministyczne z zadania i fazy — ponowne uruchomienie nadpisuje):
 //   review-diff-<zadanie>-faza-N.diff   pelny diff fazy (limit 300 KB, znacznik uciecia),
@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 
+import { KATALOG_TYMCZASOWY } from '../system/platforma.mjs'
 import { blokBramek } from './bramki-blok.mjs'
 import { profilStacku } from './profil.mjs'
 import { sciezkiArtefaktow } from './sciezki.mjs'
@@ -30,7 +31,6 @@ import { wycinkiZadania } from './zadanie.mjs'
 import { bazaZastepcza, ponumerujDiff, zapiszDiff, zmianyDossier } from './zmiany.mjs'
 
 const KOD_ZLYCH_ARGUMENTOW = 2
-const WYJSCIE_DOMYSLNE = '/tmp'
 const STATUS_OPIS = /** @type {const} */ ({ A: 'dodany', M: 'zmieniony', D: 'usuniety' })
 
 /** @typedef {import('./zmiany.mjs').PlikFazy} PlikFazy */
@@ -63,7 +63,7 @@ function argumenty() {
   if (v.baza && spawnSync('git', ['-C', projekt, 'rev-parse', '--verify', '--quiet', `${v.baza}^{commit}`]).status !== 0) {
     return zleArgumenty(`baza fazy "${v.baza}" nie jest commitem w ${projekt}`)
   }
-  return { sciezka: v.sciezka, faza: Number(v.faza), baza: v.baza, bramki: v.bramki, projekt, wyjscie: v.wyjscie ?? WYJSCIE_DOMYSLNE }
+  return { sciezka: v.sciezka, faza: Number(v.faza), baza: v.baza, bramki: v.bramki, projekt, wyjscie: v.wyjscie ?? KATALOG_TYMCZASOWY }
 }
 
 const a = argumenty()

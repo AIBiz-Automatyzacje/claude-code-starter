@@ -14,6 +14,9 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setTimeout as czekaj } from 'node:timers/promises'
 
+import { NA_WINDOWS } from '../system/platforma.mjs'
+import { czasStartuWindows, komendaZatrzymaniaWindows, zatrzymajDrzewoWindows } from '../e2e/windows.mjs'
+
 export { odpowiada, procesNaPorcie } from '../e2e/serwer.mjs'
 
 export const DOMYSLNY_PORT = 5180
@@ -24,6 +27,9 @@ const PLIK_SERWERA = 'serwer.json'
 
 /** @typedef {{ pid: number, uruchomiony: string, port: number, token: string, smoke: string, aplikacja: string, start: string }} ZapisSerwera */
 
+/** @param {string} komenda linia polecen; na Windows program ze spacja w sciezce jest w cudzyslowie @returns {string} sama nazwa programu */
+const nazwaProgramu = (komenda) => (/^"([^"]+)"/.exec(komenda)?.[1] ?? komenda.split(/\s+/)[0] ?? '').split(/[\\/]/).pop() ?? ''
+
 /**
  * Opis procesu na zajetym porcie bez argumentow komendy (np. --authtoken trafilby przez Monitor do transkryptu). Serwer narzedzia
  * makiet innego projektu dostaje nazwe tamtego katalogu i komende zatrzymania: w vibersi port blokowal serwer makiet innego
@@ -32,12 +38,12 @@ const PLIK_SERWERA = 'serwer.json'
  * @returns {string}
  */
 export function opisObcego(obcy) {
-  if (!obcy) return 'proces nieznany (brak lsof)'
-  const makieta = /(\S+)\/\.claude\/scripts\/makieta\/makieta\.mjs\b/.exec(obcy.komenda)
+  if (!obcy) return `proces nieznany (brak ${NA_WINDOWS ? 'PowerShella' : 'lsof'})`
+  const makieta = /(\S+)\/\.claude\/scripts\/makieta\/makieta\.mjs\b/.exec(obcy.komenda.replaceAll('\\', '/'))
   if (makieta) {
-    return `PID ${obcy.pid}: serwer narzędzia makiet projektu ${basename(makieta[1] ?? '')}. Zatrzymaj go w tamtym projekcie (node .claude/scripts/makieta/makieta.mjs stop) albo kill ${obcy.pid}`
+    return `PID ${obcy.pid}: serwer narzędzia makiet projektu ${basename(makieta[1] ?? '')}. Zatrzymaj go w tamtym projekcie (node .claude/scripts/makieta/makieta.mjs stop) albo ${NA_WINDOWS ? komendaZatrzymaniaWindows(obcy.pid) : `kill ${obcy.pid}`}`
   }
-  return `PID ${obcy.pid}: ${obcy.komenda.split(/\s+/)[0]?.split('/').pop() ?? ''}`
+  return `PID ${obcy.pid}: ${nazwaProgramu(obcy.komenda)}`
 }
 
 /**
@@ -62,6 +68,7 @@ export function katalogStanu(projekt) {
  * @returns {string | null} czas startu procesu albo null, gdy procesu nie ma
  */
 export function czasStartu(pid, env = { ...process.env, LC_ALL: 'C' }) {
+  if (NA_WINDOWS) return czasStartuWindows(pid)
   const w = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env })
   return w.status === 0 && w.stdout.trim() ? w.stdout.trim() : null
 }
@@ -117,12 +124,16 @@ export async function zatrzymaj(stan) {
     rmSync(plik, { force: true })
     return { zatrzymany: false, detal: `serwer PID ${z.pid} już nie działał (albo PID należy do innego procesu) — nic nie zatrzymano` }
   }
-  sygnalGrupie(z.pid, 'SIGCONT')
-  sygnalGrupie(z.pid, 'SIGTERM')
+  if (NA_WINDOWS) zatrzymajDrzewoWindows(z.pid)
+  else {
+    sygnalGrupie(z.pid, 'SIGCONT')
+    sygnalGrupie(z.pid, 'SIGTERM')
+  }
   const termin = Date.now() + LIMIT_ZATRZYMANIA_MS
   while (Date.now() < termin && zyjeNasz(z)) await czekaj(ODSTEP_MS)
   if (zyjeNasz(z)) {
-    sygnalGrupie(z.pid, 'SIGKILL')
+    if (NA_WINDOWS) zatrzymajDrzewoWindows(z.pid)
+    else sygnalGrupie(z.pid, 'SIGKILL')
     // Port zwalnia sie dopiero po koncu procesu — bez czekania nastepny start widzialby go jako obcy.
     const koniec = Date.now() + LIMIT_ZATRZYMANIA_MS
     while (Date.now() < koniec && zyjeNasz(z)) await czekaj(ODSTEP_MS)

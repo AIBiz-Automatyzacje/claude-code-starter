@@ -13,6 +13,8 @@ import { commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 const A = '20260901000000_oferty.sql'
 const B = '20261003000000_ceny.sql'
 const SUMA = 'supabase/migrations.sum'
+/** @type {[string, string[]]} Git for Windows ma sha256sum.exe, a shasum to w nim skrypt Perla */
+const SPRAWDZENIE_SUMY = process.platform === 'win32' ? ['sha256sum', ['-c', '../migrations.sum']] : ['shasum', ['-a', '256', '-c', '../migrations.sum']]
 
 test('brak pliku sumy = brak; dopiszSume tworzy plik zgodny z sha256sum', () => {
   const repo = noweRepo()
@@ -23,7 +25,7 @@ test('brak pliku sumy = brak; dopiszSume tworzy plik zgodny z sha256sum', () => 
     assert.match(bez.powod ?? '', /migrations\.sum/)
 
     assert.deepEqual(dopiszSume(repo), [A])
-    const sprawdzenie = execFileSync('shasum', ['-a', '256', '-c', '../migrations.sum'], { cwd: join(repo, 'supabase', 'migrations'), encoding: 'utf8' })
+    const sprawdzenie = execFileSync(...SPRAWDZENIE_SUMY, { cwd: join(repo, 'supabase', 'migrations'), encoding: 'utf8' })
     assert.match(sprawdzenie, new RegExp(`${A}: OK`))
     assert.equal(bramkaMigrationsSum(repo).status, 'ok')
   } finally {
@@ -51,6 +53,22 @@ test('przejscie -> edycja migracji z sumy -> porazka migrations-sum -> przejscie
 
     rmSync(join(repo, 'supabase', 'migrations', A))
     assert.match(bramkaMigrationsSum(repo).trafienia[0]?.opis ?? '', /usunieta/)
+  } finally {
+    usun(repo)
+  }
+})
+
+test('konce linii kopii roboczej (CRLF z Git for Windows) nie sa zmiana migracji ani sumy; zmiana tresci z CRLF nadal porazka', () => {
+  const repo = noweRepo()
+  try {
+    zapisz(repo, { [`supabase/migrations/${A}`]: 'create table oferty (\n  id int\n);\n' })
+    dopiszSume(repo)
+    const suma = readFileSync(join(repo, SUMA), 'utf8')
+    zapisz(repo, { [`supabase/migrations/${A}`]: 'create table oferty (\r\n  id int\r\n);\r\n', [SUMA]: suma.replace(/\n/g, '\r\n') })
+    const crlf = bramkaMigrationsSum(repo)
+    assert.deepEqual([crlf.status, crlf.powod], ['ok', undefined])
+    zapisz(repo, { [`supabase/migrations/${A}`]: 'create table oferty (\r\n  id bigint\r\n);\r\n' })
+    assert.equal(bramkaMigrationsSum(repo).status, 'porazka')
   } finally {
     usun(repo)
   }

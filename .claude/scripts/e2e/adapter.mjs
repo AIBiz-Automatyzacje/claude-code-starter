@@ -24,11 +24,11 @@
 //   poZatrzymaniu(projekt)      { detal }: sprzatanie stacku po `e2e.mjs stop` (Expo: plik env)
 //   uwagaDoctora(projekt)       wiersz doctora [element, stan, szczegol, naprawa] albo null
 
-import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { uruchomZDemonem } from '../system/platforma.mjs'
 import { adresHttp, tenSamSerwer } from './adres.mjs'
 
 /** @typedef {{ ok: boolean, detal: string }} WynikNarzedzia */
@@ -60,16 +60,19 @@ export const SCIEZKA_ZDROWIA = ''
 export const PORT_DEV = 5173
 export const OPIS_PORTU_DEV = 'port zwyklego dev servera Vite'
 
+// Dwukreslnik tylko dla npm: npm bez `--` bierze flagi za wlasna konfiguracje, a pnpm (od v7) przekazuje `--` do skryptu —
+// `vite -- --mode e2e --port 5174` ignoruje argumenty i wstaje na 5173 bez .env.e2e (smoke dashboard-sprzedazy, 2026-11-25).
+// yarn i bun przekazuja do skryptu flagi po jego nazwie. Pilnuje __tests__/komenda-startu.test.mjs.
 /** @param {string} pm menedzer pakietow @param {number | string} port @returns {string} */
-export const komendaStartu = (pm, port) => `${pm} run dev -- --mode e2e --port ${port} --strictPort`
+export const komendaStartu = (pm, port) => `${pm} run dev ${pm === 'npm' ? '-- ' : ''}--mode e2e --port ${port} --strictPort`
 
 export const NARZEDZIE_JAZDY = { nazwa: 'agent-browser', instalacja: 'npm install -g agent-browser && agent-browser install', diagnoza: 'agent-browser doctor' }
 
 /** @returns {WynikNarzedzia} */
 export function sprawdzNarzedzie() {
-  const w = spawnSync('agent-browser', ['doctor', '--offline', '--quick'], { encoding: 'utf8' })
-  if (w.error) return { ok: false, detal: `brak agent-browser (${w.error.message})` }
-  return { ok: w.status === 0, detal: (w.stdout || '').split('\n').filter((l) => /\bfail\b/.test(l)).join('; ') || `kod ${w.status}` }
+  const w = uruchomZDemonem('agent-browser', ['doctor', '--offline', '--quick'])
+  if (w.blad) return { ok: false, detal: `brak agent-browser (${w.blad.message})` }
+  return { ok: w.kod === 0, detal: w.stdout.split('\n').filter((l) => /\bfail\b/.test(l)).join('; ') || `kod ${w.kod}` }
 }
 
 // Probny zrzut na starcie (P19): vibersi etap 2, faza 6 — `agent-browser screenshot` wisial nawet na about:blank, tester obszedl
@@ -87,13 +90,13 @@ export const naprawaZrzutu = 'Zamknij sesje przegladarki (`agent-browser close -
 export function probnyZrzut() {
   const plik = join(tmpdir(), `autopilot-e2e-proba-${process.pid}.png`)
   const termin = Date.now() + LIMIT_ZRZUTU_SEK * 1000
-  const krok = (/** @type {string[]} */ a) => spawnSync('agent-browser', [...SESJA_PROBY, ...a], { encoding: 'utf8', timeout: Math.max(termin - Date.now(), 1), killSignal: 'SIGKILL' })
+  const krok = (/** @type {string[]} */ a) => uruchomZDemonem('agent-browser', [...SESJA_PROBY, ...a], { limitMs: Math.max(termin - Date.now(), 1) })
   const otwarcie = krok(['open', 'about:blank'])
-  const zrzut = otwarcie.status === 0 && !otwarcie.error ? krok(['screenshot', plik]) : otwarcie
-  spawnSync('agent-browser', [...SESJA_PROBY, 'close'], { timeout: LIMIT_ZAMKNIECIA_MS, killSignal: 'SIGKILL' })
+  const zrzut = otwarcie.kod === 0 && !otwarcie.blad ? krok(['screenshot', plik]) : otwarcie
+  uruchomZDemonem('agent-browser', [...SESJA_PROBY, 'close'], { limitMs: LIMIT_ZAMKNIECIA_MS })
   rmSync(plik, { force: true })
-  if (zrzut.error) return { ok: false, detal: zrzut.error.message.includes('ETIMEDOUT') ? `nie skonczyl sie w ${LIMIT_ZRZUTU_SEK} s` : zrzut.error.message }
-  return zrzut.status === 0 ? { ok: true, detal: '' } : { ok: false, detal: `kod ${zrzut.status}: ${(zrzut.stderr || zrzut.stdout || '').trim().split('\n').pop()}` }
+  if (zrzut.blad) return { ok: false, detal: zrzut.blad.message.includes('ETIMEDOUT') ? `nie skonczyl sie w ${LIMIT_ZRZUTU_SEK} s` : zrzut.blad.message }
+  return zrzut.kod === 0 ? { ok: true, detal: '' } : { ok: false, detal: `kod ${zrzut.kod}: ${(zrzut.stderr || zrzut.stdout || '').trim().split('\n').pop()}` }
 }
 
 // Uklady repo z serwerem API obok SPA (P27 S1 (12)): `server/` (vibersi), `api/`, monorepo `apps/api/`.

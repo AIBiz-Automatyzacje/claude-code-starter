@@ -20,7 +20,7 @@ import { czytajJsonl, katalogProjektu, katalogRepo, znajdzRuny } from './zrodla.
 export const WERSJA_REKORDU = 9
 // Zapas tylu minut przed znacznikiem ostatniego skanu: transkrypt bywa dopisywany chwile po hooku Stop.
 const ZAPAS_ZNACZNIKA_MS = 10 * 60 * 1000
-const SCRATCHPAD = /\/tmp\/claude-[^/]+\/.*\/scratchpad(?:\/|$)/
+const SCRATCHPAD = /[\\/](?:tmp|Temp)[\\/]claude[^\\/]*[\\/].*[\\/]scratchpad(?:[\\/]|$)/
 
 /**
  * @typedef {object} OpcjeZbierania

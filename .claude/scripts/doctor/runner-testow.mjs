@@ -16,6 +16,8 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { polecenie as komenda } from '../system/platforma.mjs'
+
 /** @typedef {'vitest' | 'jest'} Runner */
 /** @typedef {{ stan: 'OK' | 'BRAK' | 'UWAGA' | 'nie dotyczy', runner: Runner | null, szczegol: string, poprawka: string }} WynikRunnera */
 
@@ -84,7 +86,8 @@ function listaRunnera(projekt, runner, argumenty) {
   if (!existsSync(bin)) return { blad: `brak node_modules/.bin/${runner}` }
   const polecenie = runner === 'vitest' ? ['list', '--filesOnly', '--json', ...argumenty] : ['--listTests', '--json', ...argumenty]
   try {
-    const wyjscie = execFileSync(bin, polecenie, { cwd: projekt, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: LIMIT_LISTY_MS, maxBuffer: 64 * 1024 * 1024 })
+    // `komenda`: node_modules/.bin/<runner> to na Windows shim z shebangiem, ktorego node sam nie uruchomi.
+    const wyjscie = execFileSync(...komenda(bin, polecenie), { cwd: projekt, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: LIMIT_LISTY_MS, maxBuffer: 64 * 1024 * 1024 })
     const json = JSON.parse(wyjscie.slice(wyjscie.indexOf('[')))
     if (!Array.isArray(json)) return { blad: `${runner}: wynik listy nie jest tablicą` }
     return { pliki: json.map((p) => (typeof p === 'string' ? p : String(p?.file ?? ''))) }

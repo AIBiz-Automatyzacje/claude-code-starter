@@ -39,7 +39,8 @@ Wszystko instalujesz w projekcie, nie globalnie na koncie.
    claude plugin install figma@claude-plugins-official --scope project
    ```
    `figma` czyta makiety; bez makiet jest niepotrzebny.
-3. Włącz **Dynamic Workflows**: `/config` → *Dynamic workflows* = `true`. Bez tego `dev-autopilot-wf` nie istnieje.
+3. **Dynamic Workflows** włącza szablon (`"enableWorkflows": true` w `.claude/settings.json`), także na planie Pro, gdzie domyślnie są
+   wyłączone. Bez nich `dev-autopilot-wf` nie istnieje.
 4. Sprawdź projekt doctorem i doinstaluj to, co pokazuje kolumna „Instalacja”:
    ```bash
    bash .claude/scripts/doctor/doctor.sh
@@ -49,6 +50,12 @@ Wszystko instalujesz w projekcie, nie globalnie na koncie.
 Testy E2E na symulatorze albo emulatorze (Maestro, dev-client, osobna baza e2e) ustawiasz według
 [`.claude/templates/e2e-env/README.md`](.claude/templates/e2e-env/README.md). Bramki domknięcia faz: wzory w
 `.claude/templates/bramki/`.
+
+### Windows
+
+Plan, autopilot, review i doctor są przygotowane pod Windows w Git Bash ([Git for Windows](https://git-scm.com/downloads/win)); instalację narzędzi opisuje
+[README wariantu webowego](https://github.com/AIBiz-Automatyzacje/claude-code-starter#windows). Symulator iOS wymaga macOS, a testów E2E na
+emulatorze Androida z Windows nikt jeszcze nie sprawdził: scenariusze `[E2E]` uruchamiaj na macOS.
 
 ### Najpierw iOS
 

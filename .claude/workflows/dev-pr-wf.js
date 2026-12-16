@@ -1078,7 +1078,8 @@ STAN PULL REQUESTA:
 \`gh pr view --json number,state,mergeable,mergeStateStatus,headRefOid,url\` dla biezacej galezi.
 - Pull request ISTNIEJE => zwroc jego dane, prUtworzony=false.
 - Pull requesta NIE MA => utworz go:
-  a) Zbuduj tresc opisu w pliku tymczasowym \`/tmp/dev-pr-body-${zadanie}.md\`:
+  a) Zbuduj tresc opisu w pliku tymczasowym \`/tmp/dev-pr-body-${zadanie}.md\`
+     (Windows: Write dostaje sciezke z \`cygpath -m /tmp/dev-pr-body-${zadanie}.md\`):
      - podsumowanie z \`<katalog zadania>/${zadanie}-podsumowanie.md\` (gdy pliku nie ma — z pliku planu zadania),
      - sekcja \`## Swiadomie nienaprawione\` zlozona z: otwartych P3 z sekcji "## Do poprawy po review fazy N"
        w \`<katalog zadania>/*-zadania.md\` (wiersze \`- [ ]\` z tokenem [P3]) ORAZ otwartych wpisow

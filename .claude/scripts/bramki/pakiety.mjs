@@ -3,7 +3,7 @@
 // Wyniki scalone w jeden na bramke, sciezki trafien od korzenia projektu (ta sama postac, co dla projektu bez pakietow).
 
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 
 import { wykryjNarzedzia } from './narzedzia.mjs'
 
@@ -31,7 +31,7 @@ export function pakietyFazy(projekt, pliki) {
 
 /** @param {string} katalog @param {Trafienie[]} trafienia @returns {Trafienie[]} */
 function odKorzenia(katalog, trafienia) {
-  return trafienia.map((t) => ({ ...t, plik: t.plik !== null && katalog !== '.' ? join(katalog, t.plik) : t.plik }))
+  return trafienia.map((t) => ({ ...t, plik: t.plik !== null && katalog !== '.' ? posix.join(katalog, t.plik) : t.plik }))
 }
 
 /** @param {Trafienie[]} trafienia @returns {Trafienie[]} bez powtorzen (korzen i pakiet widza ten sam diff testow) */

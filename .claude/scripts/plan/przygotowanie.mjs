@@ -4,6 +4,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { bezCr } from '../system/platforma.mjs'
+
 /**
  * @typedef {{ linia: number, tresc: string, faza: number | null }} Bloker
  * @typedef {{ sciezka: string, istnieje: boolean, blokujace: Bloker[], odroczone: Bloker[] }} Przygotowanie
@@ -25,7 +27,7 @@ export function blokery(md) {
   const blokujace = []
   /** @type {Bloker[]} */
   const odroczone = []
-  md.split('\n').forEach((l, i) => {
+  bezCr(md).split('\n').forEach((l, i) => {
     if (!/^- \[ \].*\[blokuje:/.test(l)) return
     const n = /\[blokuje:\s*faza\s+(\d+)\s*\]/.exec(l)
     const b = { linia: i + 1, tresc: l.replace(/^- \[ \]\s*/, ''), faza: n ? Number(n[1]) : null }

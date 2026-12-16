@@ -1,0 +1,2 @@
+# Jak .claude/.gitattributes, dla calego repo szablonu (testy porownuja tresc plikow z LF).
+* text=auto eol=lf

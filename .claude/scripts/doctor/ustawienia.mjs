@@ -59,9 +59,19 @@ export function wierszePluginow(projekt, dom) {
   })
 }
 
+/** @param {string} dom @returns {string | null} rodzaj konta z ~/.claude.json (claude_pro, claude_max, …) albo null: bez logowania do claude.ai */
+function rodzajKonta(dom) {
+  const rodzaj = obiekt(czytajJson(join(dom, '.claude.json')).oauthAccount).organizationType
+  return typeof rodzaj === 'string' && rodzaj ? rodzaj : null
+}
+
+const KONTO_PRO = 'claude_pro'
+
 /**
- * Dynamic Workflows: `enableWorkflows` (brak = wlaczone) i `disableWorkflows` w ustawieniach usera, projektu i lokalnych
- * (pozniejszy plik nadpisuje wczesniejszy) oraz zmienna CLAUDE_CODE_DISABLE_WORKFLOWS. Bez nich autopilot „nie istnieje”.
+ * Dynamic Workflows: `enableWorkflows` i `disableWorkflows` w ustawieniach usera, projektu i lokalnych (pozniejszy plik nadpisuje
+ * wczesniejszy) oraz zmienna CLAUDE_CODE_DISABLE_WORKFLOWS. Bez nich autopilot „nie istnieje”. Brak klucza = domyslna planu: wlaczone,
+ * a na planie Pro wylaczone (https://code.claude.com/docs/en/settings-reference.md, enableWorkflows). Kursant na Pro dostal tu OK
+ * i sesje bez narzedzia Workflow (2026-12-15) — od tego czasu szablon wlacza je w .claude/settings.json projektu.
  * @param {string} projekt
  * @param {string} dom
  * @param {NodeJS.ProcessEnv} srodowisko
@@ -78,6 +88,8 @@ export function wierszWorkflowow(projekt, dom, srodowisko) {
   for (const plik of pliki) {
     const ustawienia = czytajJson(plik)
     for (const klucz of /** @type {const} */ (['enableWorkflows', 'disableWorkflows'])) {
+      // disableWorkflows: true z dowolnego pliku wygrywa — false w pozniejszym pliku znaczy tyle co brak klucza.
+      if (klucz === 'disableWorkflows' && ustawienia[klucz] !== true) continue
       if (klucz in ustawienia) efektywne[klucz] = { wartosc: ustawienia[klucz], plik }
     }
   }
@@ -85,9 +97,14 @@ export function wierszWorkflowow(projekt, dom, srodowisko) {
     : efektywne.enableWorkflows?.wartosc === false ? efektywne.enableWorkflows : undefined
   if (wylacznik) {
     const klucz = wylacznik === efektywne.disableWorkflows ? 'disableWorkflows: true' : 'enableWorkflows: false'
-    return [element, 'BRAK', `wyłączone: ${klucz} w ${wylacznik.plik}`, `/config → Dynamic workflows: true (albo usuń ${klucz} z tego pliku)`]
+    return [element, 'BRAK', `wyłączone: ${klucz} w ${wylacznik.plik}`, `usuń ${klucz} z tego pliku, potem nowa sesja`]
   }
-  return [element, 'OK', efektywne.enableWorkflows ? 'włączone (enableWorkflows: true)' : 'włączone (domyślnie)', '—']
+  if (efektywne.enableWorkflows?.wartosc === true) return [element, 'OK', 'włączone (enableWorkflows: true)', '—']
+  const wlacz = '"enableWorkflows": true w .claude/settings.json (dopisuje go /sync-template), potem nowa sesja'
+  const konto = rodzajKonta(dom)
+  if (konto === KONTO_PRO) return [element, 'BRAK', 'wyłączone: plan Pro ma je domyślnie wyłączone', wlacz]
+  if (konto === null) return [element, 'UWAGA', 'brak ustawienia, a planu konta nie da się odczytać (na Pro są domyślnie wyłączone)', wlacz]
+  return [element, 'OK', `włączone (domyślnie, konto ${konto})`, '—']
 }
 
 // Pilot mobile W1/W8 (2026-11-09): SUPABASE_ACCESS_TOKEN i EXPO_TOKEN w srodowisku shella operatora daja kazdej sesji i kazdemu

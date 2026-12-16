@@ -402,7 +402,8 @@ a stary plik idzie do `docs/archiwum/` — przestaje ładować się do każdego 
    - `paths` — wybierz z kandydatów albo podaj własne globy katalogów kodu, których reguła dotyczy; `["**"]` dla reguły
      przekrojowej, a takich w projekcie jest najwyżej 5;
    - `solution` — jeden plik z `zrodla` wewnątrz `docs/solutions/` (jedna reguła na solution); `null`, gdy żadnego nie ma.
-   Zapisz tablicę `[{"nr", "klasa", "regula", "paths", "solution", "waga"}]` do `/tmp/wiedza-propozycje.json`.
+   Zapisz tablicę `[{"nr", "klasa", "regula", "paths", "solution", "waga"}]` do `/tmp/wiedza-propozycje.json`
+   (Windows: Write dostaje ścieżkę z `cygpath -m /tmp/wiedza-propozycje.json`).
 4. `node .claude/scripts/wiedza/wiedza.mjs konwersja zastosuj --propozycje /tmp/wiedza-propozycje.json` — skrypt waliduje
    każdą propozycję tym samym walidatorem co compound, zapisuje pola do solutions (szczebel `regula`), generuje indeks
    i po zapisanym indeksie przenosi stary plik do `docs/archiwum/learned-patterns-<data>.md`, a odrzuty do

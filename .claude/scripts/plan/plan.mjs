@@ -37,6 +37,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { isAbsolute, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { zUkosnikami } from '../system/platforma.mjs'
 import { liczLinieKodu, podsumowanieBudzetu } from './budzet-pliku.mjs'
 import { rozmiarPlanu } from './czesci-pr.mjs'
 import { blokeryZadania, gotowosc } from './gotowosc.mjs'
@@ -101,7 +102,7 @@ function odmowaZapisu(katalog, nadpisz) {
 
 /** @param {string} projekt @param {string} sciezka @returns {string} sciezka planu wzgledem projektu */
 function planWzgledny(projekt, sciezka) {
-  const wzgledna = isAbsolute(sciezka) ? relative(projekt, sciezka) : sciezka
+  const wzgledna = zUkosnikami(isAbsolute(sciezka) ? relative(projekt, sciezka) : sciezka)
   if (!existsSync(join(projekt, wzgledna))) zleArgumenty(`nie ma pliku planu ${sciezka}`)
   return wzgledna
 }

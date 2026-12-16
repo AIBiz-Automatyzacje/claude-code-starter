@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { bezCr } from '../system/platforma.mjs'
 import { KATALOG_MIGRACJI } from './migracje.mjs'
 
 const PLIK_SUMY = 'supabase/migrations.sum'
@@ -25,11 +26,22 @@ function skrot(projekt, nazwa) {
   return createHash('sha256').update(readFileSync(join(projekt, KATALOG_MIGRACJI, nazwa))).digest('hex')
 }
 
+/**
+ * Migracja zgodna z suma takze wtedy, gdy rozni sie tylko koncami linii: Git for Windows (core.autocrlf=true) zapisuje w kopii roboczej
+ * CRLF, a suma powstala z LF — bez tego kazdy checkout na Windows dawal „migracja zmieniona” w kazdej fazie.
+ * @param {string} projekt @param {string} nazwa @param {string} zapisany @returns {boolean}
+ */
+function zgodna(projekt, nazwa, zapisany) {
+  if (skrot(projekt, nazwa) === zapisany) return true
+  const tresc = bezCr(readFileSync(join(projekt, KATALOG_MIGRACJI, nazwa), 'utf8'))
+  return [tresc, tresc.replace(/\n/g, '\r\n')].some((t) => createHash('sha256').update(t).digest('hex') === zapisany)
+}
+
 /** @param {string} projekt @returns {Map<string, string>} nazwa -> skrot */
 function wpisy(projekt) {
   const sciezka = join(projekt, PLIK_SUMY)
   if (!existsSync(sciezka)) return new Map()
-  return new Map(readFileSync(sciezka, 'utf8').split('\n').flatMap((l) => {
+  return new Map(bezCr(readFileSync(sciezka, 'utf8')).split('\n').flatMap((l) => {
     const m = WPIS.exec(l)
     return m ? [[m[2], m[1]]] : []
   }))
@@ -47,7 +59,7 @@ export function bramkaMigrationsSum(projekt) {
   const trafienia = [...zapisane].flatMap(([nazwa, zapisany]) => {
     const plik = `${KATALOG_MIGRACJI}/${nazwa}`
     if (!obecne.has(nazwa)) return [{ plik, linia: null, regula: 'migrations-sum', opis: 'migracja z sumy usunieta — przywroc ja i popraw nowa migracja' }]
-    if (skrot(projekt, nazwa) !== zapisany) return [{ plik, linia: null, regula: 'migrations-sum', opis: 'migracja zmieniona po zapisie sumy — przywroc ja i popraw nowa migracja' }]
+    if (!zgodna(projekt, nazwa, zapisany)) return [{ plik, linia: null, regula: 'migrations-sum', opis: 'migracja zmieniona po zapisie sumy — przywroc ja i popraw nowa migracja' }]
     return []
   })
   const nowe = [...obecne].filter((n) => !zapisane.has(n))

@@ -32,6 +32,7 @@ import { bramkaMigrationsSum } from '../bramki/migrations-sum.mjs'
 import { poZatrzymaniu } from './adapter.mjs'
 import { advisorsE2e } from './advisors.mjs'
 import { plikZadania } from '../dossier/zadanie.mjs'
+import { zUkosnikami } from '../system/platforma.mjs'
 import { rodzajPrzyczyny, zaksiegujFaze } from './ksiegowanie.mjs'
 import { dopiszZadanie } from './mapa.mjs'
 import { doOdegrania, listaManual } from './scenariusze.mjs'
@@ -63,7 +64,7 @@ function zakoncz(wynik, ok) {
 }
 
 /** @param {string} projekt @param {string} zadanie @returns {string} katalog zadania wzgledem projektu */
-const wzgledem = (projekt, zadanie) => (isAbsolute(zadanie) ? relative(projekt, zadanie) : zadanie)
+const wzgledem = (projekt, zadanie) => zUkosnikami(isAbsolute(zadanie) ? relative(projekt, zadanie) : zadanie)
 
 /** @param {{ przeniesione: string[], blad: string | null }} z @returns {string} */
 const opisZrzutow = (z) => z.blad ?? (z.przeniesione.length ? `zrzuty z korzenia repo przeniesione do katalogu zadania: ${z.przeniesione.join(', ')}` : '')
@@ -94,7 +95,7 @@ const liczniki = (z) => ({ odznaczone: z.pass.length, fail: z.fail.length, skip:
 /** @param {string} projekt @param {string} plik @param {string} tekst @param {import('./ksiegowanie.mjs').Zmiany} zmiany */
 function zapiszKsiegowanie(projekt, plik, tekst, zmiany) {
   writeFileSync(plik, tekst)
-  return { plik: relative(projekt, plik), ...liczniki(zmiany), manualPozycje: zmiany.manual.map(({ flow, przyczyna, powod }) => ({ flow, przyczyna, powod })) }
+  return { plik: zUkosnikami(relative(projekt, plik)), ...liczniki(zmiany), manualPozycje: zmiany.manual.map(({ flow, przyczyna, powod }) => ({ flow, przyczyna, powod })) }
 }
 
 /** @param {string} polecenie @param {ReturnType<typeof parseArgs<{ options: typeof USTAWIENIA, allowPositionals: true }>>['values']} o @param {string} projekt */

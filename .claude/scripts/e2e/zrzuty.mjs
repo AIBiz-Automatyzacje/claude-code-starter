@@ -8,6 +8,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, realpathSync, renameSync } from 'node:fs'
 import { extname, join, relative, resolve, sep } from 'node:path'
 
+import { zUkosnikami } from '../system/platforma.mjs'
+
 const OBRAZY = ['png', 'jpg', 'jpeg', 'webp'].map((r) => `:(icase)*.${r}`)
 const KATALOG_ZADAN = `docs${sep}active${sep}`
 
@@ -35,7 +37,7 @@ export function przeniesZrzutyZKorzenia(projekt, zadanie) {
     const rozszerzenie = extname(plik)
     const cel = existsSync(join(katalog, plik)) ? `${plik.slice(0, -rozszerzenie.length)}-z-korzenia${rozszerzenie}` : plik
     renameSync(join(korzen, plik), join(katalog, cel))
-    return `${plik} -> ${wzgledny}/${cel}`
+    return `${plik} -> ${zUkosnikami(wzgledny)}/${cel}`
   })
   return { przeniesione, blad: null }
 }

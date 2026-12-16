@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { zUkosnikami } from '../../system/platforma.mjs'
+
 export const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures')
 
 /** @param {string} repo @param {string[]} argumenty */
@@ -48,7 +50,7 @@ export function commit(repo, komunikat) {
 export function atrapa(repo, o) {
   const bin = join(repo, 'node_modules', '.bin')
   mkdirSync(bin, { recursive: true })
-  const tresc = (/** @type {string} */ plik) => readFileSync(join(FIXTURES, plik), 'utf8').replaceAll('__PROJEKT__', repo)
+  const tresc = (/** @type {string} */ plik) => readFileSync(join(FIXTURES, plik), 'utf8').replaceAll('__PROJEKT__', zUkosnikami(repo))
   writeFileSync(join(bin, `${o.nazwa}.naruszenie`), tresc(o.naruszenie))
   writeFileSync(join(bin, `${o.nazwa}.czyste`), tresc(o.czyste))
   const cel = o.plikWyjscia ? `> "${join(repo, o.plikWyjscia)}"` : ''
