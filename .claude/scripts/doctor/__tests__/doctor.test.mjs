@@ -28,6 +28,9 @@ const KATALOG_POWLOKI = WINDOWS
   : ''
 const BASH = WINDOWS ? join(KATALOG_POWLOKI, 'bash.exe') : '/bin/bash'
 
+/** @param {string} komenda @returns {string} komenda z kolumny Instalacja: na Windows bez `&&`, ktorego PowerShell 5.1 nie zna */
+const naSystem = (komenda) => (WINDOWS ? komenda.replaceAll(' && ', ', potem: ') : komenda)
+
 /** @typedef {{ katalog: string, projekt: string, dom: string, bin: string }} Srodowisko */
 
 /** @returns {Srodowisko} */
@@ -107,7 +110,7 @@ test('podlozony brak gh → BRAK z komenda instalacji i exit ≠ 0; przywrocenie
   const brak = doctor(s)
   assert.notEqual(brak.status, 0)
   assert.deepEqual(wiersz(brak.stdout, 'gh').slice(0, 2), ['gh', 'BRAK'])
-  assert.match(wiersz(brak.stdout, 'gh')[3], /brew install gh/)
+  assert.match(wiersz(brak.stdout, 'gh')[3], WINDOWS ? /winget install --id GitHub\.cli/ : /brew install gh/)
   assert.match(brak.stdout, /WYNIK: BRAK obowiązkowych: gh/)
 
   atrapa(s.bin, 'gh', '[ "$1" = auth ] && exit 0; echo "gh version 2.80.0"')
@@ -181,7 +184,7 @@ test('checkbox [E2E] w docs/ wymaga narzedzia jazdy w PATH; sam lokalny w node_m
   const lokalny = doctor(s)
   assert.notEqual(lokalny.status, 0, lokalny.stdout)
   assert.deepEqual(wiersz(lokalny.stdout, nazwa).slice(1),
-    ['BRAK', `${nazwa} 0.31.1 tylko w node_modules/.bin — pipeline woła ${nazwa} z PATH`, instalacja])
+    ['BRAK', `${nazwa} 0.31.1 tylko w node_modules/.bin — pipeline woła ${nazwa} z PATH`, naSystem(instalacja)])
 
   atrapa(s.bin, nazwa, `echo "${nazwa} 0.31.1"`)
   const globalny = doctor(s)
@@ -246,7 +249,7 @@ test('plugin zainstalowany dla innego projektu sie nie liczy; nieznany marketpla
   })
   assert.deepEqual(wiersz(doctor(s).stdout, 'plugin dev-browser@dev-browser-marketplace').slice(1), [
     'UWAGA', 'nie zainstalowany',
-    'claude plugin marketplace add sawyerhood/dev-browser && claude plugin install dev-browser@dev-browser-marketplace --scope project',
+    naSystem('claude plugin marketplace add sawyerhood/dev-browser && claude plugin install dev-browser@dev-browser-marketplace --scope project'),
   ])
 }))
 
@@ -270,7 +273,7 @@ test('profil szablonu (.claude/settings.json): każdy plugin projektu z komendą
   for (const id of wlaczone) {
     assert.ok(id in INSTALACJA_PLUGINOW_PROFILU, `plugin ${id} bez oczekiwanej komendy instalacji w teście`)
     assert.deepEqual(wiersz(w.stdout, `plugin ${id}`).slice(1),
-      ['UWAGA', 'nie zainstalowany', INSTALACJA_PLUGINOW_PROFILU[/** @type {keyof typeof INSTALACJA_PLUGINOW_PROFILU} */ (id)]], id)
+      ['UWAGA', 'nie zainstalowany', naSystem(INSTALACJA_PLUGINOW_PROFILU[/** @type {keyof typeof INSTALACJA_PLUGINOW_PROFILU} */ (id)])], id)
   }
 }))
 

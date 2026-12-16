@@ -13,6 +13,7 @@ import assert from 'node:assert/strict'
 import { Ajv } from 'ajv'
 
 import { commit, noweRepo, usun, zapisz } from '../../bramki/__tests__/repo-testowe.mjs'
+import { zUkosnikami } from '../../system/platforma.mjs'
 
 const KATALOG = dirname(fileURLToPath(import.meta.url))
 const CLI = resolve(KATALOG, '..', 'dossier.mjs')
@@ -91,8 +92,8 @@ test('dossier: wynik zgodny ze schematem KONTEKST review-wf; flagi, [E2E], figma
     assert.equal(wynik.e2eCheckboxy, 2)
     assert.equal(wynik.figmaScreens, true)
     assert.deepEqual(wynik.preSkan, [{ wzorzec: 'then-bez-catch', plik: 'src/oferty.ts:1' }])
-    assert.equal(wynik.diffPlik, join(wyjscie, 'review-diff-docs-active-oferty-faza-1.diff'))
-    assert.equal(wynik.ctxPlik, join(wyjscie, 'review-ctx-docs-active-oferty-faza-1.md'))
+    assert.equal(wynik.diffPlik, zUkosnikami(join(wyjscie, 'review-diff-docs-active-oferty-faza-1.diff')))
+    assert.equal(wynik.ctxPlik, zUkosnikami(join(wyjscie, 'review-ctx-docs-active-oferty-faza-1.md')))
     assert.equal(wynik.diffZapisany, true)
     assert.equal(wynik.diffUciety, false)
     assert.equal(wynik.ctxZapisany, true)

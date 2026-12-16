@@ -28,7 +28,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Doctor uruchamia się w Git Bash
         run: bash .claude/scripts/doctor/doctor.sh || test $? -eq 1
+      # Droga kursanta: agent-browser z npm globalnie, sprawdzony tak jak przy starcie środowiska E2E.
+      - name: agent-browser przez adapter E2E
+        run: |
+          npm install -g agent-browser
+          agent-browser install
+          node --input-type=module -e "const a = await import('./.claude/scripts/e2e/adapter.mjs'); const n = a.sprawdzNarzedzie(); const z = a.probnyZrzut(); console.log(n, z); process.exit(z.ok ? 0 : 1)"
       - name: Testy skryptów
+        if: always()
         run: >-
           node --test
           '.claude/scripts/system/__tests__/*.test.mjs'
@@ -37,3 +44,7 @@ jobs:
           '.claude/scripts/dossier/__tests__/*.test.mjs'
           '.claude/scripts/e2e/__tests__/srodowisko.test.mjs'
           '.claude/scripts/plan/__tests__/*.test.mjs'
+          '.claude/scripts/wiedza/__tests__/*.test.mjs'
+          '.claude/scripts/telemetria/__tests__/hook.test.mjs'
+          '.claude/skills/sync-template/scripts/__tests__/*.test.mjs'
+          '.claude/templates/bramki/__tests__/*.test.mjs'

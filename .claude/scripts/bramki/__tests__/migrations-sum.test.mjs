@@ -13,6 +13,8 @@ import { commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 const A = '20260901000000_oferty.sql'
 const B = '20261003000000_ceny.sql'
 const SUMA = 'supabase/migrations.sum'
+/** @type {[string, string[]]} Git for Windows ma sha256sum.exe, a shasum to w nim skrypt Perla */
+const SPRAWDZENIE_SUMY = process.platform === 'win32' ? ['sha256sum', ['-c', '../migrations.sum']] : ['shasum', ['-a', '256', '-c', '../migrations.sum']]
 
 test('brak pliku sumy = brak; dopiszSume tworzy plik zgodny z sha256sum', () => {
   const repo = noweRepo()
@@ -23,7 +25,7 @@ test('brak pliku sumy = brak; dopiszSume tworzy plik zgodny z sha256sum', () => 
     assert.match(bez.powod ?? '', /migrations\.sum/)
 
     assert.deepEqual(dopiszSume(repo), [A])
-    const sprawdzenie = execFileSync('shasum', ['-a', '256', '-c', '../migrations.sum'], { cwd: join(repo, 'supabase', 'migrations'), encoding: 'utf8' })
+    const sprawdzenie = execFileSync(...SPRAWDZENIE_SUMY, { cwd: join(repo, 'supabase', 'migrations'), encoding: 'utf8' })
     assert.match(sprawdzenie, new RegExp(`${A}: OK`))
     assert.equal(bramkaMigrationsSum(repo).status, 'ok')
   } finally {
