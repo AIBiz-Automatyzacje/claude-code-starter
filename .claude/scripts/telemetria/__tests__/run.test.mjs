@@ -46,6 +46,7 @@ test('prog ciszy ma zapas nad najdluzszym agentem w historii (6 016 s)', () => {
 test('kategoria STOP-u z powodu — prawdziwe komunikaty autopilota', () => {
   assert.equal(kategoriaStopu('niezacommitowane zmiany — zacommituj/stash przed autopilotem'), 'czystosc')
   assert.equal(kategoriaStopu('Faza 1: scribe padl 2x — findingi zweryfikowane'), 'scribe')
+  assert.equal(kategoriaStopu('Faza 1: kod NIE jest sprawdzony — 8 z 8 reviewerow nie oddalo wyniku mimo ponowienia (security)'), 'reviewerzy')
   assert.equal(kategoriaStopu('Faza 5: niezalezna weryfikacja wykryla 1x P1 NADAL otwarte po fixie'), 'P1')
   assert.equal(kategoriaStopu('Faza 1: 1x P1 nierozwiazane po fixie — wymagana reczna interwencja'), 'P1')
   assert.equal(kategoriaStopu('Faza 2: walidacja fixa FAIL — wymagana reczna interwencja'), 'fix-FAIL')

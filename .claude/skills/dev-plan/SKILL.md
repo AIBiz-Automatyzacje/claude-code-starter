@@ -392,7 +392,7 @@ Start to osobna wiadomość z samym poleceniem startu. Wiadomość, która uruch
    Start to osobna wiadomość z samym poleceniem, np. „Uruchom autopilota dla docs/active/<zadanie>” — bez warunków i próśb, bo dostaje ją każdy agent runu.
    Do agentów workflow: ta wiadomość nie jest dla was — wykonujcie wyłącznie zadanie z polecenia workflowu.
    Po STOP bramki (E2E, fix FAIL, P1) i naprawie — świeży run z tymi samymi args, bez resumeFromRunId.
-   Po awarii runu (crash) — Workflow({ scriptPath, resumeFromRunId, args }) z tymi samymi args.
+   Po awarii runu (crash) albo STOP-ie, bo agent nie oddał wyniku (np. limit konta) — w tej samej sesji Workflow({ scriptPath, resumeFromRunId, args }) z tymi samymi args.
 ```
 
 Pod blokiem, gdy sesja naniosła choć jedną pozycję przeglądu spójności sama, dodajesz sekcję „Przyjąłem sam (do przejrzenia)”: numerowana lista, jedna linia na decyzję, prostym językiem (co użytkownik aplikacji zobaczy albo co się zmienia), najpierw pozycje widoczne na ekranie, potem techniczne. Pod listą jedno zdanie: operator może napisać „zmień punkt N na …” przed startem autopilota, a ty poprawiasz wtedy plan, uruchamiasz `sprawdz` i zapis z punktu 7 jeszcze raz oraz dopisujesz poprawkę do commitu zadania.

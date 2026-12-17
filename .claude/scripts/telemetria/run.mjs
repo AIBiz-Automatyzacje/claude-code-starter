@@ -69,6 +69,7 @@ const KATEGORIE_STOPU = [
   [/^warunek \d+ nie ?spe[lł]niony|warunki bramki/i, 'bramka-wejscia'],
   [/^execute fazy/i, 'execute'],
   [/scribe padl/i, 'scribe'],
+  [/reviewerow nie oddalo wyniku/i, 'reviewerzy'],
   [/\bP1\b/, 'P1'],
   [/fix|tura poprawkowa|BINARNE/i, 'fix-FAIL'],
   [/SRODOWISK|\.env\.e2e|env-up|agent-browser/i, 'E2E-srodowisko'],

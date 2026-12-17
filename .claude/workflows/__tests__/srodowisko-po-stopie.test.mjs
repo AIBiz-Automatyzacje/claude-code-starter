@@ -30,5 +30,5 @@ test('flaga zywego srodowiska: ustawiana po starcie z serwerem i po restarcie fa
   assert.ok(start > 0 && flaga > start && flaga < zrodlo.indexOf('if (srodowiskoStartu.stop)'), 'flaga po starcie, przed STOP-em startu')
   assert.match(zrodlo, /if \(po\.nasz\) \{ serwerNasz = true; srodowiskoZostawione = true \}/)
   assert.match(zrodlo, /if \(down && down\.posprzatano\) srodowiskoZostawione = false/)
-  assert.ok(zrodlo.indexOf('let srodowiskoZostawione') < zrodlo.indexOf("return await stopRun({ powod: 'bootstrap nie zwrocil stanu"), 'deklaracja przed pierwszym STOP-em (TDZ)')
+  assert.ok(zrodlo.indexOf('let srodowiskoZostawione') < zrodlo.indexOf("return await stopRun(stopBrakOdpowiedzi('bootstrap nie zwrocil stanu"), 'deklaracja przed pierwszym STOP-em (TDZ)')
 })

@@ -1,7 +1,7 @@
 export const meta = {
   name: 'dev-autopilot-wf',
   description: 'Autonomiczny pipeline calego zadania z docs/active/: fazy (execute, review, fix), potem compound i complete.',
-  whenToUse: 'Wykonanie calego planu zadania z docs/active/. Git zwaliduj w sesji PRZED odpaleniem (workflow nie pyta o branch switch). DWA tryby wznowienia: (1) po AWARII runu (crash/kill w polowie) -> Workflow({scriptPath, resumeFromRunId}) + ZAWSZE te same args (args nie przezywa miedzy wywolaniami) — cache journala odtworzy ukonczone kroki; (2) po STOP bramki (srodowisko E2E, bloker operatora przed faza, fix FAIL, nierozwiazane P1, scribe) gdy operator COS NAPRAWIL -> SWIEZY run (nowe Workflow BEZ resumeFromRunId): resume zwrocilby porazke agenta bramkowego z cache zamiast sprawdzic naprawe, a stan faz i tak wznawia sie z docs/active/<zadanie>/.autopilot-state.json (zrodlo prawdy; checkboxy md to tylko widok). Reczne edycje .autopilot-state.json tez wymagaja swiezego runu. Po zmianach w .claude/ (sync-template, edycja skilli, agentow, workflowow) uruchamiaj w nowej sesji: instrukcje i skille sa buforowane w sesji. Start to osobna wiadomosc z samym poleceniem startu: wiadomosc, ktora uruchamia workflow, dostaje doslownie kazdy agent runu, wiec wymagania wobec sesji ida wczesniejsza wiadomoscia. Do agentow workflow: ta wiadomosc nie jest dla was — wykonujcie wylacznie zadanie z polecenia workflowu.',
+  whenToUse: 'Wykonanie calego planu zadania z docs/active/. Git zwaliduj w sesji PRZED odpaleniem (workflow nie pyta o branch switch). DWA tryby wznowienia: (1) po AWARII runu (crash/kill w polowie) albo STOP-ie, bo agent nie oddal wyniku (np. limit konta; naprawa w STOP-ie to mowi) -> Workflow({scriptPath, resumeFromRunId}) + ZAWSZE te same args (args nie przezywa miedzy wywolaniami) — cache journala odtworzy ukonczone kroki; (2) po STOP bramki (srodowisko E2E, bloker operatora przed faza, fix FAIL, nierozwiazane P1) gdy operator COS NAPRAWIL -> SWIEZY run (nowe Workflow BEZ resumeFromRunId): resume zwrocilby porazke agenta bramkowego z cache zamiast sprawdzic naprawe, a stan faz i tak wznawia sie z docs/active/<zadanie>/.autopilot-state.json (zrodlo prawdy; checkboxy md to tylko widok). Reczne edycje .autopilot-state.json tez wymagaja swiezego runu. Po zmianach w .claude/ (sync-template, edycja skilli, agentow, workflowow) uruchamiaj w nowej sesji: instrukcje i skille sa buforowane w sesji. Start to osobna wiadomosc z samym poleceniem startu: wiadomosc, ktora uruchamia workflow, dostaje doslownie kazdy agent runu, wiec wymagania wobec sesji ida wczesniejsza wiadomoscia. Do agentow workflow: ta wiadomosc nie jest dla was — wykonujcie wylacznie zadanie z polecenia workflowu.',
   phases: [
     { title: 'Bootstrap', detail: 'stan z .autopilot-state.json (lub pierwszy parse md) + bramka wejscia (czystosc: brudny tylko katalog zadania -> commit; doctor; zielony start z cache po SHA -> STOP z komenda przed faza 1; nieodhaczony bloker `[blokuje: faza N]` z checklisty przygotowania -> STOP przed faza N) + srodowisko E2E (skrypt e2e.mjs start: scenariusze [E2E] bez .env.e2e albo niesprawne srodowisko -> STOP przed faza 1 z naprawa; inaczej serwer aplikacji wg .env.e2e; awaria w trakcie runu -> scenariusze na [Manual], run idzie dalej) + rozgrzewka cache testow' },
     { title: 'Zakonczenie', detail: 'walidacja koncowa (+ completion-gate E2E z planu zadania i przeglad known-issues) -> compound -> compound-refresh (waski: dotknieta kategoria + CONCEPTS.md, tylko gdy compound cos zapisal) -> ogrodnik (pomiar skryptem, ocena tylko przy przyroscie albo co N zadan; sekcja Ogrod w podsumowaniu, zero zmian w kodzie) -> complete (smoke operatora do docs/operator/ + archiwizacja; compound pierwszy: sciezki w docs/active/ jeszcze zyja)' },
@@ -20,7 +20,7 @@ export const meta = {
 // (P8: listy K-1…K-7, w tym K-6 — test P1 pada na kodzie sprzed poprawki; zastapila targeted verify z 2026-07-12).
 // Mitygacja test-weakeningu: zakaz modyfikacji asercji w fixPrompt + git diff testow w walidacji.
 // RESUME vs CACHE: resumeFromRunId odtwarza wyniki agentow z journala po prefiksie wywolan — sluzy
-// TYLKO do wznowienia po awarii runu. Po STOP bramki srodowiskowej operator naprawia i odpala
+// do wznowienia po awarii runu i po STOP-ie bez wyniku agenta (stopBrakOdpowiedzi). Po STOP bramki srodowiskowej operator naprawia i odpala
 // SWIEZY run (bez resume): prompty agentow bramkowych sa statyczne, wiec resume zwrociloby ich
 // zcache'owana porazke. Poprawnosc wznowienia gwarantuje .autopilot-state.json, nie cache.
 
@@ -1672,6 +1672,16 @@ ${wiersze.join('\n')}
 Zwroc zapisano=true, gdy wszystkie wiersze sa w pliku (dopisane teraz albo juz byly), i hash commita albo null.`
 }
 
+// STOP, bo agent nie oddal wyniku (limit konta, przeciazenie API, zabity agent). JS widzi tylko null, wiec przyczyne podaje jako
+// najczestsza, nie jako fakt. Nic nie wymaga naprawy w kodzie: wznowienie tego samego runu oddaje ukonczonych agentow z zapisu
+// i powtarza tych bez wyniku; swiezy run powtorzylby cala przerwana faze (wf_4931f66f-ecb: STOP po limicie kazal isc od nowa).
+function stopBrakOdpowiedzi(powod, sciezka) {
+  return {
+    powod: `${powod.replace(/\.+$/, '')}. Najczestsza przyczyna to limit konta albo przeciazenie API (log runu, wpis „failed”); to nie dowod, ze kod jest zepsuty.`,
+    naprawa: `Po odnowieniu limitu wznow TEN SAM run w tej samej sesji, bez zmian w plikach: Workflow({ scriptPath: ".claude/workflows/dev-autopilot-wf.js", resumeFromRunId: "<runId tego runu>", args: "${sciezka}" }) — ukonczeni agenci wroca z zapisu, ruszaja tylko ci bez wyniku. Gdy to inna sesja, wznowienie zwraca „nothing to resume” albo pliki zmieniono recznie: swiezy run ${komendaSwiezegoRunu(sciezka)}`,
+  }
+}
+
 // Agent bez dostepu do walidacji to nie zepsuty kod (piszemy_wirale T1, faza 6: sesja uruchomila te same testy, 1010/1010).
 function stopBezWalidacji(numerFazy, kto, przyczyna) {
   return {
@@ -1817,7 +1827,7 @@ async function stopRun(obj) {
 phase('Bootstrap')
 stan = await agent(bootstrapPrompt(sciezka), { schema: PLAN_STATE, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'bootstrap' })
 if (!stan) {
-  return await stopRun({ powod: 'bootstrap nie zwrocil stanu (agent null)' })
+  return await stopRun(stopBrakOdpowiedzi('bootstrap nie zwrocil stanu (agent null)', sciezka))
 }
 
 // Decyzja A: git zwalidowany w sesji przed odpaleniem; tu tylko bezpiecznik.
@@ -1988,7 +1998,7 @@ let e2eBylaPrzegladarka = srodowiskoE2E === 'gotowe'
 // Chroni tez walidacje koncowa przy pustej kolejce (np. resume po ukonczonych fazach na zimnej maszynie).
 const warmup = await agent(warmupPrompt(sciezka), { schema: WARMUP_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'warmup:vitest', phase: 'Bootstrap' })
 if (!warmup) {
-  return await stopRun({ powod: 'rozgrzewka nie zwrocila wyniku (agent null)', stan })
+  return await stopRun({ ...stopBrakOdpowiedzi('rozgrzewka nie zwrocila wyniku (agent null)', sciezka), stan })
 }
 log(`Rozgrzewka: ${warmup.status} — ${warmup.detal} (zimny: ${warmup.czasZimnySek ?? 'n/a'}s, kontrolny: ${warmup.czasKontrolnySek ?? 'n/a'}s)`)
 // Warmup to OPTYMALIZACJA, nie warunek poprawnosci — 'niepowodzenie' degraduje z ostrzezeniem,
@@ -2057,7 +2067,10 @@ for (const numerFazy of kolejka) {
       if (ukonczoneZExecute) faza.iuUkonczone = exec.iuUkonczone
       // Domkniecie mialo zapisac stan tylko przy completed; gdy mimo to potwierdzilo zapis, STOP nadpisuje go stanem z pamieci.
       if (bazaZExecute || ukonczoneZExecute || licznikDecyzjiZmieniony || (exec && exec.stanZapisany)) oznaczStan()
-      return await stopRun({ powod: `execute fazy ${numerFazy} zwrocil "${exec ? exec.status : 'null'}"${exec && exec.problem ? `: ${exec.problem}` : ''}${opisCzesciowego(exec)}`, faza: numerFazy, exec, raporty })
+      const powodExecute = `execute fazy ${numerFazy} zwrocil "${exec ? exec.status : 'null'}"${exec && exec.problem ? `: ${exec.problem}` : ''}${opisCzesciowego(exec)}`
+      // Po zapisanym domknieciu czesciowym zostaje swiezy run (opisCzesciowego): jednostki ukonczone sa juz w commicie i w stanie.
+      const doWznowienia = !exec || (exec.brakOdpowiedzi && !(exec.czesciowe && exec.czesciowe.zacommitowano))
+      return await stopRun({ ...(doWznowienia ? stopBrakOdpowiedzi(powodExecute, sciezka) : { powod: powodExecute }), faza: numerFazy, exec, raporty })
     }
     faza.execute = 'done'
     delete faza.iuUkonczone
@@ -2133,14 +2146,23 @@ for (const numerFazy of kolejka) {
       sygnaturyBlokera,
     })
     if (!review) {
-      return await stopRun({ powod: `review fazy ${numerFazy} zwrocil null`, faza: numerFazy, raporty })
+      return await stopRun({ ...stopBrakOdpowiedzi(`review fazy ${numerFazy} zwrocil null`, sciezka), faza: numerFazy, raporty })
+    }
+    // Reviewerzy bez wyniku mimo ponowienia: osie niesprawdzone. Review zostaje pending, nic nie idzie do fixa ani known-issues.
+    if (review.brakReviewerow) {
+      const { osie, zIlu } = review.brakReviewerow
+      oznaczStan()
+      return await stopRun({
+        ...stopBrakOdpowiedzi(`Faza ${numerFazy}: kod NIE jest sprawdzony — ${osie.length} z ${zIlu} reviewerow nie oddalo wyniku mimo ponowienia (${osie.join(', ')}); review pozostaje pending`, sciezka),
+        faza: numerFazy, raporty,
+      })
     }
     // Scribe padl 2x: raport review-faza-N.md i sekcja "Do poprawy" NIE powstaly. Nie oznaczamy
     // review=done (utrwalone done nigdy juz nie odtworzy raportu) — STOP; kolejny run powtorzy review.
     if (review.scribeFail) {
       oznaczStan()
       return await stopRun({
-        powod: `Faza ${numerFazy}: scribe padl 2x — findingi zweryfikowane (P1/P2 w wyniku), ale raport review-faza-${numerFazy}.md nie zostal zapisany. Review pozostaje pending; odpal SWIEZY run (reviewerzy odpala sie ponownie).`,
+        ...stopBrakOdpowiedzi(`Faza ${numerFazy}: scribe padl 2x — kod sprawdzony (findingi w wyniku), ale raport review-faza-${numerFazy}.md nie zostal zapisany; review pozostaje pending`, sciezka),
         faza: numerFazy, findings: review.findings, raporty,
       })
     }
@@ -2190,7 +2212,7 @@ for (const numerFazy of kolejka) {
     const fix = await agent(zeStanem(fixPrompt(sciezka, numerFazy, faza.otwarteFindingi, srodowiskoE2E)), { schema: FIX_RESULT, agentType: 'klasa-naprawiacz', effort: 'high', label: `fix:faza-${numerFazy}` })
     await potwierdzStan(fix)
     if (!fix) {
-      return await stopRun({ powod: `fix fazy ${numerFazy} zwrocil null`, faza: numerFazy, raporty })
+      return await stopRun({ ...stopBrakOdpowiedzi(`fix fazy ${numerFazy} zwrocil null`, sciezka), faza: numerFazy, raporty })
     }
     cykle = 1
     fixInfo = { naprawione: fix.naprawione, nierozwiazaneP2: fix.nierozwiazaneP2 }
@@ -2310,7 +2332,7 @@ if (stan.zakonczenie.walidacja === 'pending') {
   const walidacja = await agent(zeStanem(finalValidationPrompt(sciezka)), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa' })
   await potwierdzStan(walidacja)
   if (!walidacja) {
-    return await stopRun({ powod: 'walidacja koncowa zwrocila null', historia, raporty })
+    return await stopRun({ ...stopBrakOdpowiedzi('walidacja koncowa zwrocila null', sciezka), historia, raporty })
   }
   if (walidacja.testyZmodyfikowane && walidacja.testyZmodyfikowane.length) {
     log(`UWAGA test-weakening: fix zmodyfikowal istniejace testy: ${walidacja.testyZmodyfikowane.join(', ')}`)

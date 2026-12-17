@@ -193,7 +193,7 @@ test('autopilot: lista idzie do execute-wf, STOP utrwala nowa liste i mowi opera
   const petla = AUTOPILOT.slice(AUTOPILOT.indexOf("if (faza.execute === 'pending') {"), AUTOPILOT.indexOf('// 2) REVIEW'))
   assert.match(petla, /iuUkonczone: faza\.iuUkonczone \|\| \[\], stanPoExecute:/)
   assert.match(petla, /const ukonczoneZExecute = Boolean\(exec && Array\.isArray\(exec\.iuUkonczone\) && exec\.iuUkonczone\.length > \(faza\.iuUkonczone \|\| \[\]\)\.length\)\n\s+if \(ukonczoneZExecute\) faza\.iuUkonczone = exec\.iuUkonczone\n/)
-  assert.match(petla, /\$\{opisCzesciowego\(exec\)\}`, faza: numerFazy, exec, raporty \}\)/)
+  assert.match(petla, /const powodExecute = `[^\n]*\$\{opisCzesciowego\(exec\)\}`\n[\s\S]*: \{ powod: powodExecute \}\), faza: numerFazy, exec, raporty \}\)/)
   assert.match(petla, /faza\.execute = 'done'\n\s+delete faza\.iuUkonczone\n/)
   const zapisane = wf.opisCzesciowego({ iuUkonczone: ['IU-10', 'IU-11'], czesciowe: { zacommitowano: true, commit: 'fedcba9', schowek: 'autopilot/e3/faza-3', plikiOdlozone: ['src/mail.ts', 'src/mail.test.ts'], powod: null } })
   assert.equal(zapisane, ' Jednostki ukonczone zapisane commitem fedcba9: IU-10, IU-11 — swiezy run zacznie od przerwanej. Pliki jednostki nieukonczonej sa w schowku gita "autopilot/e3/faza-3" (git stash list): src/mail.ts, src/mail.test.ts; nie przywracaj ich przed swiezym runem — jednostka powstanie od nowa po decyzji.')

@@ -369,6 +369,7 @@ function wynikDomkniecia(wynik, faza, buildResults, baza, decyzjeAutopilota) {
       testy: 'n/a',
       odchylenia: [],
       problem: 'domkniecie fazy nie zwrocilo wyniku (agent padl albo zostal przerwany) — commit fazy mogl juz powstac: sprawdz git log i git status',
+      brakOdpowiedzi: true,
       baza,
       decyzjeAutopilota,
     }
@@ -616,7 +617,7 @@ const plan = await agent(plannerPrompt(sciezka, faza, ukonczoneWczesniej), { sch
 
 // Null-guard: planner zabity/blad -> kontrolowany blocked zamiast TypeError (ktory wykoleilby caly autopilot).
 if (!plan) {
-  return { fazaNumer: faza, status: 'blocked', iu: [], commity: [], testy: 'n/a', odchylenia: [], problem: 'planner zwrocil null (agent padl lub zostal pominiety)' }
+  return { fazaNumer: faza, status: 'blocked', iu: [], commity: [], testy: 'n/a', odchylenia: [], problem: 'planner zwrocil null (agent padl lub zostal pominiety)', brakOdpowiedzi: true }
 }
 
 // Baza ze stanu zadania (args.baza) wygrywa z HEAD-em plannera: execute przerwany po commicie fazy (porazka bramki domkniecia)
@@ -695,6 +696,7 @@ if (buildResults.length !== plan.iu.length) {
     status: 'partial',
     iu: plan.iu.map((iu) => ({ id: iu.id, nazwa: iu.nazwa, status: zwrocone.has(iu.id) ? 'completed' : 'brak wyniku (kill/blad)' })),
     problem: `builder(y) bez wyniku: ${brakujace.join(', ')} — IU niewykonane lub niezweryfikowane`,
+    brakOdpowiedzi: true,
   }, plan, ukonczoneWczesniej, czesc, czesciowe)
 }
 

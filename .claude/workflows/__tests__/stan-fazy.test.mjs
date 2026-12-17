@@ -147,7 +147,7 @@ test('execute-wf: domkniecie bez wyniku = partial z baza fazy, decyzjami i jedno
   assert.deepEqual(wynikDomkniecia(null, 2, buildery, 'abc1234', ['IU-1: x']), {
     fazaNumer: 2, status: 'partial', iu: [{ id: 'IU-1', status: 'completed' }, { id: 'IU-2', status: 'partial' }], commity: [], testy: 'n/a', odchylenia: [],
     problem: 'domkniecie fazy nie zwrocilo wyniku (agent padl albo zostal przerwany) — commit fazy mogl juz powstac: sprawdz git log i git status',
-    baza: 'abc1234', decyzjeAutopilota: ['IU-1: x'],
+    brakOdpowiedzi: true, baza: 'abc1234', decyzjeAutopilota: ['IU-1: x'],
   })
   assert.deepEqual(wynikDomkniecia({ fazaNumer: 2, status: 'completed', baza: 'stara' }, 2, buildery, null, []), { fazaNumer: 2, status: 'completed', baza: null, decyzjeAutopilota: [] })
   // Koniec orkiestracji: wynik agenta domkniecia idzie prosto do funkcji, bez instrukcji pomiedzy.
@@ -202,7 +202,8 @@ test('wiring: zmiany stanu oznaczaja zapis (oznaczStan), gole zapiszStan() znika
   // IU-1.8 (D12): plus STOP blokera srodowiska z polityka stop-rebuild adaptera (review pending, przebudowa) = 13
   const kod = zrodlo.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')
   // Punkt 24 znalezisk: plus dwa STOP-y walidacji nieuruchomionej przez srodowisko agenta (fix, tura poprawkowa) = 15
-  assert.equal(kod.match(/(?<!function )\boznaczStan\(\)/g)?.length, 16)
+  // Reviewerzy bez wyniku (brak-odpowiedzi.test.mjs): plus STOP, zeby „execute done” mialo jeszcze jedna probe zapisu = 17
+  assert.equal(kod.match(/(?<!function )\boznaczStan\(\)/g)?.length, 17)
   assert.equal(zrodlo.match(/label: 'stan:zapis'/g)?.length, 1)
 })
 

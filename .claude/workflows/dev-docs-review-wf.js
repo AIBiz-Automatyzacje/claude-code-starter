@@ -864,7 +864,43 @@ if (e2eTryb !== 'pominiety') {
   }
 }
 
-const wyniki = await parallel(thunki)
+// Reviewer bez wyniku to os niesprawdzona, nie os bez uwag. Run wf_4931f66f-ecb (2026-08-17): limit konta polozyl wszystkich
+// 8 reviewerow, a log mowil „z 0 findingow potwierdzono 0”; pad pojedynczego reviewera zamykal review fazy bez sladu.
+// Jedno ponowienie brakujacych; dalszy brak konczy review przed dedupem i zapisem, a autopilot zatrzymuje run.
+/**
+ * @template O, W
+ * @param {O[]} osie kolejnosc jak w `wyniki` (tester E2E za nimi, ma wlasny retry)
+ * @param {(W | null)[]} wyniki
+ * @param {(os: O) => Promise<W | null>} wywolaj
+ * @param {(thunki: (() => Promise<W | null>)[]) => Promise<(W | null)[]>} rownolegle
+ * @returns {Promise<{ wyniki: (W | null)[], bezWyniku: O[] }>}
+ */
+async function ponowBrakujacych(osie, wyniki, wywolaj, rownolegle) {
+  const indeksy = osie.map((_, i) => i).filter((i) => !wyniki[i])
+  if (!indeksy.length) return { wyniki, bezWyniku: [] }
+  const ponowione = await rownolegle(indeksy.map((i) => () => wywolaj(osie[i])))
+  const komplet = [...wyniki]
+  indeksy.forEach((i, n) => { komplet[i] = ponowione[n] || null })
+  return { wyniki: komplet, bezWyniku: osie.filter((_, i) => !komplet[i]) }
+}
+
+const pierwszyPrzebieg = await parallel(thunki)
+const bezOdpowiedzi = aktywni.filter((_, i) => !pierwszyPrzebieg[i]).map((r) => r.key)
+if (bezOdpowiedzi.length) log(`Reviewerzy fazy ${faza} bez wyniku: ${bezOdpowiedzi.join(', ')} — ponawiam raz`)
+const { wyniki, bezWyniku } = await ponowBrakujacych(aktywni, pierwszyPrzebieg, wywolajOs, parallel)
+if (bezWyniku.length) {
+  const osie = bezWyniku.map((r) => r.key)
+  log(`Faza ${faza} NIESPRAWDZONA: ${osie.length} z ${aktywni.length} reviewerow bez wyniku mimo ponowienia (${osie.join(', ')}) — review bez raportu, do powtorzenia`)
+  return {
+    fazaNumer: faza,
+    findings: [],
+    liczniki: { p1: 0, p2: 0, p3: 0, operator: 0, decyzje: 0 },
+    severityGate: 'BLOKUJE',
+    raportSciezka: '',
+    e2e: { passed: 0, failed: 0, skipped: 0 },
+    brakReviewerow: { osie, zIlu: aktywni.length },
+  }
+}
 
 // Tester E2E jest ZAWSZE ostatnim thunkiem (ta sama zaleznosc indeksowa, z ktorej korzysta etykietyZrodel).
 // Null testera (watchdog-kill po 180s ciszy przegladarki, 529) NIE moze byc cicho zamieniony na "zero findingow":
