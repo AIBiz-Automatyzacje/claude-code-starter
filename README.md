@@ -139,7 +139,9 @@ człowieka), `solutions/` i `learned-patterns.md` (wiedza), `CONCEPTS.md` (słow
 
 - **Branch ustawiasz przed autopilotem** - workflow nie przełącza gałęzi (robi to `/dev-plan`).
 - **Po STOP-ie bramki** (środowisko E2E, nieudana poprawka) i Twojej naprawie: **nowy run z tymi samymi `args`, bez `resumeFromRunId`**.
-  `resumeFromRunId` tylko po awarii runu, też z tymi samymi `args`. Stan faz i tak wznawia się z `.autopilot-state.json`.
+  Stan faz i tak wznawia się z `.autopilot-state.json`.
+- **Po limicie konta albo awarii runu**: po odnowieniu limitu wznów ten sam run w tej samej sesji (`resumeFromRunId`, te same `args`).
+  Ukończeni agenci wracają z zapisu. W innej sesji albo po ręcznych zmianach w plikach: nowy run.
 - **Raport telemetrii** zapisuj poza repo projektu (`--wyj`): niezacommitowane pliki zatrzymują następny start autopilota.
 - **Konektory claude.ai** profil wyłącza tylko w terminalowym `claude`; w aplikacji desktop wyłącz je w menu konektorów sesji.
 
