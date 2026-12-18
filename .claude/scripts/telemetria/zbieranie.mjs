@@ -17,7 +17,8 @@ import { czytajJsonl, katalogProjektu, katalogRepo, znajdzRuny } from './zrodla.
 // 6: projekt = katalog repo (korzen z .git) zamiast katalogu cwd agenta, pole repo (P22 F1). 7: agent.kontekst.narzedzia_n
 // i tools_zn z api-request-shape (E5-18). 8: skill pomocniczy narzedziem konczy sie z tura, /clear zamyka epizod,
 // epizod „sesja glowna bez skilla”, skill.po_clear (E5-19). 9: run.pr.head i run.pr.klasy[].ucieczka (E5-20).
-export const WERSJA_REKORDU = 9
+// 10: skill.zatrzymania i skill.subagenci_per_typ, narzędzie makiet jest krokiem epizodu /dev-smoke (plan odbioru, IU-3).
+export const WERSJA_REKORDU = 10
 // Zapas tylu minut przed znacznikiem ostatniego skanu: transkrypt bywa dopisywany chwile po hooku Stop.
 const ZAPAS_ZNACZNIKA_MS = 10 * 60 * 1000
 const SCRATCHPAD = /[\\/](?:tmp|Temp)[\\/]claude[^\\/]*[\\/].*[\\/]scratchpad(?:[\\/]|$)/
@@ -178,9 +179,10 @@ function rekordySkilli(op) {
     const kosztyPerSesja = new Map()
     for (const e of epizody) {
       if (!e.odpowiedzi.size) continue
-      if (!kosztyPerSesja.has(e.sesja)) kosztyPerSesja.set(e.sesja, kosztySubagentow(join(op.projekty, slug, e.sesja)))
-      const koszty = kosztyPerSesja.get(e.sesja) ?? new Map()
-      const r = rekordSkilla(e, (id) => koszty.get(id) ?? null)
+      for (const s of e.sesje) if (!kosztyPerSesja.has(s)) kosztyPerSesja.set(s, kosztySubagentow(join(op.projekty, slug, s)))
+      // Podagenci uruchomieni po wznowieniu leżą w katalogu nowej sesji (aa-exam: 10 z 14 podagentów odbioru bez kosztu).
+      const koszt = (/** @type {string} */ id) => [...e.sesje].map((s) => kosztyPerSesja.get(s)?.get(id)).find((k) => k !== undefined) ?? null
+      const r = rekordSkilla(e, koszt)
       rekordy.push({
         v: WERSJA_REKORDU, ts: new Date(op.terazMs).toISOString(), projekt: nazwaProjektu(slug, repo ?? (typeof cwd === 'string' ? cwd : null)), repo,
         run: null, zadanie: null, workflow: null, ...r, otwarty: !e.zamkniety, klucz: `skill|${e.klucz}`,

@@ -15,5 +15,6 @@ sesji, decyzje i wyjątki dla człowieka są w SKILL.md.
 ## Punkty wizualne
 
 - Punkty wizualne (pozycje obok `visual-diff/<ekran>-figma.png`) ocenia operator ręcznie: zrób zrzut ekranu z symulatora,
-  podaj ścieżkę makiety i poproś o decyzję („zgodne”, „odstępstwo OK”, „błąd: …”); decyzję wpisz w linii punktu.
+  podaj ścieżkę makiety i zapytaj o decyzję (nagłówek „Wygląd”, odpowiedzi „Zgodne”, „Odstępstwo OK” i „Błąd”, opis błędu przez
+  „Other”); decyzję wpisz w linii punktu.
 - Błąd z oceny naprawiasz z testem i commitem jak usterki z listy, potem prosisz o ocenę jeszcze raz.

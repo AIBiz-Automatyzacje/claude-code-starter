@@ -15,6 +15,11 @@ prostym językiem, kontekst przed pytaniem, bez żargonu.
 
 Czym klikasz i jak uruchamiasz aplikację: `references/stack.md`, sekcje „Narzędzie sesji” i „Punkty wizualne”.
 
+Każde zatrzymanie na operatorze zadajesz narzędziem `AskUserQuestion` z nagłówkiem (`header`) z listy: Decyzja, Wygląd, Urządzenie,
+Poczta, Hasło, Konsola, Produkcja, Płatność, PR, Inne. Prośbę o wykonanie kroku ręcznego też zadajesz tym narzędziem,
+z odpowiedziami „Zrobione”, „Nie udało się” i „Odłóż”; opis tego, co widać, operator wpisuje przez „Other”. Z nagłówka i znaczników
+czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człowieka.
+
 ## 0. Start
 
 1. Plik smoke'u: argument będący ścieżką albo najnowszy `docs/operator/*-<zadanie>-smoke.md` (`ls -t`). Brak pliku → powiedz,
@@ -114,7 +119,7 @@ Pozostałe pozycje smoke'u przechodzisz po kolei, sam, narzędziem sesji z `refe
    wpisujesz do `docs/operator/odlozone.md`. Zostaje `[ ]`; bez dopisku „(po deployu)” w linii dopisz go. `/dev-pr` nie liczy
    jej jako otwartej, raport po merge'u ją wypisuje, a po wdrożeniu przechodzi ją `/dev-smoke <zadanie>` w trybie po wdrożeniu.
    W trybie po wdrożeniu wykonujesz tylko takie pozycje i odhaczasz jak w punkcie 2; wdrożenie i zmiany na produkcji robi
-   operator (sekcja 4).
+   operator (sekcja 4), a jego odpowiedź „Odłóż” zostawia pozycję `[ ]`.
    (vibersi audyt-paczki-1-2: 8 takich pozycji poszło do `odlozone.md` z etykietą „po merge'u”, smoke pokazał „0 otwartych”,
    a nikt nie miał ich potem odhaczyć).
 

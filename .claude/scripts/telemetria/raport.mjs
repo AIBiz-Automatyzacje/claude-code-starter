@@ -9,9 +9,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { PROG_CTX_START_SKILLA, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztPerEtap, kwantyl, niezawodnosc, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota } from './raport-sekcje.mjs'
+import { OCENIACZ, PROG_CTX_START_SKILLA, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
 import { otwarteTrafienia, plikKluczy } from './klucze.mjs'
 import { zbierzWszystko } from './zbieranie.mjs'
+import { LIMIT_CZEKANIA_S } from './zatrzymania.mjs'
 import { PLIK_BLEDOW, PLIK_DANYCH, odczytajRekordy } from './zapis.mjs'
 import { KATALOG_PROJEKTOW } from './zrodla.mjs'
 
@@ -55,6 +56,9 @@ const skille = wszystkie.filter((r) => r.typ === 'skill' && wOkresie(r))
 const k = (x) => (x === null ? '—' : `${Math.round(x / 1000)}k`)
 /** @param {number} x */
 const m = (x) => `${(x / 1e6).toFixed(1)} M`
+/** @param {number | null} s */
+const czas = (s) => (s === null ? '—' : s < 60 ? `${s} s` : `${Math.round(s / 60)} min`)
+const LIMIT_PYTANIA = czas(LIMIT_CZEKANIA_S)
 
 const out = [`Raport telemetrii pipeline'u dev-* — ${op.od} … ${op.do}${op.projekt ? ` — projekt ${op.projekt}` : ''} (wygenerowano ${new Date().toISOString()})`]
 const koszt = kosztPerEtap(agenci)
@@ -91,6 +95,11 @@ out.push('   STOP per kategoria: ' + (Object.entries(nz.stopy).sort((a, b) => b[
 
 out.push('', '6. Skille w sesji glownej (pelny koszt = wlasny + subagenci; epizody zamkniete)')
 for (const s of skillePerNazwa(skille).slice(0, 15)) out.push(`   ${s.skill.padEnd(24)} n=${s.n}  pelny p50 ${k(s.pelny_p50)}  wiadomosci operatora p50 ${s.wiadomosci_p50 ?? '—'}`)
+for (const z of zatrzymaniaPerSkill(skille)) {
+  out.push(`   ${z.skill} — zatrzymania operatora na epizod p50 ${z.zatrzymania_p50 ?? '—'}, czekanie p50 ${czas(z.czekanie_p50_s)} (najwyżej ${LIMIT_PYTANIA} na pytanie; bez tego limitu ${czas(z.czekanie_surowe_p50_s)}; epizodów ${z.n}, zatrzymań ${z.razem}); najczęściej: ${z.kategorie.map(([kat, n]) => `${kat} ${n}`).join(', ')}`)
+}
+const ocena = kosztOceniacza(skille)
+if (ocena) out.push(`   dev-smoke — ${OCENIACZ} na epizod: wywołania p50 ${ocena.wywolania_p50 ?? '—'}, koszt p50 ${k(ocena.koszt_p50)} (epizodów z oceną ${ocena.n}, ze znanym kosztem ${ocena.z_kosztem})`)
 for (const s of skilleZOdziedziczonymKontekstem(skille).slice(-10)) {
   out.push(`   UWAGA: ${s.skill} ${String(s.start).slice(0, 16)} sesja ${String(s.sesja).slice(0, 8)} — kontekst na starcie ${k(Number(s.ctx_start))} > ${k(PROG_CTX_START_SKILLA)}: skill w sesji z poprzednia praca, /clear przed nim`)
 }

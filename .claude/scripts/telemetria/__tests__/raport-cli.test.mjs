@@ -87,6 +87,32 @@ test('uwagi bota bez wagi: raport pisze „bez klasyfikacji”, nie „0 P1/P2�
   }
 })
 
+test('sekcja skilli: wiersz zatrzymań /dev-smoke także spoza pierwszej piętnastki; skill innego rodzaju bez wiersza; koszt oceny', () => {
+  const k = mkdtempSync(join(tmpdir(), 'telemetria-raport-'))
+  const start = '2026-12-10T10:00:00.000Z'
+  /** @param {string} skill @param {number} koszt @param {number} n @param {Record<string, unknown>} [typy] */
+  const epizod = (skill, koszt, n, typy = {}) => ({ typ: 'skill', klucz: `skill|${skill}`, skill, projekt: 'p', start, koniec: start, sesja: skill, otwarty: false,
+    koszt_jedn: koszt, subagenci_jedn: 0, wiadomosci_operatora: 1, subagenci_per_typ: typy,
+    zatrzymania: { n, bez_odpowiedzi: 0, kategorie: { 'Wygląd': n }, czekanie_s: n * 6000, czekanie_obciete_s: n * 600 } })
+  const rekordy = [
+    ...Array.from({ length: 15 }, (_, i) => epizod(`drogi-${i}`, 1_000_000 + i, 5)),
+    epizod('dev-smoke', 10, 3, { 'oceniacz-wizualny': { n: 6, jedn: 240_000 } }),
+  ]
+  try {
+    const plik = join(k, 'pipeline.jsonl')
+    writeFileSync(plik, rekordy.map((r) => JSON.stringify(r)).join('\n') + '\n')
+    const w = spawnSync(process.execPath, [CLI, '--od', '2026-12-01', '--do', '2026-12-31', '--bez-skanu', '--plik', plik, '--wyj', k], { encoding: 'utf8' })
+    assert.equal(w.status, 0, w.stderr)
+    const txt = readFileSync(join(k, 'raport-2026-12-01_2026-12-31.txt'), 'utf8')
+    assert.doesNotMatch(txt, /dev-smoke\s+n=/, 'dev-smoke jest poza pierwszą piętnastką')
+    assert.match(txt, /dev-smoke — zatrzymania operatora na epizod p50 3, czekanie p50 30 min \(najwyżej 15 min na pytanie; bez tego limitu 300 min; epizodów 1, zatrzymań 3\); najczęściej: Wygląd 3/)
+    assert.equal(txt.match(/zatrzymania operatora/g)?.length, 1)
+    assert.match(txt, /dev-smoke — oceniacz-wizualny na epizod: wywołania p50 6, koszt p50 240k \(epizodów z oceną 1, ze znanym kosztem 1\)/)
+  } finally {
+    rmSync(k, { recursive: true, force: true })
+  }
+})
+
 test('brak --od/--do: blad uzycia', () => {
   const w = spawnSync(process.execPath, [CLI, '--bez-skanu'], { encoding: 'utf8' })
   assert.equal(w.status, 2)

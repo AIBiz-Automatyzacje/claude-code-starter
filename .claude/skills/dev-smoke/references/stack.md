@@ -32,7 +32,7 @@ otwartych punktów grupy — decyzję zapisujesz tylko w tabeli grup.
 2. **Lista.** `W --lista` podaje punkty z opisem i ostatnią oceną. Wynik zapisz do pliku w `katalogStanu` i wybieraj z niego pola:
    przy stu punktach ma ok. 90 KB. Przed pierwszą oceną załóż dokument ustaleń (niżej) z linią „Pierwsza ocena na commicie <sha>”.
 3. **Ocena.** Rodzina ekranu to punkty o tej samej `trasa` (bez trasy: o tej samej nazwie ekranu). Na rodzinę jedno wywołanie
-   narzędzia `Agent` typu `oceniacz-wizualny`, do 8 naraz. Rodzinę dzielisz na osobne wywołania według konta z pola `wejscie`
+   narzędzia `Agent` typu `oceniacz-wizualny`, do 8 naraz, bez parametru `name` (koszt nazwanego wywołania wypada z pomiaru). Rodzinę dzielisz na osobne wywołania według konta z pola `wejscie`
    (rola dostaje jeden plik logowania; ekrany dla niezalogowanych — „bez logowania”) i co 8 punktów, bo każdy stan to dwa obrazy
    w kontekście roli. Polecenie: „Oceń punkty wizualne jednej rodziny ekranu. Lista odbioru: <plik>. Punkty: <id> (opis ekranu:
    <spec>), … Adres aplikacji: <adres>. Katalog zrzutów: <katalogStanu>/ocena/<numer>. Plik stanu przeglądarki: <plik albo „bez

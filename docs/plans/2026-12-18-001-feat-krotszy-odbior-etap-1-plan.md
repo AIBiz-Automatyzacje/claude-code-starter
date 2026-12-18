@@ -339,7 +339,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 **Zależy od:** Faza 1
 
-- [ ] **IU-3: Zatrzymania operatora i koszt oceny w telemetrii**
+- [x] **IU-3: Zatrzymania operatora i koszt oceny w telemetrii**
 
 **Cel:** Raport telemetrii podaje dla `/dev-smoke` i `/dev-pr` liczbę i przyczyny zatrzymań operatora, czas oczekiwania oraz koszt podagentów z podziałem na typ.
 
@@ -375,6 +375,18 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Raport, sekcja skilli (przyjęte przez sesję 2026-12-18): wiersz zatrzymań pojawia się tylko przy `dev-smoke` i `dev-pr`, gdy w okresie raportu jest choć jedno zatrzymanie, także gdy skill nie mieści się w pierwszej piętnastce najdroższych. Wiersz podaje medianę liczby zatrzymań na epizod, medianę sumy obciętego czasu na epizod i trzy najczęstsze kategorie. Epizod bez zatrzymań liczy się jako zero; epizody ze starej wersji rekordu są pomijane.
 - Wiersz kosztu typu `oceniacz-wizualny` (wywołania p50, koszt p50) pojawia się przy `dev-smoke` tylko, gdy okres ma takie wywołania.
 - `dev-smoke/SKILL.md` i `dev-pr/SKILL.md` dostają regułę z Tekstów. Dotychczasowe zdania o prowadzeniu operatora krok po kroku zostają; reguła mówi, czym krok ręczny się kończy.
+
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-18, po sprawdzeniu na prawdziwych transkryptach i niezależnym review):**
+- Jedno wywołanie `AskUserQuestion` to jedno zatrzymanie, także z kilkoma pytaniami naraz; kategorią jest pierwszy konkretny nagłówek z listy („Inne” przegrywa). Wywołanie odrzucone przez walidację narzędzia nie jest zatrzymaniem (operator go nie widział), a odpowiedź dopisana po zamknięciu sesji nie daje czasu.
+- Raport podaje obok czasu obciętego także medianę czasu bez limitu. Próba kontrolna to jedno pytanie, więc jej czas po obcięciu nigdy nie przekroczy 15 minut.
+- Wiersz kosztu oceny liczy medianę z odbiorów, w których ocena biegła, i podaje, w ilu z nich koszt jest znany. Nieznany koszt jednego wywołania daje nieznany koszt typu, a nie zaniżony.
+- Koszt podagentów wznowionej sesji zbierany jest ze wszystkich jej plików. Dotąd odbiór przerwany i wznowiony tracił koszt podagentów uruchomionych po wznowieniu (aa-exam: 10 z 14).
+- Podagent wywołany z parametrem `name` nie ma w transkrypcie powiązania z wywołaniem, a nazwy się powtarzają, więc slot web każe wołać oceniacza bez tego parametru.
+- Krokiem odbioru otwartego narzędziem `Skill` jest też skill pomocniczy z istniejącej listy skilli-kroków (slot odbioru sięga po skill przeglądarki).
+- Raport pomija rekord skilla makiet ze starszej wersji skanu, gdy nowszy epizod odbioru już go obejmuje, także zapisany pod inną sesją.
+- Odbiór połączony z dwóch sesji, z których jedna ma rekord w starej wersji, jest pomijany w medianach.
+- `dev-pr/SKILL.md` rozstrzyga nagłówki swoich pytań (wysłanie, review, tury i merge: PR; konkretny wątek: Decyzja) i skutek odpowiedzi „Odłóż”. W trybie po wdrożeniu „Odłóż” zostawia pozycję odbioru otwartą. Slot Expo pyta o punkt wizualny odpowiedziami „Zgodne”, „Odstępstwo OK” i „Błąd”, bo po „Zrobione” nie byłoby werdyktu do wpisania.
+- Znane ograniczenie: raport bierze epizody według daty startu, więc odbiór zaczęty przed okresem raportu do niego nie wchodzi. Każdy odbiór próby zaczyna się nową komendą `/dev-smoke`.
 
 **Teksty (verbatim):**
 - Reguła w obu skillach: „Każde zatrzymanie na operatorze zadajesz narzędziem `AskUserQuestion` z nagłówkiem (`header`) z listy: Decyzja, Wygląd, Urządzenie, Poczta, Hasło, Konsola, Produkcja, Płatność, PR, Inne. Prośbę o wykonanie kroku ręcznego też zadajesz tym narzędziem, z odpowiedziami „Zrobione”, „Nie udało się” i „Odłóż”; opis tego, co widać, operator wpisuje przez „Other”. Z nagłówka i znaczników czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człowieka.”
