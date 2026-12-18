@@ -92,8 +92,8 @@ wątki otwarte, rozstrzygnięte i czekające na bota, recenzję czubka. `tura` =
 napraw. Przy tabeli części bierzesz `--czesc`, którego PR jest otwarty. Gdy kontekst sesji się kończy, kończysz raportem z gotowym
 poleceniem dla nowej sesji (`/dev-pr 3 --bez-merge --czesc N`, przy jednym PR `/dev-pr 3 --bez-merge`; stan: `etap stan`), zamiast prowadzić merge ręcznie.
 Przerwanie sesji (Esc, zmiana modelu) nie zatrzymuje etapu, który już działa w tle: zanim uruchomisz go drugi raz, sprawdź
-`gh pr view` i wynik zadania w tle, i nie pisz operatorowi „nic nie trafiło na GitHub” bez tego sprawdzenia (vibersi PR #24:
-pierwszy `start` utworzył PR po przerwaniu, drugi go tylko znalazł).
+`gh pr view` i wynik zadania w tle, i nie pisz operatorowi „nic nie trafiło na GitHub” bez tego sprawdzenia (przerwany
+`start` potrafi utworzyć PR już po przerwaniu, a drugi go tylko znajduje).
 Powrót tą komendą do PR bez otwartych wątków (np. po odpowiedzi „Jeszcze nie” albo po zielonym CI) przechodzi kroki 2–3 bez
 tury napraw i dochodzi do kroku 6: przy zielonej bramce kończy się tym samym pytaniem o merge.
 
@@ -325,7 +325,7 @@ CI zielone, recenzja bota dotyczy czubka i krótkie review dużej ostatniej tury
   (`resztaMin` z `stan.czekanieNaBota`), potem etap `zbierz` tej samej tury i dalej jak w kroku 3. Bot odrzucił poprawkę →
   wątek wraca do tury; odpowiedział potwierdzeniem albo milczy → etap `merge` jeszcze raz. Po 10 minutach bez odpowiedzi bramka
   przepuszcza merge, a `informacje.poLimicieBota` wymieniasz w raporcie w linii `Merge:` („bot nie ocenił poprawki w <plik> w 10 min”).
-  (vibersi PR #24: bot odrzucił poprawkę 4 min po swojej recenzji, bramka sprawdzała stan kilkanaście sekund później).
+  (bot potrafi odrzucić poprawkę kilka minut po swojej recenzji, a bramka sprawdza stan po kilkunastu sekundach).
 - `niespelnione` zawiera krótkie review (pole `krotkieReview`: `commit`, `plikiKodu`) → dwa wywołania `Agent` (`correctness-reviewer`, `security-sentinel`) na `git show <commit> -- <plikiKodu>`, jak w kroku 1.
   P1/P2 → `AskUserQuestion`: naprawa poza turami bota albo decyzja o merge'u mimo to. Potem etap `merge` z `reviewOstatniejTury: true`. Zmiany, których nie dało się sprawdzić testem (współbieżność na prawdziwej bazie, przeglądarka),
   podajesz w raporcie jako gotowe polecenie dla sesji: przejście lokalnie przed merge'em, a nie samą uwagę.

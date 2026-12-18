@@ -130,8 +130,8 @@ przyjął, można wtedy z pliku usunąć.
 
 ## Domknięcie synca
 
-Zmiany z synca idą na gałąź główną własnym PR-em, bez czekania na recenzję bota. W aa-exam (PR #52) i dashboardzie (PR #127)
-PR z samą maszynerią przeszedł pełny proces: bot pominął filtrami 146 ze 147 plików albo nie zgłosił żadnej uwagi.
+Zmiany z synca idą na gałąź główną własnym PR-em, bez czekania na recenzję bota: PR z samą maszynerią bot prawie w całości
+pomija filtrami albo nie zgłasza do niego uwag.
 
 1. Gałąź `chore/szablon-<data>` (np. `chore/szablon-2026-11-07`) od aktualnej gałęzi głównej.
 2. Commit zmian z synca.

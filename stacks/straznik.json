@@ -43,7 +43,6 @@
     { "plik": ".claude/agents/best-practices-researcher.md", "rodzaj": "podmiana", "iu": "IU-2.9", "powod": "routing do skilli web; kopia Expo z testem porównania" },
     { "plik": ".claude/agents/framework-docs-researcher.md", "rodzaj": "podmiana", "iu": "IU-2.9", "powod": "stos web wpisany w agenta; kopia Expo z testem porównania" },
     { "plik": ".claude/agents/repo-research-analyst.md", "rodzaj": "podmiana", "iu": "IU-2.9", "powod": "przykłady plików i struktur web; kopia Expo z testem porównania" },
-    { "plik": ".claude/agents/web-research-specialist.md", "rodzaj": "podmiana", "iu": "IU-2.9", "powod": "przykład w opisie agenta; kopia Expo z testem porównania" },
 
     { "plik": ".claude/workflows/dev-docs-review-wf.js", "rodzaj": "staly", "slowa": ["agent-browser"], "linie": ["- Przegladarka albo czlowiek (URL, agent-browser"], "powod": "klasyfikator linii „Weryfikacja:” rozpoznaje narzędzia wszystkich stacków (obok symulator, emulator)" },
     { "plik": ".claude/workflows/dev-autopilot-wf.js", "rodzaj": "staly", "slowa": ["vite"], "linie": ["label: 'warmup:vitest'"], "powod": "etykieta agenta = klucz telemetrii (scripts/telemetria/faza.mjs) grupujący runy sprzed i po zmianie" },
