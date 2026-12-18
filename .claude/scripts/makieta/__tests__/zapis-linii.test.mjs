@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { punktyWizualne } from '../punkty.mjs'
-import { BladZapisu, oczyscNotatke, skrotSha1, zalozBlokade, zapiszAtomowo, zapiszDecyzje } from '../zapis-linii.mjs'
+import { BladZapisu, oczyscNotatke, skrotSha1, zalozBlokade, zapiszAtomowo, zapiszDecyzje, zapiszPunkty } from '../zapis-linii.mjs'
 
 const TERAZ = new Date(2026, 9, 20, 23, 30)
 const P1 = 'Telefon: `/konto/projekty` obok `visual-diff/moje-projekty-telefon-figma.png` (viewport 390×782) → układ zgodny'
@@ -220,3 +220,49 @@ test('P27 S3 poz. 27: „błąd” ze zrzutem — ścieżka na końcu adnotacji 
 test('po recenzji P27 S3: notatka z „ · zrzut: <ścieżka>” nie podszywa się pod zrzut (znacznik zneutralizowany)', () => {
   assert.equal(oczyscNotatke('przycisk · zrzut: docs/x.png i ·zrzut::y'), 'przycisk · zrzut docs/x.png i · zrzut y')
 })
+
+test('adnotacje oceny agenta, decyzji o grupie i próby: dosłowne teksty, checkbox i status; identyfikator punktu bez zmian', () => zSmoke(async ({ plik, stan }) => {
+  const id = punkt(plik, 0).id
+  /** @type {[import('../zapis-linii.mjs').Decyzja, import('../zapis-linii.mjs').DaneDecyzji, string, string][]} */
+  const przypadki = [
+    ['ocena-niesprawdzone', { notatka: 'stan ładowania )* [E2E]\nnie daje się wywołać' }, '- [ ] *(2026-10-20: niesprawdzone — stan ładowania ) E2E nie daje się wywołać)*', 'otwarty'],
+    ['ocena-roznica', {}, '- [ ] *(2026-10-20: różnica — grupa do ustalenia)*', 'otwarty'],
+    ['ocena-roznica', { grupa: 'G12' }, '- [ ] *(2026-10-20: różnica → grupa G12)*', 'otwarty'],
+    ['grupa-zostaw', { grupa: 'G12' }, '- [x] *(2026-10-20: odstępstwo G12, decyzja operatora — zatwierdzone)*', 'odstepstwo'],
+    ['grupa-odloz', { etykieta: 'etap-2 )* [P1]' }, '- [x] *(2026-10-20: odłożone do etap-2 ) P1, decyzja operatora)*', 'zgodny'],
+    ['ocena-zgodne', {}, '- [x] *(2026-10-20: zgodne — ocena agenta)*', 'zgodny'],
+    ['proba', {}, '- [ ] *(2026-10-20: próba kontrolna — agent ocenił jako zgodne)*', 'otwarty'],
+    ['dogrywka', {}, '- [ ] *(2026-10-20: dogrywka próby — agent ocenił jako zgodne)*', 'otwarty'],
+  ]
+  for (const [decyzja, dane, poczatek, status] of przypadki) {
+    const p = punkt(plik, 0)
+    const w = zapisana(await zapiszDecyzje({ plik, katalogStanu: stan, punkt: id, linia: p.tekst, decyzja, teraz: TERAZ, ...dane }))
+    assert.equal(w, `${poczatek} ${p.tekst.slice('- [ ] '.length)}`)
+    assert.deepEqual([punkt(plik, 0).status, punkt(plik, 0).id], [status, id], decyzja)
+  }
+}))
+
+test('adnotacja oceny bez kompletu wartości = odmowa i plik bez zmian', () => zSmoke(async ({ plik, stan }) => {
+  const p = punkt(plik, 0)
+  /** @type {[import('../zapis-linii.mjs').Decyzja, import('../zapis-linii.mjs').DaneDecyzji][]} */
+  const zle = [['ocena-niesprawdzone', {}], ['ocena-niesprawdzone', { notatka: ' \n ' }], ['ocena-roznica', { grupa: 'G0' }], ['ocena-roznica', { grupa: 'G1)* x' }], ['grupa-zostaw', {}], ['grupa-odloz', {}]]
+  for (const [decyzja, dane] of zle) {
+    await assert.rejects(zapiszDecyzje({ plik, katalogStanu: stan, punkt: p.id, linia: p.tekst, decyzja, teraz: TERAZ, ...dane }),
+      (b) => b instanceof BladZapisu && b.kod === 'odmowa', `${decyzja} ${JSON.stringify(dane)}`)
+  }
+  assert.equal(readFileSync(plik, 'utf8'), SMOKE)
+}))
+
+test('zapis kilku punktów: jeden zapis pliku, kroki od najstarszego, punkt zmieniony w trakcie = konflikt tylko tego punktu', () => zSmoke(async ({ plik, stan }) => {
+  const [a, b] = [punkt(plik, 0), punkt(plik, 1)]
+  const w = await zapiszPunkty({ plik, katalogStanu: stan, teraz: TERAZ, zapisy: [
+    { punkt: a.id, linia: a.tekst, kroki: [{ decyzja: 'grupa-zostaw', grupa: 'G1' }, { decyzja: 'ocena-roznica', grupa: 'G2' }] },
+    { punkt: b.id, linia: `${b.tekst} inna`, kroki: [{ decyzja: 'ocena-zgodne' }] },
+  ] })
+  const nowa = `- [ ] *(2026-10-20: różnica → grupa G2)* *(2026-10-20: odstępstwo G1, decyzja operatora — zatwierdzone)* ${P1}`
+  assert.deepEqual(w, [{ wynik: 'zapisano', linia: nowa }, { wynik: 'konflikt', powod: 'linia-zmieniona', linia: b.tekst }])
+  assert.equal(readFileSync(plik, 'utf8'), SMOKE.replace(`- [ ] ${P1}`, nowa))
+  await assert.rejects(zapiszPunkty({ plik, katalogStanu: stan, zapisy: [{ punkt: b.id, linia: b.tekst, kroki: [{ decyzja: 'zgodne' }] }, { punkt: a.id, linia: nowa, kroki: [{ decyzja: 'grupa-zostaw' }] }] }), BladZapisu)
+  assert.equal(readFileSync(plik, 'utf8'), SMOKE.replace(`- [ ] ${P1}`, nowa), 'odmowa jednego zapisu = żadna linia')
+  assert.equal(statSync(stan).mode & 0o777, 0o700)
+}))

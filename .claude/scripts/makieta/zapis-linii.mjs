@@ -6,6 +6,9 @@
 //
 // Notatki operatora trafiaja do checkboxa, ktory czytaja grepy pipeline'u: jedna linia, bez otwarcia i zamkniecia adnotacji,
 // znaczniki scenariuszy i priorytetow w nawiasach kwadratowych oraz „Operator” z dwukropkiem zneutralizowane.
+//
+// Ta sama droga zapisuje ocene agenta, decyzje o grupie roznic i probe kontrolna (`makieta.mjs werdykty`, werdykty.mjs): teksty
+// adnotacji stoja tutaj, a rozpoznaje je werdykty.mjs po tych samych stalych.
 
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, fchmodSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
@@ -16,6 +19,7 @@ import { ZNACZNIK_BLEDU, ZNACZNIK_ODSTEPSTWA, ZNACZNIK_POPRAWKI, ZNACZNIK_ZRZUTU
 
 const DLUGOSC_NOTATKI = 300
 const DLUGOSC_URZADZENIA = 40
+const DLUGOSC_ETYKIETY = 80
 const MAKS_SZEROKOSC = 10_000
 const WIEK_PRZETERMINOWANEJ_MS = 10_000
 const LIMIT_BLOKADY_MS = 3000
@@ -24,10 +28,27 @@ const PLIK_BLOKADY = 'zapis.lock'
 const SHA = /^[0-9a-f]{4,40}$/
 // Sciezka zrzutu sprawdzona przez serwer (katalog zadania, punkt, plik istnieje) — tu tylko znaki bezpieczne w adnotacji.
 const ZRZUT = /^[\w./-]+\.png$/
+/** Numer grupy roznic w tabeli grup sesji odbioru. */
+export const GRUPA = /^G[1-9]\d*$/
+
+/** Stale czesci adnotacji oceny wizualnej; adnotacja = data, dwukropek i tekst. */
+export const TEKSTY_OCENY = /** @type {const} */ ({
+  zgodne: 'zgodne — ocena agenta',
+  niesprawdzone: 'niesprawdzone — ',
+  roznicaBezGrupy: 'różnica — grupa do ustalenia',
+  roznica: 'różnica → grupa ',
+  proba: 'próba kontrolna — agent ocenił jako zgodne',
+  dogrywka: 'dogrywka próby — agent ocenił jako zgodne',
+  odstepstwo: 'odstępstwo ',
+  odlozone: 'odłożone do ',
+  decyzjaOperatora: ', decyzja operatora',
+})
 
 /**
- * @typedef {'zgodne' | 'odstepstwo' | 'blad' | 'poprawione'} Decyzja
- * @typedef {{ notatka?: string, urzadzenie?: string, szerokosc?: number, commit?: string, zrzut?: string }} DaneDecyzji
+ * @typedef {'ocena-zgodne' | 'ocena-niesprawdzone' | 'ocena-roznica' | 'grupa-zostaw' | 'grupa-odloz' | 'proba' | 'dogrywka'} DecyzjaOceny zapis z `makieta.mjs werdykty`
+ * @typedef {'zgodne' | 'odstepstwo' | 'blad' | 'poprawione' | DecyzjaOceny} Decyzja
+ * @typedef {{ notatka?: string, urzadzenie?: string, szerokosc?: number, commit?: string, zrzut?: string, grupa?: string, etykieta?: string }} DaneDecyzji
+ * @typedef {{ punkt: string, linia: string, kroki: ({ decyzja: Decyzja } & DaneDecyzji)[] }} ZapisPunktu
  * @typedef {{ wynik: 'zapisano', linia: string } | { wynik: 'konflikt', powod: 'brak-punktu' | 'niejednoznaczny' | 'linia-zmieniona', linia: string | null }} WynikZapisu
  */
 
@@ -76,12 +97,46 @@ export function dataLokalna(d) {
 }
 
 /**
+ * Checkbox i tresc adnotacji oceny agenta, decyzji o grupie i proby kontrolnej. Niekompletne wartosci = odmowa: adnotacja z luka
+ * („niesprawdzone — ” bez powodu, odstepstwo bez grupy) zamykalaby punkt bez sladu, dlaczego.
+ * @param {Decyzja} decyzja
+ * @param {DaneDecyzji} dane
+ * @returns {{ checkbox: ' ' | 'x', tresc: string } | null} null dla decyzji spoza oceny
+ */
+function adnotacjaOceny(decyzja, { notatka, grupa, etykieta }) {
+  if (grupa !== undefined && !GRUPA.test(grupa)) throw new BladZapisu('odmowa', `numer grupy „${grupa}” — oczekiwane G1, G2, …`)
+  switch (decyzja) {
+    case 'ocena-zgodne': return { checkbox: 'x', tresc: TEKSTY_OCENY.zgodne }
+    case 'ocena-niesprawdzone': {
+      const powod = oczyscNotatke(notatka)
+      if (!powod) throw new BladZapisu('odmowa', '„niesprawdzone” wymaga powodu')
+      return { checkbox: ' ', tresc: `${TEKSTY_OCENY.niesprawdzone}${powod}` }
+    }
+    case 'ocena-roznica': return { checkbox: ' ', tresc: grupa ? `${TEKSTY_OCENY.roznica}${grupa}` : TEKSTY_OCENY.roznicaBezGrupy }
+    case 'grupa-zostaw': {
+      if (!grupa) throw new BladZapisu('odmowa', 'zatwierdzenie odstępstwa wymaga numeru grupy')
+      return { checkbox: 'x', tresc: `${TEKSTY_OCENY.odstepstwo}${grupa}${TEKSTY_OCENY.decyzjaOperatora} ${ZNACZNIK_ODSTEPSTWA}` }
+    }
+    case 'grupa-odloz': {
+      const etap = oczyscNotatke(etykieta, DLUGOSC_ETYKIETY)
+      if (!etap) throw new BladZapisu('odmowa', 'odłożenie wymaga etykiety etapu')
+      return { checkbox: 'x', tresc: `${TEKSTY_OCENY.odlozone}${etap}${TEKSTY_OCENY.decyzjaOperatora}` }
+    }
+    case 'proba': return { checkbox: ' ', tresc: TEKSTY_OCENY.proba }
+    case 'dogrywka': return { checkbox: ' ', tresc: TEKSTY_OCENY.dogrywka }
+    default: return null
+  }
+}
+
+/**
  * Checkbox i tresc adnotacji decyzji; pusta notatka odstepstwa, pusty opis bledu, zla szerokosc albo commit = odmowa.
  * @param {Decyzja} decyzja
  * @param {DaneDecyzji} dane
  * @returns {{ checkbox: ' ' | 'x', tresc: string }}
  */
 function adnotacjaDecyzji(decyzja, dane) {
+  const ocena = adnotacjaOceny(decyzja, dane)
+  if (ocena) return ocena
   if (decyzja === 'zgodne') return { checkbox: 'x', tresc: 'zgodne' }
   if (decyzja === 'odstepstwo') {
     const notatka = oczyscNotatke(dane.notatka ?? '')
@@ -175,7 +230,8 @@ export async function zalozBlokade(katalogStanu, limitMs = LIMIT_BLOKADY_MS) {
   const token = `${process.pid}.${randomUUID()}`
   const termin = Date.now() + limitMs
   for (;;) {
-    mkdirSync(katalogStanu, { recursive: true })
+    // 0700: w katalogu lezy tez zapisane logowanie przegladarki sesji odbioru, a `/tmp` na Linuksie jest wspolny.
+    mkdirSync(katalogStanu, { recursive: true, mode: 0o700 })
     try {
       const fd = openSync(plik, 'wx')
       writeSync(fd, token)
@@ -202,28 +258,41 @@ export async function zalozBlokade(katalogStanu, limitMs = LIMIT_BLOKADY_MS) {
 }
 
 /**
- * Decyzja operatora w linii punktu: nowa adnotacja zaraz po checkboxie, przed starymi; konflikt bez zapisu, gdy punktu nie ma,
- * wystepuje kilka razy albo jego linia rozni sie od tej, ktora widzial operator.
- * @param {{ plik: string, katalogStanu: string, punkt: string, linia: string, decyzja: Decyzja, teraz?: Date, limitBlokadyMs?: number } & DaneDecyzji} o
- * @returns {Promise<WynikZapisu>}
+ * Zapis punktow jednym atomowym zapisem pliku pod jedna blokada: przerwany proces zostawia albo wszystkie linie, albo zadnej.
+ * Nowa adnotacja staje zaraz po checkboxie, przed starymi (`kroki` od najstarszej; checkbox z ostatniego kroku). Konflikt bez
+ * zapisu tego punktu, gdy punktu nie ma, wystepuje kilka razy albo jego linia rozni sie od podanej.
+ * @param {{ plik: string, katalogStanu: string, zapisy: ZapisPunktu[], teraz?: Date, limitBlokadyMs?: number }} o kazdy punkt raz
+ * @returns {Promise<WynikZapisu[]>} wyniki w kolejnosci `zapisy`
  */
-export async function zapiszDecyzje({ plik, katalogStanu, punkt, linia, decyzja, teraz = new Date(), limitBlokadyMs = LIMIT_BLOKADY_MS, ...dane }) {
-  const { checkbox, tresc } = adnotacjaDecyzji(decyzja, dane)
+export async function zapiszPunkty({ plik, katalogStanu, zapisy, teraz = new Date(), limitBlokadyMs = LIMIT_BLOKADY_MS }) {
+  const adnotacje = zapisy.map(({ kroki }) => kroki.map(({ decyzja, ...dane }) => adnotacjaDecyzji(decyzja, dane)))
   const zdejmij = await zalozBlokade(katalogStanu, limitBlokadyMs)
   try {
     const md = readFileSync(plik, 'utf8')
-    const trafienia = punktyWizualne(md, skrotSha1).filter((p) => p.id === punkt)
-    if (!trafienia.length) return { wynik: 'konflikt', powod: 'brak-punktu', linia: null }
-    if (trafienia[0].niejednoznaczny) return { wynik: 'konflikt', powod: 'niejednoznaczny', linia: null }
-    const p = trafienia[0]
-    if (p.tekst !== linia) return { wynik: 'konflikt', powod: 'linia-zmieniona', linia: p.tekst }
-    const reszta = p.tekst.slice('- [ ] '.length)
-    const nowa = `- [${checkbox}] *(${dataLokalna(teraz)}: ${tresc})* ${reszta}`
+    const punkty = punktyWizualne(md, skrotSha1)
     const linie = md.split('\n')
-    linie[p.linia - 1] = linie[p.linia - 1].endsWith('\r') ? `${nowa}\r` : nowa
-    zapiszAtomowo(plik, linie.join('\n'))
-    return { wynik: 'zapisano', linia: nowa }
+    const wyniki = zapisy.map(/** @returns {WynikZapisu} */ ({ punkt, linia }, i) => {
+      const p = punkty.find((x) => x.id === punkt)
+      if (!p) return { wynik: 'konflikt', powod: 'brak-punktu', linia: null }
+      if (p.niejednoznaczny) return { wynik: 'konflikt', powod: 'niejednoznaczny', linia: null }
+      if (p.tekst !== linia) return { wynik: 'konflikt', powod: 'linia-zmieniona', linia: p.tekst }
+      const nowa = adnotacje[i].reduce((l, { checkbox, tresc }) => `- [${checkbox}] *(${dataLokalna(teraz)}: ${tresc})* ${l.slice('- [ ] '.length)}`, p.tekst)
+      linie[p.linia - 1] = linie[p.linia - 1].endsWith('\r') ? `${nowa}\r` : nowa
+      return { wynik: 'zapisano', linia: nowa }
+    })
+    if (wyniki.some((w) => w.wynik === 'zapisano')) zapiszAtomowo(plik, linie.join('\n'))
+    return wyniki
   } finally {
     zdejmij()
   }
+}
+
+/**
+ * Jedna decyzja w linii jednego punktu (zasady: `zapiszPunkty`); `linia` to tekst, ktory widzial operator.
+ * @param {{ plik: string, katalogStanu: string, punkt: string, linia: string, decyzja: Decyzja, teraz?: Date, limitBlokadyMs?: number } & DaneDecyzji} o
+ * @returns {Promise<WynikZapisu>}
+ */
+export async function zapiszDecyzje({ plik, katalogStanu, punkt, linia, decyzja, teraz, limitBlokadyMs, ...dane }) {
+  const [wynik] = await zapiszPunkty({ plik, katalogStanu, teraz, limitBlokadyMs, zapisy: [{ punkt, linia, kroki: [{ decyzja, ...dane }] }] })
+  return wynik
 }

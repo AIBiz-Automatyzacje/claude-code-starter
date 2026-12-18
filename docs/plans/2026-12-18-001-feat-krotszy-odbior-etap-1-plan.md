@@ -145,7 +145,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 **Zależy od:** Brak
 
-- [ ] **IU-1: Werdykty agenta w liniach listy odbioru i próba kontrolna**
+- [x] **IU-1: Werdykty agenta w liniach listy odbioru i próba kontrolna**
 
 **Cel:** Skrypt podaje listę punktów wizualnych, zapisuje werdykty oceny i decyzje o grupach do linii punktów, losuje próbę kontrolną i podaje podsumowanie.
 
@@ -186,6 +186,15 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Notatka przechodzi przez istniejący `oczyscNotatke` (neutralizacja znaczników listy odbioru).
 - Polecenie startu narzędzia makiet dostaje opcję `--tylko-otwarte`: serwer wysyła wtedy stronie tylko punkty o statusie otwartym, a licznik ekranów liczy tylko je. Bez opcji narzędzie działa jak dotąd.
 - Parser `punkty.mjs`, strona i kolejka narzędzia makiet zostają bez zmian.
+
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-18, po dwóch turach niezależnego review):**
+- Punkt z różnicami w kilku grupach: w tablicy wejściowej stoi kilka razy, po jednej pozycji na grupę (komplet jego grup), a linia dostaje po jednej adnotacji na grupę. Decyzja o jednej grupie zostawia punkt otwarty i powtarza pozostałe przed sobą (pole `czekaja`); punkt zamyka decyzja o ostatniej. `--punkty` bez `--grupa` rozstrzyga wszystkie grupy punktu. Pole `odciete` wymienia grupy, które nowy zapis zastąpił.
+- Werdykt agenta nie nadpisuje decyzji operatora: punkt zatwierdzony, odłożony, zgłoszony jako błąd, po poprawce zgłoszenia i punkt próby trafiają do `pominiete`; punkt potwierdzony przez operatora przyjmuje tylko różnicę. Otwarty punkt próby, na którym agent znalazł różnicę po „Zgodne” operatora, jest zwykłym punktem z różnicą.
+- Zgłoszenie operatora dostaje decyzję poleceniem `--punkty <id> --grupa G<n> --decyzja …` (numer z tabeli grup).
+- Wszystkie linie jednego polecenia zapisuje jeden zapis atomowy (`zapiszPunkty` w `zapis-linii.mjs`); `zapiszDecyzje` jest jego przypadkiem dla jednego punktu. Przerwane losowanie nie zostawia niepełnej próby.
+- `--lista` przyjmuje `--punkty` i zwraca `katalogStanu` (prawa 0700, bo leży w nim zapisane logowanie), a w ocenie `grupy`, `powod`, `biezaca` (czy po ocenie nie decydował operator), `ileRazyNiesprawdzone` i `proba`. `notatka` poza wynikiem `niesprawdzone` to błąd wejścia.
+- `--podsumowanie` liczy też punkty potwierdzone przez operatora, zgłoszone, czekające w próbie i nieocenione.
+- `--tylko-otwarte`: punkt zamknięty w trakcie przeglądu zostaje na stronie. Bez tego strona, której ta jednostka nie zmienia, pokazałaby makietę następnego ekranu przy ramkach na starej trasie.
 
 **Teksty (verbatim):**
 - Adnotacja zgodnego: `*(RRRR-MM-DD: zgodne — ocena agenta)*`
