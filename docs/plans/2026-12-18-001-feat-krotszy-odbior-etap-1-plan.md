@@ -231,7 +231,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `pnpm test` przechodzi (pozostałe testy narzędzia makiet zielone)
 - `pnpm typecheck` przechodzi bez błędów
 
-- [ ] **IU-2: Rola oceniacza i procedura oceny w sesji odbioru**
+- [x] **IU-2: Rola oceniacza i procedura oceny w sesji odbioru**
 
 **Cel:** Sesja `/dev-smoke` w wariancie web ocenia punkty wizualne rolą `oceniacz-wizualny`, grupuje różnice, naprawia jednoznaczne i oddaje operatorowi decyzje oraz próbę kontrolną.
 
@@ -287,6 +287,19 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `makieta/SKILL.md`: (a) narzędzie służy próbie kontrolnej, punktom oddanym operatorowi i przeglądowi na życzenie; z opisu skilla we frontmatterze znika warunek uruchomienia „lista odbioru ma punkty z makietą”, a akapit wstępny opisuje te trzy zastosowania, żeby sesja nie proponowała narzędzia, zanim agent oceni punkty (przyjęte przez sesję 2026-12-18); (b) gdy dokument ustaleń ma tabelę grup, zgłoszenie operatora z narzędzia sesja dopisuje jako nowy wiersz tej tabeli (kolejny numer grupy, w kolumnie „Źródła” zgłoszenie i zrzut operatora), zamiast osobnej tabeli; (c) zdanie, że sesja nie zmienia linii punktów, i tabela statusów dostają wyjątek dla polecenia `werdykty` i jego adnotacji.
 - `stacks/expo/usun.txt`: wpis roli `oceniacz-wizualny.md` z komentarzem (rola używa narzędzia przeglądarki web). `stacks/straznik.json`: wyjątek rodzaju `usun` dla pliku roli, z polem `iu` o wartości „Etap 1” (strażnik słów przepuszcza wtedy nazwę narzędzia przeglądarki w roli, jak w roli testera) (przyjęte przez sesję 2026-12-18). Slot Expo sesji odbioru zostaje bez zmian.
 - Testy: asercje o plikach tylko-web (rola, slot web, zgodność wyników z `WYNIKI_OCENY`, nagłówki tabeli grup, zdanie slotu archiwizacji) stoją w `stacks/web/__tests__/`; asercja o slocie Expo w `stacks/expo/__tests__/skille.test.mjs`; asercja o rdzeniu skilla w `sloty-skilli.test.mjs`, który biegnie na obu wariantach.
+
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-18, po próbie roli na stronie testowej i niezależnym review):**
+- Wynik roli ma pole `powod` (krótki, taki sam dla tej samej przyczyny), bo sesja zapisuje powód niesprawdzenia i pyta operatora raz na powód.
+- Punkty bez trasy tworzą rodzinę według nazwy ekranu: na starszych listach nawet 17 z 21 punktów nie ma trasy.
+- Stan ładowania wywołuje `--init-script` z `fetch`, który nie odpowiada (sprawdzone na agent-browser 0.31.1; polecenie `addinitscript` z jego dokumentacji nie istnieje).
+- `network route --body` nie działa dla API pod innym adresem (Supabase): przeglądarka odrzuca odpowiedź i widać ekran błędu. Pustą listę i odpowiedzi 403, 429 i 503 wywołuje ten sam skrypt startowy z podmienioną odpowiedzią.
+- Rodzina ekranu zostaje trasą, ale jedno wywołanie roli dostaje jedno konto i najwyżej 8 punktów (jeden plik logowania; w aa-exam największa trasa ma 28 punktów).
+- Sesja zapisuje pełną odpowiedź roli do katalogu stanu narzędzia, bo linia punktu nie przechowuje opisu różnic; bez tego przerwana sesja nie miała z czego grupować.
+- Odpowiedź operatora trafia do tabeli grup od razu: samo „popraw” bez sha znaczy „zdecydowane, poprawki jeszcze nie ma”. Po drugiej nieudanej poprawce grupa wraca do operatora.
+- Ponowna ocena zostawia w dokumencie ustaleń linię „Ponowna ocena na commicie <sha>” (HEAD sprzed startu ról), od której liczy się następna; po trzech turach ekrany nadal zmieniane ogląda operator.
+- W próbie operator wpisuje w „Other” nazwę punktu, którego stan trzeba wywołać, a sesja przygotowuje ekran. Bez tego zgłaszałby różnice, których nie ma, i fałszował wynik próby.
+- Wybór „Obejrzę sam” ma ślad pod tabelą grup, żeby wznowiona sesja nie pytała drugi raz.
+- Na koniec sesja zamyka okna i usuwa zapisane logowania (są w nich tokeny).
 
 **Teksty (verbatim):**
 - Zdanie przed punktami wizualnymi listy odbioru: „Punkty wizualne ocenia agent w sesji /dev-smoke: dostaniesz grupy różnic do decyzji i próbę kontrolną do 18 punktów.”

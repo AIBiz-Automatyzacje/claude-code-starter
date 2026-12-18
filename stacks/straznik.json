@@ -18,6 +18,7 @@
     { "plik": ".claude/skills/ux-ui-guidelines/", "rodzaj": "usun", "iu": "IU-2.7", "powod": "wytyczne UX web; mobile dostaje ux-ui-guidelines-mobile" },
     { "plik": ".claude/skills/makieta/", "rodzaj": "usun", "iu": "IU-2.7", "powod": "makieta obok aplikacji w iframe (D2)" },
     { "plik": ".claude/scripts/makieta/", "rodzaj": "usun", "iu": "IU-2.7", "powod": "serwer i proxy makiety dla Vite (D2)" },
+    { "plik": ".claude/agents/oceniacz-wizualny.md", "rodzaj": "usun", "iu": "Etap 1", "powod": "rola oceny punktów wizualnych jeździ narzędziem przeglądarki web; w Expo ocenia operator" },
 
     { "plik": ".claude/agents/feature-builder-ui.md", "rodzaj": "podmiana", "iu": "IU-2.1", "powod": "builder UI React DOM; wariant RN na szkielecie web" },
     { "plik": ".claude/agents/feature-builder-ui-figma.md", "rodzaj": "podmiana", "iu": "IU-2.1", "powod": "wariant -figma buildera UI (D23)" },

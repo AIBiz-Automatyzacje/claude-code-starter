@@ -1,13 +1,16 @@
 ---
 name: makieta
-description: "Narzędzie „makieta obok aplikacji” w smoke'u operatora: aplikacja w ramkach kilku urządzeń obok makiety bieżącego ekranu, decyzje operatora zapisywane do linii checklisty, zgłoszenia błędów dostarczane do sesji smoke'u na koniec przeglądu i dokument ustaleń z operatorem. Używaj, gdy operator mówi „odpalamy narzędzie makiet”, „makieta obok aplikacji”, „przejdźmy punkty wizualne”, wpisuje /makieta albo smoke ma punkty z `visual-diff/<ekran>-figma.png`."
+description: "Narzędzie „makieta obok aplikacji” w smoke'u operatora: aplikacja w ramkach kilku urządzeń obok makiety bieżącego ekranu, decyzje operatora zapisywane do linii checklisty, zgłoszenia błędów dostarczane do sesji smoke'u na koniec przeglądu i dokument ustaleń z operatorem. Używaj, gdy operator mówi „odpalamy narzędzie makiet”, „makieta obok aplikacji”, „przejdźmy punkty wizualne”, wpisuje /makieta albo procedura punktów wizualnych w /dev-smoke doszła do próby kontrolnej. Sama lista punktów z makietami nie wystarcza: najpierw ocenia je agent."
 argument-hint: "[plik smoke'u] | stop | stan"
 ---
 
 # `/makieta` — punkty wizualne smoke'u obok makiet
 
-Operator przechodzi punkty wizualne smoke'u w jednym widoku: po lewej aplikacja w ramkach kilku urządzeń, po prawej makieta
-ekranu 1:1. Decyzje „Zgodne” i „Odstępstwo OK” narzędzie zapisuje samo do linii punktu w checkliście. „Zgłoś błąd” zapisuje
+Punkty wizualne ocenia najpierw agent (`/dev-smoke`, slot stacku, sekcja „Punkty wizualne”). Narzędzie służy operatorowi do trzech
+rzeczy: próby kontrolnej (losowe punkty uznane przez agenta za zgodne), punktów, których agent nie umiał sprawdzić, a operator
+chce je obejrzeć sam, i przeglądu na życzenie. Nie proponujesz go, zanim agent oceni punkty.
+
+Operator widzi w jednym widoku po lewej aplikację w ramkach kilku urządzeń, po prawej makietę ekranu 1:1. Decyzje „Zgodne” i „Odstępstwo OK” narzędzie zapisuje samo do linii punktu w checkliście. „Zgłoś błąd” zapisuje
 zgłoszenie w linii punktu, a „Zakończ przegląd” przekazuje tej sesji wszystkie zgłoszenia naraz: sesja przygotowuje z operatorem
 dokument ustaleń, potem naprawia uzgodnione usterki z testem i daje znać narzędziu, że jest poprawka. Operator przechodzi
 wszystkie ekrany bez przerw na naprawy w połowie przeglądu.
@@ -22,6 +25,8 @@ Serwer narzędzia działa w tle na `http://127.0.0.1:5180` i jest zarazem proxy 
    ```
    node .claude/scripts/makieta/makieta.mjs start --smoke <plik> --aplikacja <adres>
    ```
+   Próba kontrolna i punkty oddane operatorowi: z opcją `--tylko-otwarte` — strona pokazuje tylko punkty otwarte, a punkt
+   oceniony w trakcie przeglądu zostaje na niej do końca. Przegląd na życzenie: bez opcji, ze wszystkimi punktami.
    Zgłoszenia idą do sesji na koniec przeglądu (domyślne `--zgloszenia na-koniec`). `--zgloszenia od-razu` — każde
    zgłoszenie od razu, tylko gdy operator o to prosi (np. jeden ekran do poprawki).
    Wynik to JSON. Operatorowi podaj `link` (jedyne miejsce z tokenem narzędzia), liczbę punktów i ekranów, `bezMakiety`,
@@ -98,16 +103,19 @@ ustaleń, zanim zmienisz kod:
 2. Zapisz `docs/operator/<data>-<zadanie>-makiety-ustalenia.md` (data i zadanie z nazwy smoke'u): podsumowanie z pola
    `podsumowanie`, potem tabela — nr, ekran, urządzenie i szerokość, opis operatora, zrzut (ścieżka), co mówi SPEC, przyczyna w kodzie
    (`plik:linia`), propozycja (poprawka / zmiana decyzji z nowym układem / odstępstwo), pusta kolumna „Decyzja”.
-3. Pokaż operatorowi tabelę i zbierz decyzję dla każdego wiersza; wpisz je do dokumentu.
+   Gdy dokument ma już tabelę grup z oceny agenta, nie zakładasz drugiej: zgłoszenie to nowy wiersz tabeli grup z kolejnym
+   numerem `G<n>`, a w kolumnie „Źródła” stoi zgłoszenie operatora i ścieżka jego zrzutu.
+3. Pokaż operatorowi wiersze z pustą kolumną „Decyzja” i zbierz decyzję dla każdego z nich; wpisz je do dokumentu.
 4. Poprawki zrób jedna po drugiej, każda z testem i commitem, potem `poprawione` dla jej punktu. Odstępstwo zaznacza operator
-   w narzędziu („Odstępstwo OK”). Dokument commitujesz razem ze smoke'iem.
+   w narzędziu („Odstępstwo OK”). Zgłoszenie z numerem grupy, które operator postanowił zostawić albo odłożyć, zamykasz poleceniem
+   `makieta.mjs werdykty --smoke <plik> --punkty <punkt> --grupa G<n> --decyzja zostaw|odloz [--etykieta <etap>]`. Dokument commitujesz razem ze smoke'iem.
 5. Operator sprawdza w narzędziu tylko punkty ze statusem „poprawione, do sprawdzenia”.
 
 Kolejne `przeglad-zakonczony` (operator dokończył punkty bez decyzji albo kliknął „Zakończ przegląd” jeszcze raz) aktualizuje
 ten sam dokument ustaleń: dopisujesz nowe zgłoszenia, wiersze już rozstrzygnięte zostają.
 
-Linii punktów wizualnych sesja nie odhacza i nie zmienia ich treści — zmieniają je decyzje w narzędziu i `poprawione`
-(identyfikator punktu to skrót treści linii). Pozostałe punkty smoke'u sesja odhacza narzędziem Edit, punkt po punkcie.
+Linii punktów wizualnych sesja nie odhacza i nie zmienia ich treści — zmieniają je decyzje w narzędziu, `poprawione`
+i polecenie `werdykty`, które zapisuje ocenę agenta i decyzje o grupach różnic (identyfikator punktu to skrót treści linii). Pozostałe punkty smoke'u sesja odhacza narzędziem Edit, punkt po punkcie.
 
 ## Droga awaryjna
 
@@ -142,6 +150,10 @@ Narzędzie liczy status z checkboxa i pierwszej adnotacji `*(…)*` zaraz po nim
 | `- [x] *(RRRR-MM-DD: <notatka> — zatwierdzone)* …` | odstępstwo |
 | `- [ ] *(RRRR-MM-DD: błąd zgłoszony — <urządzenie> <szerokość> px: <opis>)* …` | błąd zgłoszony |
 | `- [ ] *(RRRR-MM-DD: poprawione w <sha>, do sprawdzenia)* …` | poprawione, do sprawdzenia |
+| `- [x] *(RRRR-MM-DD: zgodne — ocena agenta)* …` (polecenie `werdykty`) | zgodny |
+| `- [x] *(RRRR-MM-DD: odstępstwo G<n>, decyzja operatora — zatwierdzone)* …` (`werdykty`) | odstępstwo |
+| `- [x] *(RRRR-MM-DD: odłożone do <etykieta>, decyzja operatora)* …` (`werdykty`) | zgodny |
+| `- [ ] *(RRRR-MM-DD: niesprawdzone — <powód>)* …`, `różnica …`, `próba kontrolna — …`, `dogrywka próby — …` (`werdykty`) | otwarty |
 | `- [ ] …` (bez takiej adnotacji) | otwarty |
 
 Format punktu wizualnego i jego kontrolę opisuje `dev-docs-complete`, krok 3 („Punkty wizualne”).

@@ -10,7 +10,7 @@ Prowadzisz smoke zadania: $ARGUMENTS
 
 Smoke to lista tego, czego automat nie sprawdził (`docs/operator/<data>-<zadanie>-smoke.md`, pisze go archiwizacja).
 Sesja zaczyna od decyzji, bo poprawka po decyzji zmienia kod, który dalej sprawdzasz. Potem pozycje listy wykonujesz sam;
-operator wchodzi tylko przy wyjątkach z sekcji „Wyjątki dla człowieka”. Operator prowadzi firmę, nie programuje: piszesz
+operator wchodzi tylko przy decyzjach i wyjątkach z sekcji „Wyjątki dla człowieka”. Operator prowadzi firmę, nie programuje: piszesz
 prostym językiem, kontekst przed pytaniem, bez żargonu.
 
 Czym klikasz i jak uruchamiasz aplikację: `references/stack.md`, sekcje „Narzędzie sesji” i „Punkty wizualne”.
@@ -25,6 +25,7 @@ Czym klikasz i jak uruchamiasz aplikację: `references/stack.md`, sekcje „Narz
    przechodzisz tylko otwarte pozycje z dopiskiem „(po deployu)” (sekcja 3, punkt 6).
 3. Przeczytaj cały plik smoke'u i `docs/completed/<zadanie>/known-issues.md` (sekcja `## Decyzje operatora`). Pozycje
    odhaczone `[x]` i wiersze decyzji z dopiskiem `→ ROZSTRZYGNIĘTA` pomijasz: sesja mogła być przerwana i wznowiona.
+   Stan punktów wizualnych, także odhaczonych, czytasz według slotu `references/stack.md`, sekcja „Punkty wizualne”.
 4. Powiedz operatorowi w dwóch zdaniach: ile decyzji, ile pozycji listy, ile z nich wymaga człowieka.
 
 ## 1. Decyzje przed PR
@@ -83,9 +84,16 @@ Sprawdzone: <pełny sha 2>"
   W znaczniku są tylko commity, które reviewerzy obejrzeli. Poprawka po findingu z tego review idzie bez znacznika:
   krótkie review `/dev-pr` obejrzy ją przed PR.
 
+**Druga runda.** Gdy grupy różnic z punktów wizualnych (sekcja 3) są rozstrzygnięte i powstały z nich commity poprawek, powtarzasz
+tę kontrolę dla tych commitów i dodajesz drugi pusty commit-znacznik o tym samym temacie, z ich liniami `Sprawdzone:`. `/dev-pr`
+rozpoznaje znacznik po dokładnym temacie i zbiera linie ze wszystkich znaczników.
+
 Kontroli diffu i ponownego przebiegu E2E nie robisz (tryb lekki, decyzja operatora).
 
 ## 3. Lista
+
+**Punkty wizualne najpierw.** Pozycje obok `visual-diff/<ekran>-figma.png` przechodzisz przed pozostałymi pozycjami ekranów,
+procedurą z `references/stack.md`, sekcja „Punkty wizualne”: tam jest, kto je ocenia, jak zapisać wynik i co wraca do operatora.
 
 Pozostałe pozycje smoke'u przechodzisz po kolei, sam, narzędziem sesji z `references/stack.md`:
 
@@ -110,6 +118,9 @@ Pozostałe pozycje smoke'u przechodzisz po kolei, sam, narzędziem sesji z `refe
    (vibersi audyt-paczki-1-2: 8 takich pozycji poszło do `odlozone.md` z etykietą „po merge'u”, smoke pokazał „0 otwartych”,
    a nikt nie miał ich potem odhaczyć).
 
+Po ostatniej pozycji wróć do slotu, sekcja „Punkty wizualne”: zanim przejdziesz do sekcji 5, wykonaj kroki przewidziane po
+reszcie listy (nie w trybie po wdrożeniu).
+
 Pozycje „E2E nieuruchomione” i „E2E do odegrania ręcznie” odgrywasz narzędziem sesji jak zwykłe pozycje; tylko przy pozycjach
 z sekcji „E2E przebiegło i padło” najpierw naprawiasz defekt opisany w known-issues.
 
@@ -122,8 +133,7 @@ Te pozycje zawsze robi operator, a Ty prowadzisz:
 - fizyczne urządzenie (pozycje **[fizyczne urządzenie]**);
 - prawdziwa skrzynka pocztowa (odebranie maila, kliknięcie linku z maila);
 - płatność prawdziwą kartą;
-- wpisanie hasła (logowanie kontem, którego hasła nie wolno Ci czytać z `.env*`);
-- ocena punktów wizualnych (zgodność z makietą ocenia człowiek: `references/stack.md`, sekcja „Punkty wizualne”).
+- wpisanie hasła (logowanie kontem, którego hasła nie wolno Ci czytać z `.env*`).
 
 Sekretów nie czytasz: wartości z `.env*` nie wczytujesz do kontekstu, w pliku smoke'u zostają nazwy zmiennych.
 
@@ -132,7 +142,8 @@ Sekretów nie czytasz: wartości z `.env*` nie wczytujesz do kontekstu, w pliku 
 1. Zacommituj plik smoke'u i dokumenty zmienione w sesji jawnymi ścieżkami, bez `git add -A` (`/dev-pr` wymaga czystego
    drzewa): `docs(<zadanie>): smoke operatora` (tryb po wdrożeniu: `docs(<zadanie>): smoke po wdrożeniu` na gałęzi głównej,
    push tylko po zgodzie operatora, bo push na gałąź główną zwykle uruchamia wdrożenie). Dokumenty: plik smoke'u, `docs/completed/<zadanie>/known-issues.md`,
-   plik decyzji zadania, `docs/operator/odlozone.md` — te, które się zmieniły.
+   plik decyzji zadania, `docs/operator/odlozone.md`, dokument ustaleń `docs/operator/<data>-<zadanie>-makiety-ustalenia.md`
+   i zrzuty z `docs/completed/<zadanie>/visual-diff/` (`ocena/`, `zgloszenia/`) — te, które się zmieniły.
 2. Zdanie o otwartych sprawach: pole `zdanie` z `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` 1:1 (liczy pliki po
    commicie), potem ile poprawek w sesji. Nie piszesz, że wszystko zamknięte, dopóki zdanie nie brzmi „Otwarte: brak …”.
    Pozycje z pola `smoke.poDeployuLista` wymień krótko jako „Czeka na wdrożenie”: nie blokują PR.

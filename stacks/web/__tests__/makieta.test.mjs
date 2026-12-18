@@ -18,20 +18,20 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 /** @param {string} sciezka */
 const czytaj = (sciezka) => readFileSync(join(REPO, sciezka), 'utf8')
 
-test('slot web: zdania o /makieta i kontrola makieta.mjs sprawdz w sekcji „Punkty wizualne”', () => {
+test('slot web: kontrola makieta.mjs sprawdz w sekcji „Punkty wizualne”', () => {
   const slot = czytaj('.claude/skills/dev-docs-complete/references/stack.md').replace(/\n\s+/g, ' ')
   for (const z of [
-    'Punkty wizualne przejdziesz narzędziem makiet: w sesji smoke\'u wpisz /makieta.',
     'Kontrola po zapisie pliku: `node .claude/scripts/makieta/makieta.mjs sprawdz --smoke <plik> --pola`. Kod 1 = pole problemy (linie spoza formatu albo bez PNG makiety) — popraw wskazane linie i uruchom kontrolę jeszcze raz; smoke bez punktów wizualnych daje kod 0.',
   ]) assert.ok(slot.includes(z), z)
 })
 
-// Punkt 40, krok 4: ramka „Jak kontynuować” zniknęła; /makieta i zatrzymanie narzędzia przed /clear podaje slot skilla /dev-smoke.
-test('slot web /dev-smoke: punkty wizualne przez /makieta, zatrzymanie narzędzia przed /clear', () => {
+// Punkt 40, krok 4: ramka „Jak kontynuować” zniknęła; zatrzymanie narzędzia przed /clear podaje slot skilla /dev-smoke. Punkty ocenia
+// najpierw rola (procedura: ocena-wizualna.test.mjs), a narzędzie wchodzi dopiero z próbą kontrolną.
+test('slot web /dev-smoke: ocena rolą przed narzędziem makiet, zatrzymanie narzędzia przed /clear i usunięcie zapisanych logowań', () => {
   const slot = czytaj('.claude/skills/dev-smoke/references/stack.md').replace(/\n\s+/g, ' ')
   const sekcja = slot.slice(slot.indexOf('## Punkty wizualne'))
-  assert.match(sekcja, /zaproponuj `\/makieta`/)
-  assert.ok(sekcja.includes('Przed `/clear` zatrzymaj narzędzie: `node .claude/scripts/makieta/makieta.mjs stop`.'))
+  assert.ok(sekcja.indexOf('`oceniacz-wizualny`') !== -1 && sekcja.indexOf('`oceniacz-wizualny`') < sekcja.indexOf('`/makieta`'))
+  assert.match(sekcja, /Przed `\/clear` i na koniec sesji zatrzymaj narzędzie: `node \.claude\/scripts\/makieta\/makieta\.mjs stop`,[^]*usuń zapisane logowania: `rm -f "<katalogStanu>"\/logowanie-\*\.json`/)
 })
 
 // P24 IU-8 po recenzji: szablon kroku 3 daje punkt wizualny, który przechodzi kontrolę formatu narzędzia; skill /makieta używa
