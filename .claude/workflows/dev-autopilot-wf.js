@@ -1347,6 +1347,11 @@ function decyzjaClaudeMd(decyzje, sciezka) {
 function decyzjaBlokeraFazy(numerFazy, blokery, sciezka) {
   const otwarte = blokery.blokery.filter((b) => b.faza <= numerFazy)
   if (!otwarte.length) return null
+  // Linia 0 = bloker spoza checklisty: celowe usterki pomiaru wygladu, ukryte przed gitem. Tresc niesie polecenie, nie ma czego odhaczac.
+  const pozaChecklista = otwarte.find((b) => b.linia === 0)
+  if (pozaChecklista) {
+    return { powod: `Faza ${numerFazy}: ${pozaChecklista.tresc}`, naprawa: `${pozaChecklista.tresc}. Potem swiezy run (te same args, BEZ resumeFromRunId): ${komendaSwiezegoRunu(sciezka)}` }
+  }
   const lista = otwarte.map((b) => `${blokery.checklista}:${b.linia} — ${b.tresc}`).join('; ')
   return {
     powod: `Faza ${numerFazy}: nieodhaczony bloker operatora w checkliscie przygotowania — ${otwarte.map((b) => b.tresc).join('; ')}`,

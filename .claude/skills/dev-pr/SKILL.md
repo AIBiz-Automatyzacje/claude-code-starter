@@ -94,6 +94,14 @@ czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człow
 W tym skillu pytania o wysłanie, review, tury i merge mają nagłówek PR, a pytanie o to, co zrobić z konkretnym wątkiem, Decyzja.
 „Odłóż” przy kroku ręcznym znaczy tyle co „Jeszcze nie”: kończysz raportem.
 
+**Celowe usterki.** Na starcie uruchom `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` i przeczytaj pole `usterki`.
+Niepuste oznacza, że pomiar pominięć zostawił w plikach projektu celowo wprowadzone usterki: wykonaj polecenie z pola
+`usterki.cofnij`, zanim zrobisz cokolwiek innego, i powiedz o tym operatorowi jednym zdaniem. Plików z pola `usterki.pliki`
+nie commitujesz przed cofnięciem. Potem czytasz pole jeszcze raz, aż będzie `null`: `komunikat` z polecenia mówi, co zostało
+(zacommitować cofnięcie, poprawić inną gałąź), a `blad`, które linie cofnąć ręcznie. Opcję `--zamknij` dodajesz tylko po decyzji
+operatora. Dopóki pole nie jest `null`, niczego nie wysyłasz. Pole `usterkiBlad` pokaż operatorowi i zapytaj, czy wysyłać: strażnik
+nie mógł sprawdzić.
+
 **Wznowienie.** Gdy PR gałęzi już istnieje (`gh pr view --json number`), przed krokiem 1 wołasz etap `stan` i pokazujesz jego wynik: tury,
 wątki otwarte, rozstrzygnięte i czekające na bota, recenzję czubka. `tura` = `tury` + 1. `sufit: true` → od razu krok 6, bez nowej tury
 napraw. Przy tabeli części bierzesz `--czesc`, którego PR jest otwarty. Gdy kontekst sesji się kończy, kończysz raportem z gotowym

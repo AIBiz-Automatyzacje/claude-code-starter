@@ -302,6 +302,25 @@ export function kosztOceniacza(skille, terazMs = Date.now()) {
   return { n: lista.length, z_kosztem: koszty.filter((x) => x !== null).length, wywolania_p50: kwantyl(lista.map((t) => liczba(t.n)), 0.5), koszt_p50: kwantyl(koszty, 0.5) }
 }
 
+// Pomiar pominięć oceny wyglądu (plan odbioru, IU-4): rekord zapisuje skrypt usterek wariantu web, a raport czyta go w każdym.
+export const TYP_POMIARU = 'pomiar-pominiec'
+// Przy mniejszej liczbie potwierdzonych usterek krytycznych wynik nic nie mówi o ocenie.
+export const MIN_KRYTYCZNYCH_DO_WYNIKU = 3
+
+/**
+ * Pomiary w kolejności czasu. Mianownik to usterki potwierdzone na stronie.
+ * @param {Rekord[]} pomiary
+ * @returns {Array<{ projekt: string, zadanie: string, data: string, krytyczne: string, drobne: string, rozstrzyga: boolean, pominiete: string[] }>}
+ */
+export function pomiaryPominiec(pomiary) {
+  const ulamek = (/** @type {unknown} */ x) => `${liczba(obiekt(x).wykryte) ?? 0}/${liczba(obiekt(x).potwierdzone) ?? 0}`
+  return [...pomiary].sort((a, b) => String(a.start).localeCompare(String(b.start))).map((p) => ({
+    projekt: String(p.projekt), zadanie: String(p.zadanie), data: String(p.start).slice(0, 10), krytyczne: ulamek(p.krytyczne), drobne: ulamek(p.drobne),
+    rozstrzyga: (liczba(obiekt(p.krytyczne).potwierdzone) ?? 0) >= MIN_KRYTYCZNYCH_DO_WYNIKU,
+    pominiete: (Array.isArray(p.pominiete) ? p.pominiete : []).map((m) => `${obiekt(m).rodzaj} (${obiekt(m).waga})`),
+  }))
+}
+
 // Kontekst na starcie epizodu skilla (P20 A8): swieza sesja vibersi 65–71k, /dev-plan po /dev-prep bez /clear 164–237k
 // (sesje 6a039663, d4ba5a5a vs 81e81c7f, 8b09672c, oferty-online c2483a9a). Pierwsza odpowiedz w jednostkach nie rozroznia tych
 // przypadkow (swiezy d4ba5a5a 0,33 M, bo pierwsza tura skilla to wiele wywolan narzedzi), wiec flaga patrzy na kontekst.

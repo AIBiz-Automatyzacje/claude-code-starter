@@ -214,6 +214,14 @@ test('bloker fazy: kilka pozycji w jednym STOP-ie; brak checklisty albo pusta li
   assert.ok(d)
   assert.match(d.naprawa, /:12\b[\s\S]*:110\b/)
   assert.equal(A.decyzjaBlokeraFazy(1, { checklista: null, blokery: [] }, ZADANIE), null)
+  // Celowe usterki pomiaru wyglądu: bloker bez checklisty zatrzymuje każdą fazę, a naprawa nie każe niczego odhaczać ani commitować.
+  const usterki = { faza: 1, linia: 0, tresc: 'celowe usterki pomiaru w: src/a.tsx — nie commituj ich, uruchom: node usterki cofnij' }
+  for (const checklista of [null, PREP]) {
+    const stop = A.decyzjaBlokeraFazy(4, { checklista, blokery: [BLOKER_3, usterki] }, ZADANIE)
+    assert.equal(stop.powod, `Faza 4: ${usterki.tresc}`)
+    assert.ok(stop.naprawa.startsWith(`${usterki.tresc}. Potem swiezy run`))
+    assert.doesNotMatch(stop.naprawa, /odhacz|git add/)
+  }
   assert.equal(A.decyzjaBlokeraFazy(1, { checklista: PREP, blokery: [] }, ZADANIE), null)
 })
 

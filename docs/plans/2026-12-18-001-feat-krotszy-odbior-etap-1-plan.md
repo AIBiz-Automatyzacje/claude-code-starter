@@ -410,7 +410,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `pnpm test` przechodzi (testy czytające teksty skilli zielone)
 - `pnpm typecheck` przechodzi bez błędów
 
-- [ ] **IU-4: Pomiar pominięć podłożonymi usterkami**
+- [x] **IU-4: Pomiar pominięć podłożonymi usterkami**
 
 **Cel:** Skrypt wprowadza w plikach ekranów znane usterki wyglądu, cofa je i zapisuje, ile z nich ocena wykryła, a sesje odbioru i PR nie przepuszczają niecofniętych usterek.
 
@@ -454,6 +454,17 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Zrzuty przebiegu pomiarowego idą do osobnego podkatalogu poza repo, a werdyktów z tego przebiegu sesja nie zapisuje do listy odbioru.
 - Usterka liczy się jako wykryta, gdy rola zgłosiła różnicę na tym samym elemencie i tego samego rodzaju; ocenia to sesja, która zna klucz.
 - Oba skrypty usterek leżą w katalogu narzędzia makiet, który wariant Expo usuwa w całości, więc `stacks/expo/usun.txt` się nie zmienia.
+
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-18, po próbie na kopii aa-exam i niezależnym review z odtworzonymi ciągami zdarzeń):**
+- Na czas pomiaru git nie widzi zmian w podłożonych plikach (`skip-worktree`): `commit -a`, `add -A` i `stash` ich nie zabiorą, a przełączenie gałęzi na inną wersję pliku odmówi. Bez tego usterki zacommitowane na gałęzi zadania przechodziły do PR, gdy `/dev-pr` startował z innej gałęzi. `podloz` odmawia też na plikach, w których git już ma ukrywać zmiany, i w repo ze sparse-checkout, w którym git sam zdejmuje tę flagę.
+- Klucz zamyka się dopiero, gdy usterek nie ma w drzewie, w indeksie, w bieżącym commicie, na gałęziach zmienionych po podłożeniu ani w schowku. Skrypt szuka ich w całym repo, bo plik mógł zmienić nazwę, z pominięciem `.claude/` (katalog usterek sam zawiera ich teksty, a projekty mają szablon w gicie). `cofnij` mówi w polu `komunikat`, co jeszcze zrobić, a oba skille powtarzają odczyt, aż pole `usterki` będzie puste. Zamknięty klucz traci treść plików projektu.
+- Plik zmieniony po podłożeniu: `cofnij --recznie` zamyka sprawę po ręcznym cofnięciu. Bez tej flagi klucz nie dałby się zamknąć i blokował każdy odbiór. Skrypt szuka wtedy wstawionych fragmentów (także po formaterze i w pliku przeniesionym pod inną nazwę), a nie całych linii. `cofnij --zamknij` kończy sprawę po decyzji operatora, gdy znaleziona linia to jego kod, i wymienia miejsca, w których nadal ją widzi. `wynik` odmawia, gdy usterki cofnięto przed zapisem.
+- Strażnik działa też w bramce gotowości planu (`gotowosc.mjs`, pozycja git) i na starcie autopilota (bloker z `plan.mjs blokery`, jedna gałąź w `decyzjaBlokeraFazy`), bo przy ukrytych zmianach drzewo wygląda na czyste, a autopilot budowałby na zepsutych ekranach. Nieczytelny klucz wraca w polu `usterkiBlad`.
+- Procedura stoi w `.claude/skills/makieta/references/pomiar.md`, a w slocie odbioru jest tylko przypomnienie. Slot czyta też rola oceniająca, a ta nie może wiedzieć o pomiarze. Katalog zrzutów przebiegu ma neutralną nazwę `ocena-2`.
+- Usterkę potwierdza skutek na stronie w oknie ocenianego punktu (przy uciętym tekście `scrollWidth` większe od `clientWidth`), nie obecność klasy. Katalog pomija klasy nadpisane wariantem (`p-4 md:p-5`), elementy bez tekstu i schowane; podmieniona ikona to alias w imporcie, więc plik się kompiluje.
+- Przy mniejszej liczbie miejsc krytycznych resztę z dziesięciu wypełniają usterki drobne. Między usterkami w jednym pliku są co najmniej trzy linie.
+- `stan` podaje też pomiary rozstrzygające; przypomnienie znika dopiero po takim.
+- Znane ograniczenia: katalog nie zna własnych nazw tokenów koloru projektu (vibersi nie dostanie usterki koloru) ani ikon spoza `lucide-react`; po przeniesieniu katalogu projektu w trakcie pomiaru strażnik nie znajdzie klucza.
 
 **Teksty (verbatim):**
 - Krok w obu skillach: „Na starcie uruchom `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` i przeczytaj pole `usterki`. Niepuste oznacza, że pomiar pominięć zostawił w plikach projektu celowo wprowadzone usterki: wykonaj polecenie z pola `usterki.cofnij`, zanim zrobisz cokolwiek innego, i powiedz o tym operatorowi jednym zdaniem. Plików z pola `usterki.pliki` nie commitujesz przed cofnięciem.”

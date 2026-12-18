@@ -13,6 +13,7 @@ import assert from 'node:assert/strict'
 
 import { DECYZJE_PUNKTOW, ROZMIAR_PROBY, WYNIKI_OCENY, parsujWerdykty } from '../../../.claude/scripts/makieta/werdykty.mjs'
 import { tematZnacznika } from '../../../.claude/scripts/pr/po-archiwum.mjs'
+import { MIN_KRYTYCZNYCH_DO_WYNIKU } from '../../../.claude/scripts/telemetria/raport-sekcje.mjs'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 /** @param {string} sciezka */
@@ -96,6 +97,27 @@ test('slot: reguły zapisu, jednoznacznej grupy, ponowień i ponownej oceny cał
     'a pozostałe zgodne punkty tej rodziny ekranu wracają do operatora (`W --proba --punkty <id,…>`)',
     'W tabeli jest każda grupa, także naprawiona przez Ciebie i zatwierdzona jako odstępstwo.',
   ])
+})
+
+test('pomiar pominięć: tylko na polecenie operatora, kroki w kolejności, polecenia i progi ze skryptów', () => {
+  const pomiar = plaski(czytaj('.claude/skills/makieta/references/pomiar.md'))
+  wKolejnosci(pomiar, ['tylko na polecenie operatora („zmierz pominięcia”), po próbie kontrolnej i po commicie listy odbioru',
+    'Najwyżej cztery rodziny ekranu', '`U podloz --zadanie <zadanie> --pliki', 'w oknie sesji ustawionym na rozmiar ocenianego punktu', '`scrollWidth` większe od `clientWidth`',
+    '<katalogStanu>/ocena-2/<numer>', 'O pomiarze w poleceniu nie wspominasz.', 'Werdyktów z tego przebiegu nie zapisujesz do listy odbioru.',
+    'Usterka jest wykryta, gdy rola zgłosiła różnicę na tym samym elemencie i tego samego rodzaju.', '`U wynik --klucz <klucz> --wykryte <numery> --niepotwierdzone <numery>`', '`U cofnij --klucz <klucz>`',
+    '„krytyczne 5/5, drobne 3/5”', 'pomiar nie rozstrzyga'])
+  assert.equal(MIN_KRYTYCZNYCH_DO_WYNIKU, 3, 'opis mówi „mniej niż trzy krytyczne”')
+  assert.ok(pomiar.includes('Mniej niż trzy krytyczne nie dadzą wyniku'))
+  const skrypt = czytaj('.claude/scripts/makieta/usterki.mjs')
+  for (const [, p, flagi] of pomiar.matchAll(/`U ([a-z]+)([^`]*)`/g)) {
+    assert.ok(skrypt.includes(`nazwa === '${p}'`), p)
+    for (const [f] of flagi.matchAll(/--[a-z]+/g)) assert.ok(skrypt.includes(`${f.slice(2)}: { type:`), f)
+  }
+})
+
+test('slot: przypomnienie o pomiarze i odesłanie, bez opisu podkładania — slot czyta też rola oceniająca', () => {
+  assert.ok(PUNKTY.includes('gdy `node .claude/scripts/makieta/usterki.mjs stan` zwraca `rozstrzygajace: 0`, dopisz „Ten projekt nie ma jeszcze pomiaru pominięć oceny wyglądu. Napisz „zmierz pominięcia”, jeśli chcesz go teraz zrobić (ok. 10 minut).” Na to polecenie operatora przeczytaj `.claude/skills/makieta/references/pomiar.md`'))
+  for (const tekst of [SLOT, ROLA]) assert.doesNotMatch(tekst, /podloz|podkłada|celowo|ocena-2/)
 })
 
 test('slot: tabela wznowienia w kolejności dopasowania, potem tabela grup i próba po odhaczeniu wszystkich punktów', () => {

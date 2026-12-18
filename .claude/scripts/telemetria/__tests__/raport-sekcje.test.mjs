@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { PROG_CTX_START_SKILLA, anomalie, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from '../raport-sekcje.mjs'
+import { MIN_KRYTYCZNYCH_DO_WYNIKU, PROG_CTX_START_SKILLA, TYP_POMIARU, anomalie, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from '../raport-sekcje.mjs'
 
 /** @param {string} rola @param {string} klasa @param {number} koszt @param {Record<string, unknown>} [inne] */
 const agent = (rola, klasa, koszt, inne = {}) => ({
@@ -272,4 +272,19 @@ test('koszt oceny punktów wizualnych: mediana z odbiorów, w których ocena bie
   const trzy = [epizodSkilla('dev-smoke', ocena(1, 10)), epizodSkilla('dev-smoke', ocena(2, 20)), epizodSkilla('dev-smoke', ocena(3, 99))]
   assert.equal(kosztOceniacza(trzy)?.koszt_p50, 20)
   assert.equal(kosztOceniacza([skille[0], skille[3]]), null)
+})
+
+test('pomiar pominięć: wykryte / potwierdzone w kolejności czasu; dwie potwierdzone krytyczne nie rozstrzygają, trzy tak', () => {
+  /** @param {string} zadanie @param {string} start @param {[number, number, number]} k podłożone, potwierdzone, wykryte @param {unknown[]} [pominiete] */
+  const pomiar = (zadanie, start, [podlozone, potwierdzone, wykryte], pominiete = []) => ({
+    typ: TYP_POMIARU, projekt: 'p', zadanie, start, krytyczne: { podlozone, potwierdzone, wykryte }, drobne: { podlozone: 5, potwierdzone: 5, wykryte: 3 }, pominiete })
+  const w = pomiaryPominiec([
+    pomiar('drugi', '2026-12-20T10:00:00Z', [5, 2, 2]),
+    pomiar('pierwszy', '2026-12-18T10:00:00Z', [5, 3, 1], [{ numer: 2, rodzaj: 'tekst ucięty', waga: 'krytyczna' }]),
+  ])
+  assert.deepEqual(w, [
+    { projekt: 'p', zadanie: 'pierwszy', data: '2026-12-18', krytyczne: '1/3', drobne: '3/5', rozstrzyga: true, pominiete: ['tekst ucięty (krytyczna)'] },
+    { projekt: 'p', zadanie: 'drugi', data: '2026-12-20', krytyczne: '2/2', drobne: '3/5', rozstrzyga: false, pominiete: [] },
+  ])
+  assert.equal(MIN_KRYTYCZNYCH_DO_WYNIKU, 3)
 })

@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { OCENIACZ, PROG_CTX_START_SKILLA, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
+import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_CTX_START_SKILLA, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
 import { otwarteTrafienia, plikKluczy } from './klucze.mjs'
 import { zbierzWszystko } from './zbieranie.mjs'
 import { LIMIT_CZEKANIA_S } from './zatrzymania.mjs'
@@ -112,6 +112,13 @@ const klucze = otwarteTrafienia(plikKluczy(op.plik)).filter((t) => !op.projekt |
 out.push('', '8. Wzorce kluczy w transkryptach runow, niepotwierdzone (po rotacji klucza: klucze.mjs --potwierdz <run>)')
 for (const t of klucze) out.push(`   ${t.run} ${t.projekt ?? '—'}: ${t.wzorzec}, plikow ${t.pliki.length}, trafien ${t.trafien}`)
 if (!klucze.length) out.push('   brak')
+
+const pomiary = pomiaryPominiec(wszystkie.filter((r) => r.typ === TYP_POMIARU && wOkresie(r)))
+out.push('', '9. Pomiar pominięć oceny wyglądu (wykryte / potwierdzone na stronie celowo podłożone usterki)')
+for (const p of pomiary) {
+  out.push(`   ${p.data} ${p.projekt} ${p.zadanie}: krytyczne ${p.krytyczne}, drobne ${p.drobne}${p.rozstrzyga ? '' : ` — pomiar nie rozstrzyga (potrzeba ${MIN_KRYTYCZNYCH_DO_WYNIKU} potwierdzonych krytycznych)`}; pominięte: ${p.pominiete.join(', ') || 'brak'}`)
+}
+if (!pomiary.length) out.push('   brak')
 
 const perRola = [...Map.groupBy(agenci, (a) => `${a.rola}|${a.klasa_roli}`)].map(([klucz, l]) => {
   const [rola, klasa] = klucz.split('|')

@@ -113,6 +113,10 @@ W tabeli jest każda grupa, także naprawiona przez Ciebie i zatwierdzona jako o
 agenta <sha>”, „popraw: <sha>” (samo „popraw” = operator zdecydował, poprawki jeszcze nie ma), „zostaw (odstępstwo)” albo
 „odłożone do <etykieta>”; pusta = czeka na operatora.
 
+Podsumowanie odbioru, w którym rola oceniała punkty (sekcja 5 skilla): gdy `node .claude/scripts/makieta/usterki.mjs stan` zwraca
+`rozstrzygajace: 0`, dopisz „Ten projekt nie ma jeszcze pomiaru pominięć oceny wyglądu. Napisz „zmierz pominięcia”, jeśli chcesz go
+teraz zrobić (ok. 10 minut).” Na to polecenie operatora przeczytaj `.claude/skills/makieta/references/pomiar.md` i idź według niego.
+
 ### Wznowienie
 
 Stan czytasz z `W --lista` i z tabeli grup, także gdy wszystkie punkty są `[x]`. Punkt ze statusem `zgodny` albo `odstepstwo` jest

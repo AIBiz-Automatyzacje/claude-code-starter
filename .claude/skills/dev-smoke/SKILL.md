@@ -24,14 +24,20 @@ czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człow
 
 1. Plik smoke'u: argument będący ścieżką albo najnowszy `docs/operator/*-<zadanie>-smoke.md` (`ls -t`). Brak pliku → powiedz,
    że smoke nie powstał, i zakończ.
-2. Gałąź: `feature/<zadanie>`. Inna gałąź i czyste drzewo → `git switch feature/<zadanie>`; brudne drzewo → pokaż pliki
+2. Na starcie uruchom `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` i przeczytaj pole `usterki`. Niepuste oznacza,
+   że pomiar pominięć zostawił w plikach projektu celowo wprowadzone usterki: wykonaj polecenie z pola `usterki.cofnij`, zanim
+   zrobisz cokolwiek innego, i powiedz o tym operatorowi jednym zdaniem. Plików z pola `usterki.pliki` nie commitujesz przed
+   cofnięciem. Potem czytasz pole jeszcze raz, aż będzie `null`: `komunikat` z polecenia mówi, co zostało (zacommitować cofnięcie,
+   poprawić inną gałąź), a `blad`, które linie cofnąć ręcznie. Opcję `--zamknij` dodajesz tylko po decyzji operatora. Pole
+   `usterkiBlad` pokaż operatorowi: strażnik nie mógł sprawdzić.
+3. Gałąź: `feature/<zadanie>`. Inna gałąź i czyste drzewo → `git switch feature/<zadanie>`; brudne drzewo → pokaż pliki
    i zapytaj operatora, zanim cokolwiek zmienisz. PR zadania już zmergowany (`gh pr list --state merged --head feature/<zadanie>`
    niepusty) → **tryb po wdrożeniu**: zostajesz na gałęzi głównej (`git pull --ff-only`), decyzje są już rozstrzygnięte,
    przechodzisz tylko otwarte pozycje z dopiskiem „(po deployu)” (sekcja 3, punkt 6).
-3. Przeczytaj cały plik smoke'u i `docs/completed/<zadanie>/known-issues.md` (sekcja `## Decyzje operatora`). Pozycje
+4. Przeczytaj cały plik smoke'u i `docs/completed/<zadanie>/known-issues.md` (sekcja `## Decyzje operatora`). Pozycje
    odhaczone `[x]` i wiersze decyzji z dopiskiem `→ ROZSTRZYGNIĘTA` pomijasz: sesja mogła być przerwana i wznowiona.
    Stan punktów wizualnych, także odhaczonych, czytasz według slotu `references/stack.md`, sekcja „Punkty wizualne”.
-4. Powiedz operatorowi w dwóch zdaniach: ile decyzji, ile pozycji listy, ile z nich wymaga człowieka.
+5. Powiedz operatorowi w dwóch zdaniach: ile decyzji, ile pozycji listy, ile z nich wymaga człowieka.
 
 ## 1. Decyzje przed PR
 
@@ -151,7 +157,8 @@ Sekretów nie czytasz: wartości z `.env*` nie wczytujesz do kontekstu, w pliku 
    i zrzuty z `docs/completed/<zadanie>/visual-diff/` (`ocena/`, `zgloszenia/`) — te, które się zmieniły.
 2. Zdanie o otwartych sprawach: pole `zdanie` z `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` 1:1 (liczy pliki po
    commicie), potem ile poprawek w sesji. Nie piszesz, że wszystko zamknięte, dopóki zdanie nie brzmi „Otwarte: brak …”.
-   Pozycje z pola `smoke.poDeployuLista` wymień krótko jako „Czeka na wdrożenie”: nie blokują PR.
+   Pozycje z pola `smoke.poDeployuLista` wymień krótko jako „Czeka na wdrożenie”: nie blokują PR. Zdanie, które do podsumowania
+   dopisuje slot `references/stack.md`, sekcja „Punkty wizualne”, stoi tutaj.
 3. Ostatnia linia: „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc 1”, gdy podsumowanie zadania
    (`docs/completed/<zadanie>/<zadanie>-podsumowanie.md`) ma sekcję „Części PR”; bez niej „Następny krok: /clear, potem
    /dev-pr 3 --bez-merge”. `/dev-pr` w tej sesji nie uruchamiasz: smoke i PR w jednej sesji kosztują kilka razy więcej.
