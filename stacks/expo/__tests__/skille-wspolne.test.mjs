@@ -47,7 +47,7 @@ const KOPIE = {
   [`${A}/best-practices-researcher.md`]: { linie: ['   - React/TypeScript/Components', '   - UI/Design/Accessibility', '   - Clearly indicate source', '- **Skill-based**'] },
   [`${A}/framework-docs-researcher.md`]: { linie: ['- React 19 in a Vite SPA', '- Tailwind CSS v4', '- Vite', '- Vitest (testing)'] },
   [`${A}/repo-research-analyst.md`]: { linie: ['| `vite.config.ts`', '| `tailwind.config.ts`', 'Common React/Vite SPA', '- `src/pages/` or', '   - Note testing requirements'] },
-  [`${A}/web-research-specialist.md`]: { linie: ['user: "Dostaję błąd'] },
+  [`${A}/web-research-specialist.md`]: { linie: [] },
 }
 
 /** @param {string} plik @returns {string[]} linie web bez wyjęcia na liście */

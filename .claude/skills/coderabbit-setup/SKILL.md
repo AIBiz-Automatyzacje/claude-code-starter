@@ -49,7 +49,7 @@ Najpierw `node .claude/scripts/pr/tryb-recenzji.mjs`. `recenzjaPr: "bez-bota"` z
      zostają zawsze — `e2e/seeds/` dopisuje pipeline. Blok bez żadnego pasującego katalogu: dopasuj ścieżki do katalogu z kodem
      tej warstwy; gdy go nie ma, wymień blok w raporcie, zamiast usuwać po cichu,
    - śledzone katalogi z samym markdownem poza `docs/` (`git ls-files '*.md' | cut -d/ -f1 | sort -u`) wymień w raporcie jako
-     kandydatów do `path_filters` (piszemy_wirale PR #7: 26 z 27 wątków tury 1 dotyczyło notatek w `dev/`),
+     kandydatów do `path_filters` (bez filtra bot potrafi poświęcić prawie całą pierwszą turę notatkom zamiast kodowi),
    - każdy znacznik `{{CODING_RULES}}` i `{{STACK_RULES}}` zastąp wartością
      stałej z sekcji „Pliki skilla”,
    - w `knowledge_base.code_guidelines.filePatterns` wpisz TYLKO istniejące pliki —
@@ -78,7 +78,7 @@ Najpierw `node .claude/scripts/pr/tryb-recenzji.mjs`. `recenzjaPr: "bez-bota"` z
    npx prettier --write .coderabbit.yaml
    ```
    Template trzyma domyślny styl Prettiera, ale projekt może mieć własny (np. `singleQuote`). Bez tego kroku pierwszy PR
-   z configiem pada na `format:check` (aa-exam PR #52). Projekt bez Prettiera: pomiń krok.
+   z configiem pada na `format:check`. Projekt bez Prettiera: pomiń krok.
 
 7. **Zweryfikuj instalację aplikacji GitHub CodeRabbit** — zawsze, bo bez
    zainstalowanej aplikacji config jest martwym plikiem, a z repo tego nie widać.
