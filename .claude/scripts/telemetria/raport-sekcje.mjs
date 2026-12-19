@@ -209,6 +209,9 @@ function polaczTypy(a, b) {
   }))
 }
 
+/** Suma pola dwóch części; część ze starej wersji rekordu (bez pola) = brak danych dla całości. @param {unknown} a @param {unknown} b */
+const sumaZnana = (a, b) => (liczba(a) === null || liczba(b) === null ? null : (liczba(a) ?? 0) + (liczba(b) ?? 0))
+
 /** @param {Rekord[]} lista epizody jednego projektu i skilla albo wielu — laczone tylko w obrebie skilla i projektu @returns {Rekord[]} */
 function polaczKontynuacje(lista) {
   /** @type {Rekord[]} */
@@ -223,6 +226,10 @@ function polaczKontynuacje(lista) {
         koszt_jedn: (liczba(p.koszt_jedn) ?? 0) + (liczba(s.koszt_jedn) ?? 0),
         subagenci_jedn: sub.some((x) => x === null) ? null : sub.reduce((a, b) => (liczba(a) ?? 0) + (liczba(b) ?? 0), 0),
         wiadomosci_operatora: (liczba(p.wiadomosci_operatora) ?? 0) + (liczba(s.wiadomosci_operatora) ?? 0),
+        ctx_max: Math.max(liczba(p.ctx_max) ?? 0, liczba(s.ctx_max) ?? 0),
+        kod_zn: sumaZnana(p.kod_zn, s.kod_zn),
+        // Sesja wznowiona po badaniach nie ma już agenta badawczego: liczy się odczyt z części, która go miała.
+        kod_badaczy_zn: liczba(p.kod_badaczy_zn) === null ? s.kod_badaczy_zn : (liczba(p.kod_badaczy_zn) ?? 0) + (liczba(s.kod_badaczy_zn) ?? 0),
         koniec: s.koniec, sesja: s.sesja, otwarty: s.otwarty,
       })
       continue
@@ -319,6 +326,23 @@ export function pomiaryPominiec(pomiary) {
     rozstrzyga: (liczba(obiekt(p.krytyczne).potwierdzone) ?? 0) >= MIN_KRYTYCZNYCH_DO_WYNIKU,
     pominiete: (Array.isArray(p.pominiete) ? p.pominiete : []).map((m) => `${obiekt(m).rodzaj} (${obiekt(m).waga})`),
   }))
+}
+
+// Część odczytu agenta badawczego, powyżej której sesja /dev-plan czyta kod drugi raz (znalezisko 68; sesja vibersi 138708cc: 38%).
+export const PROG_KODU_SESJI = 0.2
+
+/**
+ * Epizody /dev-plan z agentem badawczym: szczyt kontekstu i kod przeczytany przez sesję wobec odczytu agenta.
+ * @param {Rekord[]} skille @param {number} [terazMs] chwila raportu
+ */
+export function kodWPlanowaniu(skille, terazMs = Date.now()) {
+  return zakonczoneEpizody(skille, terazMs).flatMap((s) => {
+    const sesja = liczba(s.kod_zn)
+    const badacz = liczba(s.kod_badaczy_zn)
+    if (s.skill !== 'dev-plan' || sesja === null || !badacz) return []
+    const udzial = sesja / badacz
+    return [{ start: String(s.start), sesja: String(s.sesja), ctxMax: liczba(s.ctx_max), kodSesji: sesja, kodBadacza: badacz, udzial, ponadProg: udzial > PROG_KODU_SESJI }]
+  }).sort((a, b) => a.start.localeCompare(b.start))
 }
 
 // Kontekst na starcie epizodu skilla (P20 A8): swieza sesja vibersi 65–71k, /dev-plan po /dev-prep bez /clear 164–237k

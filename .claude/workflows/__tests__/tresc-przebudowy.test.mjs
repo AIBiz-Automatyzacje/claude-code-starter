@@ -83,7 +83,7 @@ test('/dev-plan: pole IU „Znika z obecnej wersji” — zrodla listy i decyzji
   assert.match(pola, /Znika z obecnej wersji \(IU z makietami, która modyfikuje istniejący plik\), Wzorce do naśladowania,/)
   const pole = pola.split('\n').find((l) => l.startsWith('- **Znika z obecnej wersji**'))
   assert.ok(pole, 'opis pola w 3.4')
-  assert.match(pole, /Elementy bierzesz z pola „Dziś pokazuje” checklisty \(0\.3\), a bez niego z plików `Modyfikuj` tej IU; decyzję z zasady w wymaganiach albo w checkliście\./)
+  assert.match(pole, /Elementy bierzesz z pola „Dziś pokazuje” checklisty \(0\.3\), a bez niego z pola „Elementy obecnego ekranu” mapy kodu \(1\.1\); brak w obu to luka, którą uzupełnia agent; decyzję z zasady w wymaganiach albo w checkliście\./)
   assert.match(pole, /Bez zasady pytasz w Fazie 2: decyzji nie wymyślasz i nie zostawiasz builderowi\./)
   assert.match(pole, /element, który znika, nie wraca w Podejściu ani w scenariuszach, także gdy ma go plik z „Wzorców do naśladowania”/)
   assert.match(sekcja(PLAN, '### Faza 2: Pytania planistyczne', '### Faza 3'), /Przy przebudowie istniejącego ekranu albo maila bez zasady „znika czy zostaje” w źródle i w checkliście pytasz o nią tutaj/)

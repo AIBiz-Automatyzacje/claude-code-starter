@@ -13,6 +13,7 @@
 // otwartego narzędziem jest też skill z listy SKILLE_KROKI (slot odbioru sięga po skill przeglądarki).
 
 import { kosztJednostek } from './cennik.mjs'
+import { nowyOdczytKodu, przyjmijWynikOdczytu, przyjmijWywolanieOdczytu, scalOdczytKodu, znakiKodu } from './odczyt-kodu.mjs'
 import { artefaktyPlanu, poleceniePlanu, wynikJson } from './planowanie.mjs'
 import { podsumowanieZatrzyman, przyjmijOdpowiedz, pytanieOperatora, scalPytania, zatrzymaniaOperatora } from './zatrzymania.mjs'
 
@@ -38,6 +39,7 @@ import { podsumowanieZatrzyman, przyjmijOdpowiedz, pytanieOperatora, scalPytania
  * @property {Map<string, import('./zatrzymania.mjs').Pytanie>} pytania wywołania AskUserQuestion (id tool_use → nagłówek i znaczniki)
  * @property {{ narzedzia: Set<string>, workflow: number }} wywolania
  * @property {Map<string, import('./planowanie.mjs').WywolaniePlanu>} plan wywolania plan.mjs (id tool_use → polecenie i wynik)
+ * @property {import('./odczyt-kodu.mjs').OdczytKodu} kod pliki kodu przeczytane w sesji głównej
  * @property {Set<string>} zagniezdzone skille pomocnicze wywolane narzedziem Skill jako krok tego epizodu
  * @property {boolean} poClear w pliku sesji przed startem epizodu byl /clear — epizod nie jest kontynuacja poprzedniej sesji
  */
@@ -109,7 +111,7 @@ function nowyEpizod(klucz, skill, zrodlo, sesja, czas, poClear) {
   return {
     klucz, skill, zrodlo, sesja, sesje: new Set([sesja]), start: czas, koniec: czas, zamkniety: false, ctxStart: null, e0: true, e2: true, poClear,
     odpowiedzi: new Map(), pierwszaOdpowiedz: new Map(), operator: new Set(), subagenci: new Set(), typySubagentow: new Map(), pytania: new Map(),
-    wywolania: { narzedzia: new Set(), workflow: 0 }, plan: new Map(), zagniezdzone: new Set(),
+    wywolania: { narzedzia: new Set(), workflow: 0 }, plan: new Map(), zagniezdzone: new Set(), kod: nowyOdczytKodu(),
   }
 }
 
@@ -161,6 +163,7 @@ export function epizodySesji(wpisy, sesja) {
           const p = e.plan.get(String(b.tool_use_id))
           if (p) p.wynik = wynikJson(b.content)
           przyjmijOdpowiedz(e.pytania, b, czas)
+          przyjmijWynikOdczytu(e.kod, b)
         }
       }
     }
@@ -191,6 +194,7 @@ export function epizodySesji(wpisy, sesja) {
       for (const b of narzedzia) {
         if (typeof b.id !== 'string') continue
         e.wywolania.narzedzia.add(b.id)
+        przyjmijWywolanieOdczytu(e.kod, b)
         if (b.name === 'Agent') { e.subagenci.add(b.id); e.typySubagentow.set(b.id, typSubagenta(b)) }
         const pytanie = pytanieOperatora(b, czas)
         if (pytanie) e.pytania.set(b.id, pytanie)
@@ -216,7 +220,9 @@ export function scalEpizody(epizody) {
   for (const e of [...epizody].sort((a, b) => a.start.localeCompare(b.start))) {
     const s = scalone.get(e.klucz)
     if (!s) {
-      scalone.set(e.klucz, { ...e, sesje: new Set(e.sesje), odpowiedzi: new Map(e.odpowiedzi), pierwszaOdpowiedz: new Map(e.pierwszaOdpowiedz),
+      const kod = nowyOdczytKodu()
+      scalOdczytKodu(kod, e.kod)
+      scalone.set(e.klucz, { ...e, kod, sesje: new Set(e.sesje), odpowiedzi: new Map(e.odpowiedzi), pierwszaOdpowiedz: new Map(e.pierwszaOdpowiedz),
         operator: new Set(e.operator), subagenci: new Set(e.subagenci), wywolania: { narzedzia: new Set(e.wywolania.narzedzia), workflow: e.wywolania.workflow },
         plan: new Map(e.plan), zagniezdzone: new Set(e.zagniezdzone), typySubagentow: new Map(e.typySubagentow), pytania: new Map(e.pytania) })
       continue
@@ -233,6 +239,7 @@ export function scalEpizody(epizody) {
     for (const x of e.sesje) s.sesje.add(x)
     for (const [id, typ] of e.typySubagentow) s.typySubagentow.set(id, typ)
     scalPytania(s.pytania, e.pytania)
+    scalOdczytKodu(s.kod, e.kod)
     if (e.koniec > s.koniec) s.koniec = e.koniec
     s.zamkniety = s.zamkniety || e.zamkniety
   }
@@ -273,13 +280,26 @@ function subagenciPerTyp(typy, kosztSubagenta) {
   return wynik
 }
 
+// Agent, który w /dev-plan czyta kod za sesję (1.1); jego odczyt jest punktem odniesienia dla odczytu sesji.
+const BADACZ_KODU = 'repo-research-analyst'
+
+/**
+ * Znaki kodu przeczytane przez agentów badawczych epizodu; null = epizod bez takiego agenta albo bez jego transkryptu.
+ * @param {Map<string, string>} typy @param {(toolUseId: string) => number | null} kodSubagenta
+ */
+function kodBadaczy(typy, kodSubagenta) {
+  const odczyty = [...typy].filter(([, typ]) => typ === BADACZ_KODU).map(([id]) => kodSubagenta(id))
+  return !odczyty.length || odczyty.includes(null) ? null : odczyty.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)
+}
+
 const MS_NA_GODZINE = 3_600_000
 
 /**
  * @param {Epizod} e
  * @param {(toolUseId: string) => number | null} kosztSubagenta koszt transkryptu subagenta; null = brak transkryptu
+ * @param {(toolUseId: string) => number | null} [kodSubagenta] znaki kodu w transkrypcie subagenta; null = brak transkryptu
  */
-export function rekordSkilla(e, kosztSubagenta) {
+export function rekordSkilla(e, kosztSubagenta, kodSubagenta = () => null) {
   const s = suma(e.odpowiedzi.values())
   const koszty = [...e.subagenci].map(kosztSubagenta)
   const okno = Date.parse(e.koniec) - Date.parse(e.start)
@@ -300,6 +320,9 @@ export function rekordSkilla(e, kosztSubagenta) {
     subagenci_n: e.subagenci.size,
     subagenci_jedn: koszty.some((k) => k === null) ? null : koszty.reduce((a, b) => (a ?? 0) + (b ?? 0), 0),
     subagenci_per_typ: subagenciPerTyp(e.typySubagentow, kosztSubagenta),
+    // Reguła „kod czytają agenci, nie ta sesja” (dev-plan 1.1, znalezisko 68): znaki kodu w sesji i u agenta badawczego.
+    kod_zn: znakiKodu(e.kod),
+    kod_badaczy_zn: kodBadaczy(e.typySubagentow, kodSubagenta),
     wiadomosci_operatora: e.operator.size,
     // Zatrzymania na operatorze (plan odbioru, IU-3): ile razy sesja zapytała, o co i jak długo czekała.
     zatrzymania: podsumowanieZatrzyman(zatrzymaniaOperatora(e.pytania.values())),

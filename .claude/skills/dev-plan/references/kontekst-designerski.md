@@ -15,7 +15,7 @@ Sprawdź `docs/DESIGN.md` (Read).
 
 Pierwsze trafienie wygrywa:
 
-1. **Istniejący SPEC** — glob `docs/plans/*-figma/SPEC.md`; folder pasujący do feature'a (ten sam `fileKey` w nagłówku SPEC, zbieżna nazwa albo ten sam dokument źródłowy) → jego slug jest `<feature-slug>`, przejdź do kroku F (ponowny przebieg nie nadpisuje SPEC bez zgody).
+1. **Istniejący SPEC** — `docs/plans/<feature-slug>-figma/SPEC.md` istnieje (folder rozpoznany w 0.7) → przejdź do kroku F (ponowny przebieg nie nadpisuje SPEC bez zgody).
 2. **Checklista z `/dev-prep`** (0.3) — sekcja „Makiety” to lista ekranów iteracji; rozstrzygasz po polach `URL Figma:`:
    - wszystkie ekrany mają URL → krok D bez pytania, lista `{name, url}` z dokumentu (`name` = nazwa ekranu z sekcji bez zmian — wiąże makietę z pozycją checklisty);
    - część ma URL → wymień ekrany bez URL-a i zapytaj: `Pobierz gotowe, resztę projektujemy z głowy` / `Podam brakujące URL-e` / `Przerywam — dokończę makiety`; przy pierwszej opcji brakujące ekrany idą do „Odroczone do implementacji”;
@@ -34,6 +34,19 @@ bottom-nav: https://figma.com/design/abc123/...?node-id=27-119
 ```
 
 Sparsuj na `{name, fileKey, nodeId}` (`figma.com/design/<fileKey>/...?node-id=<nodeId>`, w `nodeId` zamień `-` na `:`).
+
+## Krok D2 — link do sekcji zamiast do ekranu
+
+Sesja planowania nie woła narzędzi Figmy w żadnym kroku: sześć odpowiedzi `get_metadata` sekcji zajęło w planie vibersi 68 tys. tokenów. Gdy operator mówi, że link prowadzi do sekcji albo strony z kilkoma ekranami, kilka ekranów listy ma ten sam `nodeId`, albo nazwa pozycji wskazuje grupę ekranów, uruchom przed krokiem E jednego agenta `general-purpose`:
+
+```text
+Dla każdego linku z listy ({name, fileKey, nodeId} + nazwy ekranów z checklisty): get_metadata (fileKey, nodeId).
+Węzeł jest pojedynczym ekranem (frame bez podrzędnych ekranów) → zwróć go bez zmian. Węzeł jest sekcją albo stroną →
+znajdź w nim frame'y odpowiadające nazwom z checklisty. Nic nie zapisujesz na dysk.
+Wynik: sama lista, po jednej linii `<name z checklisty> | <nodeId>`, i osobno nazwy bez dopasowania. Bez metadanych i opisów.
+```
+
+Nazwy bez dopasowania pokazujesz operatorowi jak ekrany bez URL-a (krok C, punkt 2). Krok E dostaje już listę ekranów.
 
 ## Krok E — pobranie: agenci w częściach, SPEC per ekran
 
@@ -57,6 +70,7 @@ Dla każdego ekranu z listy, po kolei:
    dopiero po zapisie pliku — z odpowiedzi narzędzia korzystasz tylko przy jego ekranie.
 Agent pierwszej części: get_variable_defs jednego reprezentatywnego ekranu → <folder>/tokeny.md (tabela
 `figma_variable | hex | token w projekcie`; brakujące w DESIGN.md oznacz „do dodania w DESIGN.md”).
+Ekran z listy okazuje się sekcją z kilkoma ekranami → nie pobierasz go, zwracasz `<name> | sekcja | <nodeId>` (sesja uruchomi krok D2).
 Wynik: wiersz na ekran `<name> | <W>×<H> | <nodeId>` i wiersze rozjazdów z DESIGN.md gotowe do tabeli
 `element | DESIGN.md | Figma | decyzja` (albo „brak rozjazdów”), bez pomiarów — wynik wraca do kontekstu sesji planowania,
 a pomiary są w plikach ekranów.

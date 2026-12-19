@@ -164,7 +164,7 @@ test('handoff: sesja, która zmieniła .claude/, wskazuje nową sesję i nie uru
 
 test('SKILL.md: wskazane pliki references/ istnieją', () => {
   const pliki = [...new Set([...SKILL_MD.matchAll(/`(references\/[\w.-]+)`/g)].map((m) => m[1]))]
-  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md'])
+  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/mapa-kodu.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md'])
   for (const p of pliki) assert.ok(existsSync(join(SKILL, p)), p)
 })
 
@@ -373,4 +373,38 @@ test('SKILL.md 6.2b i agent: sesja nanosi rekomendacje sama, operator dostaje wy
   assert.match(agent, /\*\*Brak opisu to nie sprzeczność\.\*\*/)
   assert.match(agent, /^- Decyduje: <sesja \| operator \(zakres \| odstępstwo \| brak rekomendacji\)>$/m)
   assert.match(agent, /Typ `widoczna` sam nie jest wyjątkiem/)
+})
+
+// Znalezisko 68: sesja vibersi 138708cc czytała ten sam kod co agent badawczy i stanęła na limicie kontekstu.
+test('1.1: mapa kodu zapisana przez agenta, a sesja nie czyta kodu drugi raz', () => {
+  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 1.1'), SKILL_MD.indexOf('#### 1.2'))
+  assert.match(krok, /Przeczytaj `\.claude\/skills\/dev-plan\/references\/mapa-kodu\.md` i zapisz mapę według niego do `docs\/plans\/<feature-slug>-badania\/mapa-kodu\.md`/)
+  assert.match(krok, /nie otwierasz plików kodu \(źródła, migracje, testy\), dopóki agenci nie wrócą/)
+  assert.match(krok, /sekcję otwierasz, gdy piszesz jej fazę\. Całej mapy z góry nie czytasz/)
+  assert.match(krok, /najwyżej trzy pliki na fazę planu\. Nie używasz `cat` na całych plikach/)
+  assert.match(krok, /poniżej 300 tys\. tokenów \(`subagent_tokens` w jego wyniku\), dostaje pytanie narzędziem `SendMessage`/)
+  assert.ok(SKILL_MD.indexOf('#### 0.7 Slug') < SKILL_MD.indexOf('#### 1.1'), 'slug przed badaniami: folder -badania i -figma mają tę samą nazwę')
+  assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 6.5'), SKILL_MD.indexOf('#### 6.6')), /`docs\/plans\/<feature-slug>-badania\/`/)
+  assert.doesNotMatch(SKILL_MD, /przeczytaj go ponownie/)
+})
+
+test('mapa kodu: pola, z których powstaje plan, i krótki wynik dla sesji', () => {
+  const mapa = readFileSync(join(SKILL, 'references/mapa-kodu.md'), 'utf8')
+  for (const pole of ['Pliki do zmiany', 'Symbole', 'Obecne zachowanie', 'Teksty widoczne dla użytkownika', 'Elementy obecnego ekranu', 'Pułapki']) assert.ok(mapa.includes(`**${pole}`), pole)
+  assert.match(mapa, /^> Commit: `<git rev-parse HEAD>` · data: <date \+%F>$/m)
+  assert.match(mapa, /Najwyżej 3000 znaków, bez treści mapy/)
+  assert.match(mapa, /node \.claude\/scripts\/plan\/plan\.mjs linie <plik>/)
+})
+
+test('0.2: długi dokument źródłowy czytany przez nagłówki; wymagania i checklista w całości', () => {
+  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 0.2'), SKILL_MD.indexOf('#### 0.3'))
+  assert.match(krok, /Wymagania i checklistę \(0\.3\) czytasz w całości\. Każdy inny dokument dłuższy niż 20 tys\. znaków/)
+})
+
+test('Figma: sesja planowania nie woła narzędzi Figmy, link do sekcji rozwiązuje agent przed krokiem E', () => {
+  const kroki = readFileSync(join(SKILL, 'references/kontekst-designerski.md'), 'utf8')
+  assert.match(kroki, /Sesja planowania nie woła narzędzi Figmy w żadnym kroku/)
+  assert.ok(kroki.indexOf('## Krok D2') < kroki.indexOf('## Krok E'))
+  const prep = readFileSync(join(REPO, '.claude/skills/dev-prep/SKILL.md'), 'utf8')
+  assert.match(prep, /- \*\*`URL Figma:`\*\*[^\n]*link do ekranu[^\n]*nie do sekcji ani strony/)
 })

@@ -63,7 +63,7 @@ const KOMENDA = new RegExp(`\`(?:(?:${[...KOMENDY_CLI, ...KOMENDY_GREP].join('|'
 function frontmatter(plan, projekt, w) {
   const fm = plan.frontmatter
   for (const pole of POLA_FRONTMATTERA) if (!(pole in fm)) w.bledy.push(`frontmatter: brak pola ${pole} (ścieżka albo null)`)
-  for (const pole of ['design_md', 'figma_spec', 'operator_prep', 'origin']) {
+  for (const pole of ['design_md', 'figma_spec', 'operator_prep', 'mapa_kodu', 'origin']) {
     if (fm[pole] && typeof fm[pole] !== 'string') w.bledy.push(`frontmatter: ${pole} — oczekiwana ścieżka albo null, jest mapa`)
   }
   if (typeof fm.figma_screens === 'string') w.bledy.push('frontmatter: figma_screens — oczekiwana mapa nazwa: ścieżka albo {}')
@@ -73,6 +73,9 @@ function frontmatter(plan, projekt, w) {
   for (const [nazwa, s] of ekranyFigmy(plan)) if (!istnieje(s)) w.bledy.push(`frontmatter: figma_screens.${nazwa} ${s} — plik nie istnieje`)
   const prep = poleTekstowe(plan, 'operator_prep')
   if (prep && !istnieje(prep)) w.bledy.push(`frontmatter: operator_prep ${prep} — checklista nie istnieje`)
+  // Pole opcjonalne: plan Lekki bez agentow badawczych i plany sprzed mapy (znalezisko 68) go nie maja.
+  const mapa = poleTekstowe(plan, 'mapa_kodu')
+  if (mapa && !istnieje(mapa)) w.bledy.push(`frontmatter: mapa_kodu ${mapa} — plik mapy kodu nie istnieje`)
   const origin = poleTekstowe(plan, 'origin')
   const zrodlo = sciezkaOrigin(origin)
   if (zrodlo && !existsSync(join(projekt, zrodlo))) w.uwagi.push(`frontmatter: origin ${origin} — plik nie istnieje (popraw origin)`)

@@ -67,6 +67,8 @@ Przed pytaniami planistycznymi szukaj dokumentu źródłowego w `docs/brainstorm
 2. zbiorczy dokument wymagań (`mvp-requirements.md`, roadmapa etapów, PRD) — źródłem jest sekcja pasująca do feature'a plus sekcje decyzji obowiązujących; `origin:` dostaje ścieżkę z kotwicą (`docs/brainstorms/mvp-requirements.md#etap-17`), plan cytuje ID wymagań z tej sekcji;
 3. wymagania podane w requeście (lista poprawek, odpowiedzi interesariusza, wynik audytu) — nadaj im stabilne ID (R1…) i przenieś do „Śledzenie wymagań”.
 
+**Długi dokument źródłowy.** Wymagania i checklistę (0.3) czytasz w całości. Każdy inny dokument dłuższy niż 20 tys. znaków (`wc -m`: teksty prawne, raporty, audyty) czytasz przez nagłówki (`grep -n '^#'`) i wskazane fragmenty (Read z `offset` i `limit`). Treść, którą builder przenosi dosłownie (regulamin, polityka prywatności), plan wskazuje ścieżką pliku w repo i nie przepisuje jej. Gdy plan wymaga analizy całej treści, zlecasz ją agentowi `general-purpose`: polecenie podaje ścieżkę i pytania, a wynik wraca jako odpowiedzi z numerami linii.
+
 Dokument jest trafny, gdy temat i problem użytkownika pokrywają się z opisem feature'a; dokument feature'a starszy niż 30 dni oceń krytycznie (dokumentów żywych ten wiek nie dotyczy — liczy się aktualizacja sekcji). Kilka trafnych → zapytaj, którego użyć.
 
 `docs/brainstorms/` to konwencja, nie gwarancja. Pusty glob → glob `docs/**/*-requirements.md` i katalogów `docs/*brainstorm*` (z pominięciem `docs/plans/`, `docs/active/`, `docs/completed/`, `docs/solutions/`, `docs/operator/`); trafienie ogłoś jednym zdaniem. Gdy i to nic nie da, zapytaj: „Nie znalazłem requirements doc — podaj ścieżkę albo potwierdź, że planujemy bez dokumentu źródłowego.” Cichy start bez dokumentu gubi istniejący brainstorm.
@@ -75,7 +77,7 @@ Dokument jest trafny, gdy temat i problem użytkownika pokrywają się z opisem 
 
 Zrób glob `docs/operator/*.md` (bez `*-smoke.md`) i sprawdź **frontmattery**: checklista etapu ma `origin:` wskazujący ten sam dokument lub etap. Nazwa pliku bywa dowolna (`/dev-prep` dziedziczy konwencję serii, np. `e3-operator-checklist.md`), więc szukasz po frontmatterze. Znaleziona:
 
-- przeczytaj ją w całości; jej `feature_slug:` jest `<feature-slug>` całego przebiegu (1.6, 3.1, 5.2b);
+- przeczytaj ją w całości; jej `feature_slug:` jest kandydatem na `<feature-slug>` całego przebiegu (0.7);
 - to ten sam plik, który uzupełnisz w 5.2b — drugiego dokumentu przygotowawczego nie tworzysz;
 - sekcja „Makiety” zasila 1.6, „Decyzje” — 0.5, „Konta, konsole, sekrety” i „Assety” — 3.7;
 - ogłoś: „Znalazłem checklistę operatora etapu: `<ścieżka>` (N pozycji, M nieodhaczonych) — uzupełnię ją po zbudowaniu IU.”;
@@ -107,6 +109,14 @@ Pytania „do rozwiązania przed planowaniem” ze źródła przejrzyj po kolei.
 
 Niejasna głębokość → jedno celowane pytanie. Decyzję ogłaszasz jednym zdaniem z powodem, a źródłem prawdy jest pole frontmattera planu `glebokosc: Lekka | Standardowa | Głęboka` (`references/szablon-planu.md`, „Decyzje startowe”); `plan.mjs sprawdz` odrzuca plan bez niego.
 
+#### 0.7 Slug i folder badań
+
+Ustal teraz `<feature-slug>`; użyjesz go bez zmian w 1.1 (`docs/plans/<feature-slug>-badania/`), 1.6 (`docs/plans/<feature-slug>-figma/`), 3.1 i 5.2b. Pierwsze trafienie wygrywa:
+
+1. Folder makiet z wcześniejszego przebiegu: zrób glob `docs/plans/*-figma/SPEC.md`; folder pasujący do feature'a (ten sam `fileKey` w nagłówku SPEC co w linkach źródła, zbieżna nazwa albo ten sam dokument źródłowy) daje swój slug.
+2. `feature_slug:` z checklisty (0.3).
+3. Nowy slug: kebab-case, 3–5 słów.
+
 ### Faza 1: Kontekst
 
 #### 1.1 Wiedza projektu i research lokalny
@@ -116,12 +126,19 @@ Przeczytaj w całości indeks wiedzy projektu `docs/learned-patterns.md` (jeśli
 Przygotuj podsumowanie kontekstu planowania (akapit lub dwa: problem, wymagania, kluczowe decyzje ze źródła albo opis feature'a). Agentów badawczych wołasz narzędziem `Agent` z typem agenta z `.claude/agents/` — nie typem `Explore` z doklejoną definicją agenta w prompcie (definicja doklejona do promptu gubi `model:`, `tools:` i `skills:` z frontmattera).
 
 - **Standardowa i Głęboka** — zawsze, równolegle:
-  - `repo-research-analyst` — prompt: linia `Scope: technology, architecture, patterns, conventions`, pod nią samo podsumowanie kontekstu (bez linii `Scope:` agent przegląda też konwencje issues i szablony PR, które planu nie zasilają);
+  - `repo-research-analyst` — prompt: linia `Scope: technology, architecture, patterns, conventions`, pod nią podsumowanie kontekstu i polecenie: „Przeczytaj `.claude/skills/dev-plan/references/mapa-kodu.md` i zapisz mapę według niego do `docs/plans/<feature-slug>-badania/mapa-kodu.md`. Grupy: <grupy wymagań z ID, w kolejności przewidywanych faz>. Inwentarz obecnej wersji: <ścieżka checklisty z polami „Dziś pokazuje” | brak>.” (bez linii `Scope:` agent przegląda też konwencje issues i szablony PR, które planu nie zasilają; pliku `mapa-kodu.md` ze skilla sam nie czytasz);
   - `learnings-researcher` — prompt: samo podsumowanie kontekstu.
 - **Lekka** — ci sami dwaj agenci tylko przy jednym z warunków:
   - (a) plan wprowadza nową zależność, usługę zewnętrzną, API albo wersję główną biblioteki (porównaj z `package.json` i istniejącymi integracjami);
   - (b) obszar, który dotkną IU, nie ma wpisu w wiedzy projektu: `node .claude/scripts/wiedza/wiedza.mjs wycinek --pliki <plik>,<plik> --bez-zawsze` zwraca pustą `tresc`, a `grep -rl '<katalog>' docs/solutions/` nic nie znajduje. W `--pliki` podajesz ścieżki plików, które IU stworzą lub zmienią (glob reguły `src/x/**/*.ts` nie dopasowuje samego katalogu); `--bez-zawsze` pomija reguły dla wszystkich plików, które pasują do każdego obszaru.
-  Bez warunku czytasz wzorce sam (Glob, Grep, Read plików z obszaru) i ogłaszasz decyzję jednym zdaniem z powodem, np. „Lekka, obszar `src/services/` ma 3 reguły w indeksie, bez nowych zależności — planuję bez agentów badawczych.”
+  Bez warunku czytasz wzorce sam (Glob, Grep, Read z `offset` i `limit`, bez całych plików) i ogłaszasz decyzję jednym zdaniem z powodem, np. „Lekka, obszar `src/services/` ma 3 reguły w indeksie, bez nowych zależności — planuję bez agentów badawczych.”
+
+**Kod czytają agenci, nie ta sesja** (vibersi „prawne i poprawki”: agent przeczytał 182 pliki, a sesja po nim 71, z czego 66 tych samych; kod zajął 240 tys. tokenów i sesja stanęła na limicie kontekstu):
+
+- Po uruchomieniu agentów badawczych nie otwierasz plików kodu (źródła, migracje, testy), dopóki agenci nie wrócą. W tym czasie czytasz dokumenty z 0.2–0.3, `docs/learned-patterns.md` i referencje skilla oraz zadajesz operatorowi pytania, które od badań nie zależą.
+- Mapę czytasz sekcjami, po numerach linii ze spisu w wyniku agenta: sekcję otwierasz, gdy piszesz jej fazę. Całej mapy z góry nie czytasz.
+- Plik kodu otwierasz tylko dla luki w mapie: Grep albo Read z `offset` i `limit`, najwyżej trzy pliki na fazę planu. Nie używasz `cat` na całych plikach i nie czytasz kilku plików jednym poleceniem.
+- Większą lukę uzupełnia agent: dopisuje odpowiedź do mapy i zwraca jedno zdanie. Agent badawczy, który skończył poniżej 300 tys. tokenów (`subagent_tokens` w jego wyniku), dostaje pytanie narzędziem `SendMessage`. Powyżej tej liczby wołasz nowego `repo-research-analyst` (`Scope: patterns`) z listą plików luki, ścieżką mapy i poleceniem jak wyżej.
 
 Zbierz: wzorce i konwencje do naśladowania, pliki, moduły i testy obszaru, wytyczne z CLAUDE.md wpływające na plan, wiedzę z `docs/solutions/`.
 
@@ -135,15 +152,13 @@ Research zewnętrzny wołasz, gdy temat jest wysokiego ryzyka (bezpieczeństwo, 
 
 #### 1.4 Konsolidacja
 
-Zbierz w notatkach: wzorce i ścieżki plików, wiedzę projektu, referencje zewnętrzne, powiązane PR / issues, ograniczenia kształtujące plan.
+Zbierz w notatkach, z wyników agentów i bez otwierania kodu (limit z 1.1): wzorce i ścieżki plików, wiedzę projektu, referencje zewnętrzne, powiązane PR / issues, ograniczenia kształtujące plan.
 
 #### 1.5 Analiza flow (Standardowa, Głęboka albo niejasne flow)
 
 Wywołaj `spec-flow-analyzer` z podsumowaniem kontekstu i wynikami researchu. Bierzesz z wyniku brakujące edge case'y, przejścia stanów i luki, które realnie poprawiają plan.
 
 #### 1.6 Kontekst designerski (feature dotykający UI)
-
-Ustal teraz `<feature-slug>` (kebab-case, 3–5 słów) — użyjesz go bez zmian w 3.1, w `docs/plans/<feature-slug>-figma/` i w 5.2b. Checklista z 0.3 daje slug gotowy (`feature_slug:`).
 
 **Krok A — klasyfikacja (bez pytania).** Feature dotyka UI, gdy wymagania opisują ekrany, komponenty, layouty, nawigację, animacje albo stany widoczne dla użytkownika, lub research wskazuje pliki warstwy UI wg `.claude/stack/buildery.md`, sekcja „Ścieżki warstw”. Praca w warstwie danych z tej sekcji, testach i konfiguracji to pure-data. Ogłoś wynik jednym zdaniem i zapisz go w polu frontmattera `dotyka_ui: tak | nie` (źródło prawdy; `sprawdz` odrzuca plan bez niego, a przy `nie` i IU dla buildera UI albo fullstack daje uwagę); pytaj tylko, gdy po researchu nadal nie wiesz.
 
@@ -189,7 +204,7 @@ Format jednostki i całego planu jest w `references/szablon-planu.md` — przecz
 - **Makiety** — w planie z `figma_screens` każda IU ui/fullstack wymienia ekrany, które buduje (`**Makiety:** \`logowanie-komputer\`, \`logowanie-telefon\``), albo `—`. Planner wkleja builderowi SPEC i PNG tylko tych ekranów (`plan.mjs designerski`); IU bez pola dostaje wszystkie ekrany i cały SPEC, a `sprawdz` daje uwagę, bo pełny SPEC czytany przez każdego buildera w każdej turze to ok. 0,6 M na etap z 8 builderami UI.
 - **Odwołanie do decyzji niesie jej treść.** IU trafia do buildera jako osobny prompt — builder nie widzi reszty planu. Przy każdym odwołaniu dopisz zdanie treści w nawiasie: `strażnik regresji R2 (przy zmianie CTA istniejący tracking zostaje — nowy event, nie modyfikacja)`.
 - **Teksty widoczne dla użytkownika** (etykiety, nagłówki, komunikaty błędów) wklejasz dosłownie w `**Teksty (verbatim):**`, nie przez odwołanie do punktu checklisty — inaczej builder wpisze własną wersję, a review zgłosi rozjazd z zamówieniem.
-- **Znika z obecnej wersji** — IU, która modyfikuje istniejący ekran albo mail według makiety, wypisuje elementy obecnej wersji, których makieta nie ma (tekst, dana jak imię albo kwota, stan, zachowanie), z decyzją przy każdym: `- powitanie z imieniem (email.service.ts:58) — znika (R25: czego makieta nie ma, znika)` albo `— zostaje (D3), pod nagłówkiem`. Elementy bierzesz z pola „Dziś pokazuje” checklisty (0.3), a bez niego z plików `Modyfikuj` tej IU; decyzję z zasady w wymaganiach albo w checkliście. Bez zasady pytasz w Fazie 2: decyzji nie wymyślasz i nie zostawiasz builderowi. Element, który zostaje, ma tekst w „Teksty (verbatim)” i scenariusz; element, który znika, nie wraca w Podejściu ani w scenariuszach, także gdy ma go plik z „Wzorców do naśladowania”. `—`, gdy nic nie znika. `sprawdz` daje uwagę przy IU z makietami i wierszem `Modyfikuj` bez tego pola, a planner fazy przekazuje pole builderowi z zakazem przenoszenia tych elementów z obecnego pliku i ze wzorca (aa-exam E3: podejście i test z obecnego maila z imieniem, makieta bez powitania, run zatrzymany pytaniem buildera).
+- **Znika z obecnej wersji** — IU, która modyfikuje istniejący ekran albo mail według makiety, wypisuje elementy obecnej wersji, których makieta nie ma (tekst, dana jak imię albo kwota, stan, zachowanie), z decyzją przy każdym: `- powitanie z imieniem (email.service.ts:58) — znika (R25: czego makieta nie ma, znika)` albo `— zostaje (D3), pod nagłówkiem`. Elementy bierzesz z pola „Dziś pokazuje” checklisty (0.3), a bez niego z pola „Elementy obecnego ekranu” mapy kodu (1.1); brak w obu to luka, którą uzupełnia agent; decyzję z zasady w wymaganiach albo w checkliście. Bez zasady pytasz w Fazie 2: decyzji nie wymyślasz i nie zostawiasz builderowi. Element, który zostaje, ma tekst w „Teksty (verbatim)” i scenariusz; element, który znika, nie wraca w Podejściu ani w scenariuszach, także gdy ma go plik z „Wzorców do naśladowania”. `—`, gdy nic nie znika. `sprawdz` daje uwagę przy IU z makietami i wierszem `Modyfikuj` bez tego pola, a planner fazy przekazuje pole builderowi z zakazem przenoszenia tych elementów z obecnego pliku i ze wzorca (aa-exam E3: podejście i test z obecnego maila z imieniem, makieta bez powitania, run zatrzymany pytaniem buildera).
 - **Scenariusze testowe** — każda pozycja zaczyna się typem: `[Unit]` (test kodu), `[E2E]` (flow w przeglądarce, 3.4b), `[Manual]` (krok człowieka, np. fizyczne urządzenie). Feature-bearing IU ma plik testu w tabeli plików.
 - **Weryfikacja** — tylko kryteria, które scribe review domknie sam: każda pozycja ma komendę w backtickach (`pnpm typecheck`, test jednego pliku wg `.claude/stack/walidacja.md`, sekcja „Runner testów i build”, `grep …`), opisaną oczekiwanym wynikiem. Runner z `e2e/` idzie wyłącznie jako `[E2E]` (3.4b) — bez znacznika scribe uruchomiłby go bez środowiska e2e. Krok człowieka idzie do `Operator checklist` albo `[Manual]`.
 - **Operator checklist** — kroki człowieka po implementacji (akceptacja designera, test na urządzeniu, `supabase db push --linked` na dev/prod po merge'u — w CLI 3 bez flagi celu idzie na lokalny stack). Trafiają do sekcji operatora fazy i do smoke'u operatora przy archiwizacji.
@@ -261,13 +276,13 @@ Plan nie zawiera kodu implementacji (chyba że kształt kodu jest artefaktem des
 #### 5.1 Przegląd przed zapisem
 
 - Plan nie wymyśla zachowań produktu należących do `/dev-brainstorm`; każda główna decyzja ma oparcie w źródle albo researchu; odroczone sprawy są jawne.
-- Z dokumentem źródłowym: przeczytaj go ponownie — podejście pasuje do intencji, granice i kryteria są zachowane, blokery rozwiązane albo jawnie założone, każda sekcja źródła ma odpowiedź w planie.
+- Z dokumentem źródłowym: przejdź po jego nagłówkach (`grep -n '^#' <źródło>`) i ID wymagań (`grep -oE '\bR[0-9]+\b' <źródło> | sort -u`), bez drugiego odczytu całości — każde ID jest w „Śledzeniu wymagań”, każda sekcja źródła ma odpowiedź w planie, granice i kryteria są zachowane, blokery rozwiązane albo jawnie założone. Otwierasz tylko sekcję, której pokrycia nie jesteś pewien.
 - Każde ID ze „Śledzenia wymagań” ma IU, która je wymienia w polu Wymagania (`sprawdz` zgłasza brak jako uwagę).
 - Każda IU: konkretna, w kolejności zależności, z `Delegate to:` wg 3.5 i `Skills in play:` zgodnym z builderem, z tabelą plików wg 3.6, z odwołaniami do decyzji niosącymi treść.
-- Frontmatter ma decyzje startowe `glebokosc`, `research_zewnetrzny` (z powodem) i `dotyka_ui` zgodne z tym, co ogłosiłeś w 0.6, 1.3 i 1.6, oraz `design_md`, `figma_spec`, `figma_screens`, `operator_prep` — ścieżki albo jawne `null` / `{}`; `figma_spec` i ekrany `figma_screens` istnieją na dysku. Plan z IU ui/fullstack przeszedł kroki B–C z 1.6 (`figma_spec: null` tylko jako świadoma odpowiedź „projektujemy z głowy”).
+- Frontmatter ma decyzje startowe `glebokosc`, `research_zewnetrzny` (z powodem) i `dotyka_ui` zgodne z tym, co ogłosiłeś w 0.6, 1.3 i 1.6, oraz `design_md`, `figma_spec`, `figma_screens`, `operator_prep` — ścieżki albo jawne `null` / `{}` — i `mapa_kodu`, gdy agent zapisał mapę (1.1); `figma_spec` i ekrany `figma_screens` istnieją na dysku. Plan z IU ui/fullstack przeszedł kroki B–C z 1.6 (`figma_spec: null` tylko jako świadoma odpowiedź „projektujemy z głowy”).
 - Scenariusze są konkretne, ale nie są kodem testu; Weryfikacja wg 3.4; `[E2E]` wg 3.4b.
 - Każda IU z makietami i wierszem `Modyfikuj` ma pole „Znika z obecnej wersji”; element z decyzją „znika” nie występuje w Podejściu, Tekstach ani scenariuszach tej IU.
-- Twierdzenia o stanie repo w Ryzykach i Kluczowych decyzjach sprawdzone w kodzie, nie z pamięci: ryzyko budżetu paczki opierasz na routerze (które trasy ładują się przez `lazy(`) i wypisujesz, co faktycznie trafia do pliku startowego (vibersi etap 5: plan liczył widoki strony projektu do pliku startowego, a strona była już leniwa).
+- Twierdzenia o stanie repo w Ryzykach i Kluczowych decyzjach mają oparcie w kodzie, nie w pamięci: wystarcza zapis w mapie ze ścieżką, a osobiście (w limicie z 1.1) sprawdzasz tylko to, czego mapa nie pokrywa. Ryzyko budżetu paczki opierasz na routerze (które trasy ładują się przez `lazy(`) i wypisujesz, co faktycznie trafia do pliku startowego (vibersi etap 5: plan liczył widoki strony projektu do pliku startowego, a strona była już leniwa).
 - „Wymagania wstępne operatora” zgadzają się z `operator_prep`; plan z `[E2E]` bez `.env.e2e` ma pozycję setupu albo opt-out do `[Manual]`.
 
 #### 5.2 Zapis planu
@@ -284,7 +299,7 @@ Wynik fazy: plan bez błędów skryptu, branch `feature/<zadanie>` z commitem in
 
 #### 6.1 Bramka E2E per scenariusz
 
-Dla każdego scenariusza `[E2E]` w planie prześledź flow po krokach:
+Dla każdego scenariusza `[E2E]` w planie prześledź flow po krokach, po mapie kodu i SPEC (kod tylko w limicie z 1.1):
 
 - **Natywne okno albo zewnętrzny system** — czego narzędzie jazdy nie wykona, jak to obejść i kiedy krok idzie na `[Manual]`: `.claude/stack/plan-e2e.md`, sekcja „Granice narzędzia jazdy”.
 - **Dane spoza stanu bazowego** konta `E2E_TEST_EMAIL` (nowe rekordy, relacje, uprawnienia) → w IU jest wiersz `Stwórz (e2e seed)` albo ścieżka istniejącego seeda w linii scenariusza wg `.claude/stack/plan-e2e.md`, sekcja „Seedy”.
@@ -307,7 +322,7 @@ Każdy plan, także Lekki, przechodzi przegląd spójności przed zadaniem dla a
 1. **Czytanie.** Po zielonym `sprawdz` zapisz czytanie każdej fazy, którą teraz przeglądasz — po kolei, w jednym poleceniu, bo zapis idzie do jednego pliku: `for f in <fazy>; do node .claude/scripts/plan/plan.mjs spojnosc docs/plans/<plik>.md --faza $f --czytanie; done`. Wynik podaje `tura` fazy. Potem uruchom naraz, narzędziem `Agent` z typem `spojnosc-planu`, po jednym agencie na fazę planu, z poleceniem: „Przegląd spójności fazy <N> planu `docs/plans/<plik>.md`, tura <T>.” Polecenie ma tylko to zdanie: bez dopisków o sprawach rozstrzygniętych, zakresie czy głębokości — rozstrzygnięte sprawy agent rozpoznaje po oznaczeniu w planie (punkt 4), a od tury 2 sam pobiera ze skryptu różnicę fazy (`--roznica`) i sprawdza zmienione miejsca zamiast całej fazy. Agent czyta plan, wymagania, checklistę przygotowania, SPEC makiet i obecne pliki sam, ze świeżym kontekstem; planu nie zmienia.
 2. **Czysty wynik.** Faza z wynikiem „Faza N: brak otwartych pozycji.” → `node .claude/scripts/plan/plan.mjs spojnosc docs/plans/<plik>.md --faza <N> --czysta`. Od tej chwili każda zmiana treści fazy wymaga kolejnego czytania albo zgody operatora na zamknięcie bez niego (punkt 7).
 3. **Rozstrzyganie pozycji.** Rekomendację recenzenta nanosisz do planu sam, bez pytania, z oznaczeniem `(przyjęte przez sesję RRRR-MM-DD)` (vibersi audyt-b3: 28 pytań w 7 turach, operator za każdym razem wybrał rekomendację, a każda odpowiedź dopisywała do planu zdanie, w którym kolejna tura znajdowała następny wąski przypadek). Do operatora idzie tylko pozycja z polem `Decyduje: operator` albo taka, w której sam widzisz jeden z trzech wyjątków: (a) rozstrzygnięcie zmienia zakres, bezpieczeństwo, koszt albo dane; (b) rekomendacja odchodzi od tego, co operator zatwierdził: makiety, pola Teksty, decyzji z checklisty przygotowania, wymagania albo miejsca planu z `(decyzja operatora …)`; (c) recenzent nie ma jednej rekomendacji, bo opcje są równorzędne i wybór zależy od operatora. Pozycję-wyjątek pokazujesz operatorowi po jednej narzędziem `AskUserQuestion`: kontekst prostym językiem (co użytkownik aplikacji zobaczy), opcje ze skutkiem, rekomendacja jako pierwsza opcja z uzasadnieniem. Druga pozycja o tym samym elemencie ekranu albo tej samej czynności (wklejanie, kasowanie, fokus, ponowienie) nie dostaje osobnego rozstrzygnięcia: zapisujesz w Podejściu jedną regułę ogólną, która obejmuje oba przypadki i dalsze warianty, a gdy reguła jest wyjątkiem, pytasz o nią raz. W trybie bez pytań (Metoda interakcji) także wyjątki nanosisz sam według rekomendacji (bez rekomendacji: opcją najbezpieczniejszą dla zakresu planu), z oznaczeniem `(przyjęte przez sesję RRRR-MM-DD, tryb bez pytań)`.
-4. **Poprawka planu.** Poprawiasz plan (pole jednostki wskazane w „Poprawce planu po wyborze”: Podejście, Teksty, scenariusz, „Znika z obecnej wersji”, Kluczowe decyzje) albo dokument wskazany w pozycji. Poprawione miejsce dostaje oznaczenie: `(decyzja operatora RRRR-MM-DD)` przy pozycji, o którą pytałeś, `(przyjęte przez sesję RRRR-MM-DD)` przy pozycji naniesionej samodzielnie — dzięki temu wiadomo, które decyzje operator widział, a recenzent nie zgłasza ich ponownie. Każdą pozycję naniesioną samodzielnie dopisujesz do listy „Przyjąłem sam” w handoffie (6.7): jedna linia prostym językiem, najpierw te, które zmieniają coś na ekranie. Decyzja sprzeczna z wymaganiami idzie wg 0.3 (operator zgadza się na poprawkę wymagania).
+4. **Poprawka planu.** Poprawiasz plan (pole jednostki wskazane w „Poprawce planu po wyborze”: Podejście, Teksty, scenariusz, „Znika z obecnej wersji”, Kluczowe decyzje) albo dokument wskazany w pozycji. Otwierasz jednostkę planu z pozycji, a plik kodu tylko wtedy, gdy recenzent wskazał plik i linię (Read tego zakresu). Poprawione miejsce dostaje oznaczenie: `(decyzja operatora RRRR-MM-DD)` przy pozycji, o którą pytałeś, `(przyjęte przez sesję RRRR-MM-DD)` przy pozycji naniesionej samodzielnie — dzięki temu wiadomo, które decyzje operator widział, a recenzent nie zgłasza ich ponownie. Każdą pozycję naniesioną samodzielnie dopisujesz do listy „Przyjąłem sam” w handoffie (6.7): jedna linia prostym językiem, najpierw te, które zmieniają coś na ekranie. Decyzja sprzeczna z wymaganiami idzie wg 0.3 (operator zgadza się na poprawkę wymagania).
 5. **Kolejna tura.** Po poprawkach: `sprawdz` jeszcze raz i ponowny przegląd faz, które zmieniłeś (punkt 1 — nowe czytanie, wyższa tura), aż każda faza ma wynik „brak otwartych pozycji” albo wykorzysta limit tur (punkt 6).
 6. **Limit tur.** Faza ma najwyżej trzy tury. Pozycje trzeciej tury rozstrzygasz jak w punkcie 3 i czwartego czytania nie zapisujesz (`--czytanie` zwróciłoby `poLimicie: true`): poprawki po trzeciej turze to doprecyzowania, a kolejne czytanie znajduje w nich już tylko następne warianty tych samych przypadków. Fazę zmienioną po trzeciej turze zamykasz wg punktu 7 bez czytania.
 7. **Zapis.** `node .claude/scripts/plan/plan.mjs spojnosc docs/plans/<plik>.md --zapisz --fazy <wszystkie fazy po przecinku> --otwarte 0`. Skrypt porównuje bieżący odcisk każdej fazy z odciskiem jej ostatniego czystego czytania i odmawia zapisu, gdy faza zmieniła się po nim albo nie była przeczytana na czysto. Fazę, która ma mniej niż trzy tury, czytasz wtedy jeszcze raz (punkt 1). Fazę po trzeciej turze zamykasz bez pytania: dopisujesz `--bez-czytania <numery faz>`, bramka gotowości jest wtedy zielona „z zastrzeżeniem”, a zastrzeżenie idzie do handoffu. Flagi `--bez-czytania` nie używasz dla fazy, która ma mniej niż trzy tury. Plik `docs/plans/<plik>.spojnosc.json` (odcisk planu bez stanu checkboxów i bez sekcji `## Decyzje z realizacji`, do której domknięcie fazy dopisuje decyzje korygujące plan; odciski faz i pól z czytań) idzie do commitu inicjalnego. Operator świadomie zostawia pozycję otwartą → zapis z `--otwarte <N>`; bramka gotowości zostaje wtedy czerwona.
@@ -329,7 +344,7 @@ Skrypt zapisuje `docs/active/<zadanie>/<zadanie>-plan.md`, `-kontekst.md` i `-za
 
 #### 6.5 Commit inicjalny
 
-`git add docs/active/<zadanie>/` plus dokładnie ścieżki z 6.3 (a): plan techniczny, zapis przeglądu spójności `docs/plans/<plik>.spojnosc.json`, `docs/plans/<feature-slug>-figma/`, checklista z `operator_prep:` (dokładna ścieżka z frontmattera), zmieniony dokument źródłowy, `docs/operator/odlozone.md` (gdy 0.3 go zmienił). Bez `git add -A` i bez całego `docs/plans/`. Commit: `docs: inicjalizacja planu dla <zadanie>`.
+`git add docs/active/<zadanie>/` plus dokładnie ścieżki z 6.3 (a): plan techniczny, zapis przeglądu spójności `docs/plans/<plik>.spojnosc.json`, `docs/plans/<feature-slug>-figma/`, `docs/plans/<feature-slug>-badania/`, checklista z `operator_prep:` (dokładna ścieżka z frontmattera), zmieniony dokument źródłowy, `docs/operator/odlozone.md` (gdy 0.3 go zmienił). Bez `git add -A` i bez całego `docs/plans/`. Commit: `docs: inicjalizacja planu dla <zadanie>`.
 
 #### 6.6 Bramka gotowości
 
@@ -402,6 +417,7 @@ Przy czerwonej bramce `➡️ Następny krok` wskazuje najpierw usunięcie czerw
 ## Referencje
 
 - `references/szablon-planu.md` — szablon planu z przykładową IU (Faza 4)
+- `references/mapa-kodu.md` — format mapy kodu; czyta go agent badawczy z 1.1, nie ta sesja
 - `references/kontekst-designerski.md` — kroki B–F kontekstu designerskiego (1.6)
 - `references/przygotowanie-operatora.md` — kategorie, delta wobec `/dev-prep`, szablon checklisty (3.7, 5.2b)
 - `references/stack.md` — fragmenty stacku dla planowania (przykłady do 3.7); routing builderów i scenariusze E2E: `.claude/stack/buildery.md`, `.claude/stack/plan-e2e.md`
