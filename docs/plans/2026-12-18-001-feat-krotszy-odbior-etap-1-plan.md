@@ -872,7 +872,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `node --test .claude/workflows/__tests__/uwagi-autopilot.test.mjs .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/stan-fazy.test.mjs .claude/workflows/__tests__/reviewer-prompt.test.mjs .claude/workflows/__tests__/fix-p1-p2.test.mjs` przechodzi
 - `pnpm test` przechodzi
 
-- [ ] **IU-10: Kontrola nierozliczonych uwag przed walidacją końcową**
+- [x] **IU-10: Kontrola nierozliczonych uwag przed walidacją końcową**
 
 **Cel:** Przed walidacją końcową jeden agent rozstrzyga uwagi, które zostały otwarte, a nierozliczone trafiają do decyzji operatora i na listę odbioru.
 
@@ -905,6 +905,17 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Opisy źródeł znacznika decyzji w poleceniu zapisu autopilota, w `dev-docs-complete-wf.js`, w `dev-docs-complete/SKILL.md` (źródło 7) i w `dev-smoke/SKILL.md` (sekcja 1) dostają nowe źródło z jednym zdaniem: uwaga agenta budującego, której żaden recenzent nie rozliczył. Wzór pozycji listy odbioru w `dev-docs-complete/SKILL.md` (zamknięta lista źródeł w nawiasie) dostaje piąte źródło z Tekstów, a asercja w `decyzje-operatora.test.mjs`, która przypina ten wzór, jego nowe brzmienie (przyjęte przez sesję 2026-12-18).
 - Nowe wywołanie agenta dostaje wpis w mapie klas i w tabeli wysiłku, których pilnuje test wywołań agentów.
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po niezależnym review, które przepuściło przez zapis decyzji 1376 prawdziwych uwag z dawnych przebiegów):**
+- Treść zamkniętej uwagi zostaje w stanie razem z dowodem, a każde rozstrzygnięcie jest w logu. Stan idzie do archiwum zadania; bez tego błędnego „zrobiona” nikt by nie odnalazł.
+- Wiersz decyzji powstaje z tego, co agent podał: miejsce, pytanie albo oba. Czynność człowieka (konto, zmienna, powtórzony test) nie ma miejsca w kodzie, a plan odsyłał ją wtedy do wzoru „nie rozstrzygnęła”, więc pytanie przepadało.
+- Dwa wpisy o jednej uwadze zamykają ją tylko wtedy, gdy oba zamykają. Uwaga z kilkoma sprawami jest otwarta, dopóki zostaje choć jedna, a pytanie dotyczy tylko tej.
+- Polecenie kontroli nie zamyka uwagi na podstawie nieodhaczonej linii „Test:” albo „Weryfikacja:” bez znacznika, bo taka linia nie trafia na listę odbioru. Informacje, porządki i usterki istniejących testów nie idą do operatora, a brak testu danych, uprawnień albo płatności idzie.
+- Brak wyniku agenta kontroli: jedno ponowienie, dopiero potem wszystkie uwagi do decyzji. Nieudany zapis wierszy zostawia uwagi otwarte, więc wznowiony przebieg zapisze je jeszcze raz. Kontrola bierze też uwagi `podjeta`, które mogły zostać po ręcznej zmianie stanu.
+- Stan ostatniej fazy idzie na dysk przed kontrolą: przebieg zatrzymany w jej trakcie nie powtarza naprawy.
+- Zapis decyzji usuwa powtórzone P2 także z sekcji innej fazy, bo uwaga z fazy 1 bywa zgłoszona w review fazy 3.
+- Sesja odbioru wykonuje sprawdzenie sama, a gdy nic nie zostało, nie pyta i zapisuje wynik `sprawdzone: …`. Pytanie zaczynające się od „Po wdrożeniu:” staje się pozycją „(po deployu)”.
+- Telemetria liczy nową kontrolę w klasie sceptyka. Testy kontroli stoją w `uwagi-autopilot.test.mjs`.
+
 **Teksty (verbatim):**
 - Wiersz decyzji: `- [DECYZJA · faza <N> · uwaga buildera] <plik:linia> — <pytanie jednym zdaniem> (uwaga U<N>.<n>: <treść uwagi>)`
 - Wzór pozycji listy odbioru: `- [ ] D1 (faza N, <fix | tura poprawkowa | review | autopilot | uwaga buildera>): <pytanie jednym zdaniem>`
@@ -923,7 +934,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - [Unit] nowe wywołanie agenta ma klasę i wysiłek w mapach, a workflow parsuje się po zmianie
 
 **Weryfikacja:**
-- `node --test .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/decyzje-operatora.test.mjs .claude/workflows/__tests__/wywolania-agentow.test.mjs` przechodzi
+- `node --test .claude/workflows/__tests__/uwagi-autopilot.test.mjs .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/decyzje-operatora.test.mjs .claude/workflows/__tests__/wywolania-agentow.test.mjs` przechodzi
 - `pnpm test` przechodzi
 - `pnpm lint` przechodzi bez błędów
 
@@ -931,7 +942,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 - **Sesja odbioru.** Kolejność pracy: strażnik niecofniętych usterek, decyzje przed PR z krótkim review, logowanie i ocena wyglądu przez agenta z decyzjami o grupach i drugą rundą krótkiego review, reszta listy, ponowna ocena punktów dotkniętych zmianami, próba kontrolna, a pomiar pominięć tylko na polecenie operatora. Liczba otwartych pozycji czytana przez `/dev-pr` nadal pochodzi z checkboxów: punkt niesprawdzony zostawiony operatorowi i punkt z nierozstrzygniętą grupą blokują wysłanie PR miękką bramką jak dotąd; decyzja o grupie zamyka jej punkty.
 - **Narzędzie makiet.** Punkty próby, dogrywki i punkty niesprawdzone zostawione operatorowi są dla narzędzia zwykłymi punktami otwartymi. Operator widzi w nim tylko to, co sesja zostawiła otwarte.
-- **Autopilot.** Fazy dostają jedną nową bramkę domknięcia i jeden krok testera. Review dostaje krótki blok tekstu dla jednego recenzenta. Przed walidacją końcową dochodzi najwyżej jedno wywołanie agenta. Decyzje i pozycje operatora z uwag są widoczne na liście odbioru i nie zmieniają bramki fazy w raporcie przebiegu.
+- **Autopilot.** Fazy dostają jedną nową bramkę domknięcia i jeden krok testera. Review dostaje krótki blok tekstu dla jednego recenzenta. Gdy po fazach zostały otwarte uwagi, przed walidacją końcową dochodzi kontrola (jeden agent, przy braku wyniku drugi raz), zapis stanu i jeden zapis decyzji na fazę, która je ma. Decyzje i pozycje operatora z uwag są widoczne na liście odbioru i nie zmieniają bramki fazy w raporcie przebiegu.
 - **Stan autopilota.** Zadanie rozpoczęte przed zmianą nie ma pola uwag: odczyt traktuje brak pola jak pustą listę.
 - **Plik projektu.** `.claude/projekt.json` dostaje dwa opcjonalne klucze wyjątków (teksty bez polskich znaków, trafienia przeglądu szerokości). Szablon tego pliku nie dostarcza, więc synchronizacja szablonu go nie nadpisuje.
 - **Telemetria.** Nowa wersja rekordu skilla przelicza epizody, których transkrypty istnieją. Raport pokazuje nowe wiersze tylko dla skilli z danymi z okresu.

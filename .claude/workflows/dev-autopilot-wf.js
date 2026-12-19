@@ -242,7 +242,7 @@ const PLAN_STATE = {
                 id: { type: 'string', description: 'U<faza>.<n>' },
                 iu: { type: 'string' },
                 rodzaj: { type: 'string', enum: ['do-podjecia', 'nastepny-krok'] },
-                tresc: { type: 'string', description: 'pusta po rozliczeniu uwagi' },
+                tresc: { type: 'string', description: 'pusta po rozliczeniu w review, z dowodem po kontroli koncowej; przepisz 1:1' },
                 status: { type: 'string', enum: ['otwarta', 'podjeta', 'operator', 'decyzja', 'zamknieta'] },
               },
               required: ['id', 'iu', 'rodzaj', 'tresc', 'status'],
@@ -367,7 +367,7 @@ function opisCzesciowego(exec) {
 
 // Uwagi agentow budujacych (plan krotszego odbioru, IU-9): pole `uwagi` fazy, z ktorej pochodza. Statusy: `otwarta` (wraca w review
 // tej i kazdej nastepnej fazy), `podjeta` (finding czeka na fix), `operator` (pozycja listy odbioru), `decyzja` (wiersz decyzji
-// w known-issues), `zamknieta`. Tresc rozliczonej uwagi znika ze stanu: niesie ja raport review, pozycja listy albo wiersz decyzji,
+// w known-issues), `zamknieta`. Tresc uwagi rozliczonej w fazie znika ze stanu: niesie ja raport review, pozycja listy albo wiersz decyzji,
 // a caly stan agent przepisuje ok. 20 razy na run (dawne runy: do 85 pozycji i 34 tys. znakow w samych nastepnych krokach).
 function zeStatusemUwagi(uwaga, status) {
   return { ...uwaga, status, tresc: status === 'otwarta' || status === 'podjeta' ? uwaga.tresc : '' }
@@ -414,6 +414,20 @@ function uwagaPoFixie(uwaga, fix, decyzjeZapisane) {
   const wskazane = (w) => [(/^\s*OPERATOR:\W*((?:(?:uwag[ai]|i|oraz|nr|U\d+\.\d+)\W+)+)/i.exec(w) || [])[1] || '', ...(w.match(/uwaga\W{0,3}U\d+\.\d+/gi) || [])]
   const doOperatora = moje.every((w) => operatora.includes(w)) && moje.some((w) => wskazane(w).some((t) => wspomina(t, uwaga.id)))
   return zeStatusemUwagi(uwaga, doOperatora && decyzjeZapisane ? 'decyzja' : 'otwarta')
+}
+
+// Kontrola koncowa (IU-10): zamyka uwage tylko wynik z dowodem, a przy kilku wpisach o jednej uwadze — tylko zgodne. W pozostalych
+// wypadkach uwaga staje sie decyzja operatora: `pozycja` to tresc wiersza w known-issues, z miejscem i pytaniem, gdy agent je podal.
+// Tresc zamknietej uwagi zostaje w stanie razem z dowodem: stan idzie do archiwum zadania, a innego sladu po tej kontroli nie ma.
+function rozliczenieKoncowe(uwaga, kontrola) {
+  const wpisy = (kontrola && Array.isArray(kontrola.uwagi) ? kontrola.uwagi : []).filter((x) => x && wspomina(x.id, uwaga.id))
+    .map((x) => ({ wynik: x.wynik, dowod: String(x.dowod ?? '').trim(), pytanie: String(x.pytanie ?? '').trim() }))
+  const opis = `uwaga ${uwaga.id}: ${uwaga.tresc}`
+  if (wpisy.length && wpisy.every((x) => x.wynik !== 'otwarta' && x.dowod)) {
+    return { status: 'zamknieta', pozycja: null, slad: `${uwaga.tresc} · ${wpisy.map((x) => `${x.wynik}: ${x.dowod}`).join('; ')}` }
+  }
+  const rozstrzygniecia = wpisy.filter((x) => x.wynik === 'otwarta' && (x.dowod || x.pytanie)).map((x) => [x.dowod, x.pytanie].filter(Boolean).join(' — '))
+  return { status: 'decyzja', pozycja: rozstrzygniecia.length ? `${rozstrzygniecia.join('; ')} (${opis})` : `${opis} — kontrola końcowa uwag nie rozstrzygnęła`, slad: '' }
 }
 
 // Zmiana uwag wszystkich faz w miejscu: petla trzyma referencje do obiektu fazy.
@@ -525,6 +539,28 @@ const FIX_RESULT = {
     stanZapisany: POLE_STANU,
   },
   required: ['naprawione', 'pozostaje', 'walidacja', 'nierozwiazaneP1', 'nierozwiazaneP2', 'plikiBinarne', 'stanZapisany'],
+}
+
+const KONTROLA_UWAG = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    uwagi: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', description: 'identyfikator uwagi z listy, np. U2.1' },
+          wynik: { type: 'string', enum: ['zrobiona', 'nieaktualna', 'otwarta'] },
+          dowod: { type: 'string', description: 'zrobiona: plik:linia, w ktorej praca jest wykonana; nieaktualna: powod jednym zdaniem; otwarta: plik:linia miejsca, ktorego uwaga dotyczy, albo pusty tekst' },
+          pytanie: { type: ['string', 'null'], description: 'otwarta: pytanie do operatora jednym zdaniem, po polsku, prostym jezykiem; w pozostalych wynikach null' },
+        },
+        required: ['id', 'wynik', 'dowod', 'pytanie'],
+      },
+    },
+  },
+  required: ['uwagi'],
 }
 
 const VALIDATION_RESULT = {
@@ -1179,6 +1215,33 @@ function komendaCommitowFixa(sciezka) {
   return `git log --format=%h --fixed-strings --grep="fix(${zadanie}): poprawki po review fazy " --grep="fix(${zadanie}): kontrola diffu naprawczego fazy " "$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master)"..HEAD`
 }
 
+// Kontrola uwag, ktorych zaden recenzent nie rozliczyl (plan krotszego odbioru, IU-10). Biegnie raz, przed walidacja koncowa.
+function kontrolaUwagPrompt(sciezka, uwagi) {
+  return `Kontrola nierozliczonych uwag agentow budujacych w zadaniu ${sciezka}, po wszystkich fazach. Uwagi przeszly przez review faz
+bez rozstrzygniecia; to ostatnie miejsce, w ktorym ktos je sprawdza, zanim trafia do operatora. Plikow nie zmieniasz.
+
+Zakres zmian zadania: \`git diff --stat "$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master)"..HEAD\`.
+Zamowienie: plan techniczny z linii "Plan techniczny:" w ${sciezka}/*-plan.md. Otwarte sprawy: ${sciezka}/known-issues.md i ${sciezka}/*-zadania.md.
+Wczesniejsze oceny: \`grep -n 'uwaga U' ${sciezka}/review-faza-*.md\` (takze findingi obalone z dowodem).
+
+Uwagi:
+${uwagi.map((u) => `- ${u.id} (${u.iu}, ${u.rodzaj === 'do-podjecia' ? 'do podjecia' : 'nastepny krok'}): ${String(u.tresc).replace(/\s*\n\s*/g, ' ')}`).join('\n')}
+
+Dla kazdej uwagi sprawdz kod na HEAD i zwroc jeden wpis:
+- zrobiona — praca albo sprawdzenie jest wykonane; dowod = plik:linia.
+- nieaktualna — nie ma czego robic; dowod = powod jednym zdaniem. Tak konczy sie uwaga, gdy: kodu juz nie ma; sprawa ma wiersz w sekcji
+  "## Decyzje operatora" pliku known-issues.md; jej linia w pliku zadan jest odhaczona albo ma "Operator:", "[Manual]" lub "[E2E]"
+  (nieodhaczona linia "Test:" albo "Weryfikacja:" bez znacznika nie trafia do operatora, wiec na niej nie zamykasz); to informacja,
+  propozycja porzadkowa albo usterka istniejacego testu (atrapa, data, nazwa), gdy zachowanie jest sprawdzone. Brak testu danych,
+  uprawnien albo platnosci i niewykonane sprawdzenie zachowania to otwarta.
+- otwarta — praca albo sprawdzenie zostaje, takze gdy usterka jest w known-issues.md jako nierozwiazane P2; dowod = plik:linia miejsca
+  (pusty, gdy sprawa nie ma miejsca w kodzie), pytanie = co operator ma rozstrzygnac albo zrobic, jednym zdaniem, bez skrotow z pracy
+  agentow. Czynnosc czlowieka (konto, zmienna, retest): pytanie mowi, co i kiedy zrobic. Sprawa mozliwa dopiero po wdrozeniu: pytanie
+  zaczyna sie od "Po wdrożeniu: ".
+Uwaga z kilkoma sprawami ma jeden wpis: otwarta, gdy zostaje choc jedna, a pytanie dotyczy tylko tych, ktore zostaly.
+Uwagi, ktorej nie potrafisz rozstrzygnac, nie zamykasz: wynik otwarta. Zamknieta bez powodu znika bez sladu, a otwarta kosztuje operatora jedno pytanie.`
+}
+
 function finalValidationPrompt(sciezka) {
   return `Wykonaj pelna walidacje calego projektu po autopilocie (folder zadania: ${sciezka}).
 ${BLOK_DLUGIE_KOMENDY}
@@ -1757,10 +1820,14 @@ function wierszDecyzji(faza, zrodlo, pozycja) {
   return `- [DECYZJA · faza ${faza} · ${zrodlo}] ${tresc}`
 }
 
+// Zrodlo decyzji z uwagi agenta budujacego, ktorej zaden recenzent nie rozliczyl (znacznik w known-issues i na liscie odbioru).
+const ZRODLO_UWAGI = 'uwaga buildera'
+
 function decyzjeKnownIssuesPrompt(sciezka, faza, wiersze) {
   return `Zapisz decyzje dla operatora do ${sciezka}/known-issues.md. To pozycje fazy ${faza} do rozstrzygniecia przez operatora:
 przy znacznikach fix, tura poprawkowa i review naprawa wykracza poza plan i kod zostal bez zmian; przy znaczniku autopilot builder
-rozstrzygnal sprzecznosc zrodel planu (wybor zgodny z wyzszym zrodlem, odwracalny), a operator go potwierdza albo zmienia.
+rozstrzygnal sprzecznosc zrodel planu (wybor zgodny z wyzszym zrodlem, odwracalny), a operator go potwierdza albo zmienia;
+przy znaczniku uwaga buildera zostala uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl.
 
 Wiersze (tresc gotowa, przenies bez zmian):
 --- POCZATEK WIERSZY ---
@@ -1770,8 +1837,8 @@ ${wiersze.join('\n')}
 1. Plik nie istnieje: utworz go z naglowkiem "${SEKCJA_DECYZJI}" i wierszami (bez linii POCZATEK/KONIEC WIERSZY).
 2. Plik istnieje, a sekcji "${SEKCJA_DECYZJI}" nie ma: wstaw ja na poczatku pliku, pod naglowkiem pierwszego poziomu (gdy jest),
    przed pierwsza sekcja "## ". Sekcja jest: dopisz pod nia wiersze, ktorych tam nie ma (ta sama tresc po znaczniku w nawiasie
-   kwadratowym = ten sam wiersz), bez duplikatow i bez usuwania istniejacych. Naglowek ma wystapic w pliku dokladnie raz.
-3. Ta sama pozycja zapisana wczesniej jako P2 w sekcji "## Faza ${faza}" (ten sam plik:linia i ta sama sprawa): usun ja stamtad —
+   kwadratowym, a przy znaczniku uwaga buildera takze ten sam numer "uwaga U…" = ten sam wiersz), bez duplikatow i bez usuwania istniejacych. Naglowek ma wystapic w pliku dokladnie raz.
+3. Ta sama pozycja zapisana wczesniej jako P2 w sekcji "## Faza ${faza}" albo innej fazy (ten sam plik:linia albo numer "uwaga U…" i ta sama sprawa): usun ja stamtad —
    pozycja ma byc w pliku raz, w sekcji decyzji. Pozostale sekcje zostaja bez zmian.
 4. \`git add ${sciezka}/known-issues.md\` i ${instrukcjaCommita(`docs(known-issues): decyzje operatora fazy ${faza}`)}
    Gdy plik juz mial wszystkie wiersze, nie commituj.
@@ -2447,6 +2514,36 @@ for (const numerFazy of kolejka) {
 
 // ── Zakonczenie ──────────────────────────────────────────────────────────
 phase('Zakonczenie')
+
+// Uwagi agentow budujacych, ktore przeszly wszystkie review bez rozstrzygniecia (IU-10). Statusy zapisuje nastepny agent, wiec
+// wznowiony run kroku nie powtarza. Pad agenta nie zamyka uwag: wszystkie staja sie decyzjami operatora.
+const nierozliczone = stan.fazy.flatMap((f) => (f.uwagi || []).filter((u) => u.status === 'otwarta' || u.status === 'podjeta'))
+if (nierozliczone.length) {
+  // Stan ostatniej fazy nie czeka na te kontrole: run ubity w jej trakcie powtorzylby fix.
+  await zapiszZaleglyStan()
+  let kontrolaUwag = await agent(kontrolaUwagPrompt(sciezka, nierozliczone), { schema: KONTROLA_UWAG, agentType: 'klasa-sceptyk', effort: 'medium', label: 'uwagi:kontrola' })
+  if (!kontrolaUwag) {
+    log('Kontrola koncowa uwag: agent zwrocil null — retry raz')
+    kontrolaUwag = await agent(kontrolaUwagPrompt(sciezka, nierozliczone), { schema: KONTROLA_UWAG, agentType: 'klasa-sceptyk', effort: 'medium', label: 'uwagi:kontrola:retry' })
+  }
+  const rozliczenia = new Map(nierozliczone.map((u) => [u.id, rozliczenieKoncowe(u, kontrolaUwag)]))
+  for (const f of stan.fazy) {
+    const pozycje = (f.uwagi || []).map((u) => rozliczenia.get(u.id)).filter((r) => r && r.pozycja).map((r) => r.pozycja)
+    const zapisane = await zapiszDecyzje(f.numer, ZRODLO_UWAGI, pozycje)
+    // Decyzja bez wiersza w known-issues zostaje otwarta: tresc ma tylko wynik tego runu, a wznowiony run zapisze ja jeszcze raz.
+    if (f.uwagi) {
+      f.uwagi = f.uwagi.map((u) => {
+        const r = rozliczenia.get(u.id)
+        if (!r || (r.pozycja && !zapisane)) return r ? { ...u, status: 'otwarta' } : u
+        return { ...u, status: r.status, tresc: r.slad }
+      })
+    }
+  }
+  oznaczStan()
+  for (const [id, r] of rozliczenia) log(`Uwaga ${id}: ${r.pozycja ? `do decyzji operatora — ${r.pozycja}` : `zamknieta — ${r.slad}`}`)
+  const decyzji = [...rozliczenia.values()].filter((r) => r.pozycja).length
+  log(`Kontrola koncowa uwag agentow budujacych: ${nierozliczone.length} otwartych, zamknietych ${nierozliczone.length - decyzji}, do decyzji operatora ${decyzji}${kontrolaUwag ? '' : ' (agent bez wyniku 2x)'}`)
+}
 
 if (stan.zakonczenie.walidacja === 'pending') {
   const walidacja = await agent(zeStanem(finalValidationPrompt(sciezka)), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa' })

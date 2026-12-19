@@ -62,6 +62,10 @@ test('P15: pomiar ogrodnika to rola mechaniczna, ocena — sceptyk; etykiety bez
   assert.deepEqual([rola('ogrod:ocena'), klasaRoli(rola('ogrod:ocena'))], ['ogrod:ocena', 'sceptyk'])
 })
 
+test('kontrola koncowa uwag agentow budujacych to rola sceptyka, takze po ponowieniu', () => {
+  for (const e of ['uwagi:kontrola', 'uwagi:kontrola:retry']) assert.deepEqual([rola(e), klasaRoli(rola(e))], ['uwagi:kontrola', 'sceptyk'])
+})
+
 test('stary run bez etykiet: rola z poczatku promptu', () => {
   assert.equal(klasyfikujPoPrompcie('Jestes reviewerem fazy 1. Skup sie na: auth, RLS, walidacja'), 'review:security')
   assert.equal(klasyfikujPoPrompcie('Zapisz plik stanu docs/active/x/.autopilot-state.json'), 'stan:zapis')

@@ -17,7 +17,7 @@ const MECHANICZNE = new Set([
 // P8: fix:pre-skan i verify-fix wyszly z pipeline'u (listy K kontroli fixa), ale rozpoznanie zostaje dla starych runow —
 // bez fix:pre-skan w ROLE_Z_OGONEM etykieta sklejalaby sie w `fix`, a fixFazy czytalaby wynik pre-skanu jako commity fixa.
 // P15: ocena ogrodnika (klasa-sceptyk, bez edycji) — czyta kod w miejscach z pomiaru i zwraca propozycje.
-const SCEPTYCY = new Set(['verify', 'verify-batch', 'verify-fix', 'ogrod:ocena'])
+const SCEPTYCY = new Set(['verify', 'verify-batch', 'verify-fix', 'ogrod:ocena', 'uwagi:kontrola'])
 const NAPRAWIACZE = new Set(['fix', 'fix:poprawka'])
 
 /** @typedef {'mechaniczny' | 'orkiestracyjny' | 'reviewer' | 'sceptyk' | 'builder' | 'naprawiacz' | 'tester-e2e'} KlasaRoli */

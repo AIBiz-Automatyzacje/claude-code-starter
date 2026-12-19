@@ -39,11 +39,17 @@ const FIX_OK = { naprawione: 1, pozostaje: 0, walidacja: 'PASS', commity: ['abc1
 const WEJSCIE = { zmiany: [], doctorKod: 0, doctorWynik: '', kodJakPrzyTescie: true, decyzje: { glowna: null, katalog: false, linie: [] }, blokery: { checklista: null, blokery: [] } }
 const E2E_POMINIETE = { status: 'pominieto', scenariusze: 0, figmaScreens: false, envE2e: false, bazaE2e: false, serwer: 'brak', url: null, log: null, bledy: [], detal: '', naprawa: '', stdout: null, stanZapisany: true }
 
+// Faza, na ktorej run staje przed zakonczeniem: stan po fazach widac wtedy bez kontroli koncowej uwag.
+const FAZA_STOPU = 99
+
 /**
- * Caly autopilot: konczy sie na walidacji koncowej (FAIL), wiec test nie wchodzi w compound ani archiwizacje.
- * @param {{ fazy: Obiekt[], execute?: (args: Obiekt) => unknown, review?: (args: Obiekt) => unknown, agenci?: Record<string, unknown> }} p
+ * Caly autopilot. Bez `kontrola` staje na fazie stopu; z `kontrola` (odpowiedz agenta kontroli uwag) dochodzi do walidacji koncowej,
+ * ktora konczy run (FAIL), wiec test nie wchodzi w compound ani archiwizacje.
+ * @param {{ fazy: Obiekt[], execute?: (args: Obiekt) => unknown, review?: (args: Obiekt) => unknown, agenci?: Record<string, unknown>, kontrola?: unknown }} p
  */
-async function autopilot({ fazy, execute = () => null, review = () => ({ findings: [], liczniki: {} }), agenci = {} }) {
+async function autopilot({ fazy: fazyZadania, execute = () => null, review = () => ({ findings: [], liczniki: {} }), agenci = {}, kontrola }) {
+  const bezStopu = fazyZadania.filter((f) => f.numer !== FAZA_STOPU)
+  const fazy = kontrola === undefined ? [...bezStopu, faza(FAZA_STOPU)] : bezStopu
   // Stany pliku na dysku po kolei; pierwszy to ten, od ktorego run startuje.
   /** @type {Obiekt[]} */
   const stany = [{ fazy: structuredClone(fazy) }]
@@ -64,10 +70,12 @@ async function autopilot({ fazy, execute = () => null, review = () => ({ finding
     if (etykieta === 'stan:zapis') return { zapisano: true, poprawnyJson: true }
     if (etykieta.startsWith('decyzje:zapis')) return { zapisano: true, commit: 'abc1234' }
     if (etykieta.startsWith('fix:faza')) return FIX_OK
+    if (etykieta.startsWith('uwagi:kontrola')) return kontrola
     if (etykieta === 'walidacja-koncowa') return { wynik: 'FAIL', bledy: ['koniec testu'], stanZapisany: true }
     if (etykieta === 'stop:commit-artefaktow') return { zacommitowano: false, commit: null, brudnePozaZadaniem: [], stanZapisany: true }
     return null
   }, (nazwa, args) => {
+    if (args.faza === FAZA_STOPU) return null
     argumenty[nazwa].push(structuredClone(args))
     return nazwa === 'dev-docs-execute-wf' ? execute(args) : review(args)
   })
@@ -253,6 +261,104 @@ test('stan zapisywany przez domkniecie fazy ma juz jej uwagi, liczone ta sama fu
   const funkcja = (/** @type {string} */ wf) => /function uwagiPoExecute\([\s\S]*?\n\}\n/.exec(readFileSync(resolve(KATALOG, `../${wf}.js`), 'utf8'))?.[0]
   assert.ok(funkcja('dev-autopilot-wf'))
   assert.equal(funkcja('dev-docs-execute-wf'), funkcja('dev-autopilot-wf'))
+})
+
+// ── Kontrola koncowa (IU-10) ─────────────────────────────────────────────────
+const ZOSTALE = [
+  faza(2, { ...DONE, uwagi: [uwaga('U2.1'), uwaga('U2.2', 'podjeta', { rodzaj: 'nastepny-krok' }), uwaga('U2.3', 'zamknieta', { tresc: '' })] }),
+  faza(3, { ...DONE, uwagi: [uwaga('U3.1', 'otwarta', { tresc: 'src/c.ts — brak\n  testu' }), uwaga('U3.2')] }),
+]
+const etykiety = (/** @type {{ wywolania: { etykieta: string }[] }} */ r) => r.wywolania.map((w) => w.etykieta)
+const wpis = (/** @type {string} */ id, /** @type {string} */ wynik, dowod = 'src/a.ts:5', pytanie = /** @type {string | null} */ (null)) => ({ id, wynik, dowod, pytanie })
+
+test('kontrola koncowa: bez otwartych uwag agent nie rusza', async () => {
+  for (const fazy of [[faza(1, DONE)], [faza(1, { ...DONE, uwagi: [uwaga('U1.1', 'decyzja'), uwaga('U1.2', 'operator'), uwaga('U1.3', 'zamknieta')] })]]) {
+    const r = await autopilot({ fazy, kontrola: { uwagi: [] } })
+    assert.ok(etykiety(r).includes('walidacja-koncowa'))
+    assert.ok(!etykiety(r).some((e) => e.startsWith('uwagi:') || e.startsWith('decyzje:')))
+  }
+})
+
+test('kontrola koncowa: wynik z dowodem zamyka uwage, otwarta daje wiersz decyzji w fazie pochodzenia, przed walidacja', async () => {
+  const r = await autopilot({
+    fazy: ZOSTALE,
+    kontrola: { uwagi: [wpis('U2.1', 'zrobiona'), wpis('U2.2', 'nieaktualna', 'plik usuniety w fazie 3'), wpis('U3.1', 'otwarta', 'src/c.ts:9', 'Dopisać test wygaśnięcia sesji?'), wpis('U3.2', 'zrobiona', ' ')] },
+  })
+  const kontrola = r.wywolania.find((w) => w.etykieta === 'uwagi:kontrola')
+  assert.ok(kontrola)
+  assert.ok(kontrola.prompt.includes('\n- U2.1 (IU-1, do podjecia): tresc U2.1\n- U2.2 (IU-1, nastepny krok): tresc U2.2\n- U3.1 (IU-1, do podjecia): src/c.ts — brak testu\n- U3.2 ('))
+  const schemat = new Ajv({ strict: false }).compile(kontrola.opcje.schema)
+  assert.equal(schemat({ uwagi: [wpis('U2.1', 'zrobiona')] }), true)
+  assert.equal(schemat({ uwagi: [{ id: 'U2.1', wynik: 'zrobiona' }] }), false, 'zamkniecie bez dowodu')
+  assert.deepEqual([statusy(r.uwagi(2)), statusy(r.uwagi(3))], [{ 'U2.1': 'zamknieta', 'U2.2': 'zamknieta', 'U2.3': 'zamknieta' }, { 'U3.1': 'decyzja', 'U3.2': 'decyzja' }])
+  const zapisy = r.wywolania.filter((w) => w.etykieta.startsWith('decyzje:zapis'))
+  assert.deepEqual(zapisy.map((w) => w.etykieta), ['decyzje:zapis:faza-3'])
+  assert.ok(zapisy[0].prompt.includes(`--- POCZATEK WIERSZY ---
+- [DECYZJA · faza 3 · uwaga buildera] src/c.ts:9 — Dopisać test wygaśnięcia sesji? (uwaga U3.1: src/c.ts — brak testu)
+- [DECYZJA · faza 3 · uwaga buildera] uwaga U3.2: tresc U3.2 — kontrola końcowa uwag nie rozstrzygnęła
+--- KONIEC WIERSZY ---`))
+  assert.match(zapisy[0].prompt, /przy znaczniku uwaga buildera zostala uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl/)
+  // Zamknieta uwaga zostawia w stanie (archiwum zadania) i w logu tresc z dowodem: innego sladu po tej kontroli nie ma.
+  assert.deepEqual(r.uwagi(2).slice(0, 2).map((/** @type {Uwaga} */ u) => u.tresc), ['tresc U2.1 · zrobiona: src/a.ts:5', 'tresc U2.2 · nieaktualna: plik usuniety w fazie 3'])
+  assert.ok(r.logi.includes('Uwaga U2.1: zamknieta — tresc U2.1 · zrobiona: src/a.ts:5'))
+  const kolejnosc = etykiety(r)
+  assert.ok(kolejnosc.indexOf('decyzje:zapis:faza-3') < kolejnosc.indexOf('walidacja-koncowa'), 'walidacja czyta decyzje z pliku')
+
+  const wznowiony = await autopilot({ fazy: r.ostatni.fazy, kontrola: { uwagi: [] } })
+  assert.ok(!etykiety(wznowiony).some((e) => e.startsWith('uwagi:')), 'wznowiony run nie powtarza kontroli')
+})
+
+test('kontrola koncowa bez wyniku (takze po ponowieniu): kazda otwarta uwaga jest decyzja operatora', async () => {
+  const r = await autopilot({ fazy: ZOSTALE, kontrola: null })
+  assert.deepEqual(etykiety(r).filter((e) => e.startsWith('uwagi:') || e.startsWith('decyzje:')), ['uwagi:kontrola', 'uwagi:kontrola:retry', 'decyzje:zapis:faza-2', 'decyzje:zapis:faza-3'])
+  assert.deepEqual([statusy(r.uwagi(2)), statusy(r.uwagi(3))], [{ 'U2.1': 'decyzja', 'U2.2': 'decyzja', 'U2.3': 'zamknieta' }, { 'U3.1': 'decyzja', 'U3.2': 'decyzja' }])
+  assert.ok(r.prompt('decyzje:zapis:faza-2').includes('- [DECYZJA · faza 2 · uwaga buildera] uwaga U2.1: tresc U2.1 — kontrola końcowa uwag nie rozstrzygnęła\n- [DECYZJA · faza 2 · uwaga buildera] uwaga U2.2:'))
+  // Uwaga pominieta przez agenta nie moze zniknac razem z tymi, ktore rozliczyl.
+  const niepelna = await autopilot({ fazy: ZOSTALE, kontrola: { uwagi: [wpis('U2.1', 'zrobiona'), wpis('U2.2', 'zrobiona'), wpis('U3.1', 'zrobiona'), wpis('U9.9', 'zrobiona')] } })
+  assert.deepEqual(statusy(niepelna.uwagi(3)), { 'U3.1': 'zamknieta', 'U3.2': 'decyzja' })
+})
+
+test('kontrola koncowa: wpis niepelny, zdublowany albo z numerem zapisanym inaczej nie gubi uwagi ani pytania', async () => {
+  const jedna = async (/** @type {unknown[]} */ uwagi) => {
+    const r = await autopilot({ fazy: [faza(2, { ...DONE, uwagi: [uwaga('U2.1')] })], kontrola: { uwagi } })
+    return [r.uwagi(2)[0].status, /- \[DECYZJA[^\n]*/.exec(r.prompt('decyzje:zapis'))?.[0]?.replace('- [DECYZJA · faza 2 · uwaga buildera] ', '') ?? null]
+  }
+  const bezRozstrzygniecia = 'uwaga U2.1: tresc U2.1 — kontrola końcowa uwag nie rozstrzygnęła'
+  assert.deepEqual(await jedna([wpis('U2.10', 'zrobiona')]), ['decyzja', bezRozstrzygniecia], 'U2.10 to nie U2.1')
+  for (const id of ['u2.1', 'uwaga U2.1', ' U2.1 ']) assert.deepEqual(await jedna([wpis(id, 'zrobiona')]), ['zamknieta', null], id)
+  assert.deepEqual(await jedna([wpis('U2.1', 'zrobiona'), wpis('U2.1', 'otwarta', 'src/b.ts:1', 'Zostawić limit?')]), ['decyzja', 'src/b.ts:1 — Zostawić limit? (uwaga U2.1: tresc U2.1)'])
+  assert.deepEqual(await jedna([wpis('U2.1', 'otwarta', '', 'Kto założy konto u dostawcy?')]), ['decyzja', 'Kto założy konto u dostawcy? (uwaga U2.1: tresc U2.1)'], 'czynnosc czlowieka nie ma miejsca w kodzie')
+  assert.deepEqual(await jedna([wpis('U2.1', 'otwarta', 'src/b.ts:1', '  ')]), ['decyzja', 'src/b.ts:1 (uwaga U2.1: tresc U2.1)'])
+  assert.deepEqual(await jedna([wpis('U2.1', 'otwarta', ' ', null)]), ['decyzja', bezRozstrzygniecia])
+  const bezTablicy = await autopilot({ fazy: [ZOSTALE[0]], kontrola: { uwagi: 'U2.1 zrobiona' } })
+  assert.equal(bezTablicy.uwagi(2)[0].status, 'decyzja')
+})
+
+test('polecenie kontroli: kiedy zamyka, kiedy pyta i gdzie szuka wczesniejszych ocen', async () => {
+  const p = (await autopilot({ fazy: ZOSTALE, kontrola: null })).prompt('uwagi:kontrola').replace(/\s+/g, ' ')
+  for (const zdanie of [
+    'Plikow nie zmieniasz.', "grep -n 'uwaga U' docs/active/x/review-faza-*.md", 'jej linia w pliku zadan jest odhaczona albo ma "Operator:", "[Manual]" lub "[E2E]"',
+    '(nieodhaczona linia "Test:" albo "Weryfikacja:" bez znacznika nie trafia do operatora, wiec na niej nie zamykasz)',
+    'usterka istniejacego testu (atrapa, data, nazwa), gdy zachowanie jest sprawdzone. Brak testu danych, uprawnien albo platnosci i niewykonane sprawdzenie zachowania to otwarta.', 'takze gdy usterka jest w known-issues.md jako nierozwiazane P2', 'Czynnosc czlowieka (konto, zmienna, retest): pytanie mowi, co i kiedy zrobic',
+    'pytanie zaczyna sie od "Po wdrożeniu: "', 'otwarta, gdy zostaje choc jedna', 'Uwagi, ktorej nie potrafisz rozstrzygnac, nie zamykasz: wynik otwarta.',
+  ]) assert.ok(p.includes(zdanie), zdanie)
+})
+
+test('kontrola koncowa: stan ostatniej fazy idzie na dysk przed kontrola', async () => {
+  const r = await autopilot({ fazy: [faza(2, { ...DO_FIXA, uwagi: PODJETE })], kontrola: { uwagi: [] }, agenci: { 'fix:faza-2': { ...FIX_OK, nienaprawione: ['uwaga U2.2: x'] } } })
+  const e = etykiety(r)
+  assert.ok(e.indexOf('stan:zapis') !== -1 && e.indexOf('stan:zapis') < e.indexOf('uwagi:kontrola'))
+  assert.deepEqual([r.stany.find((s) => s.fazy[0].fix === 'done')?.fazy[0].uwagi[1].status, r.uwagi(2)[1].status], ['otwarta', 'decyzja'])
+})
+
+test('kontrola koncowa: nieudany zapis wiersza trafia do wyniku runu', async () => {
+  const r = await autopilot({ fazy: [ZOSTALE[0]], kontrola: null, agenci: { 'decyzje:zapis': null } })
+  assert.deepEqual(r.wynik.decyzjeNiezapisane.length, 2)
+  assert.match(r.wynik.decyzjeNiezapisane[0], /^\[DECYZJA · faza 2 · uwaga buildera\] uwaga U2\.1:/)
+  assert.deepEqual(statusy(r.uwagi(2)), { 'U2.1': 'otwarta', 'U2.2': 'otwarta', 'U2.3': 'zamknieta' }, 'wznowiony run zapisze je jeszcze raz')
+  assert.equal(r.uwagi(2)[0].tresc, 'tresc U2.1')
+  const czesciowo = await autopilot({ fazy: [ZOSTALE[0]], kontrola: { uwagi: [wpis('U2.1', 'zrobiona')] }, agenci: { 'decyzje:zapis': null } })
+  assert.deepEqual(statusy(czesciowo.uwagi(2)), { 'U2.1': 'zamknieta', 'U2.2': 'otwarta', 'U2.3': 'zamknieta' }, 'nieudany zapis nie otwiera zamknietej')
 })
 
 // ── Review fazy ──────────────────────────────────────────────────────────────
