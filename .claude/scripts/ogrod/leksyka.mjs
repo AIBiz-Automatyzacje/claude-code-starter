@@ -17,7 +17,7 @@ const OKNO_SLOWA = 7
  * @param {number} pozycja indeks znaku `/`
  * @returns {boolean}
  */
-function regexMozliwy(tekst, pozycja) {
+export function regexMozliwy(tekst, pozycja) {
   // JSX: `</tag>` i `<Foo />` to znaczniki, nie regex.
   if (tekst[pozycja - 1] === '<' || tekst[pozycja + 1] === '>') return false
   let indeks = pozycja - 1
@@ -33,7 +33,7 @@ function regexMozliwy(tekst, pozycja) {
  * @param {number} pozycja
  * @returns {number}
  */
-function koniecRegexu(tekst, pozycja) {
+export function koniecRegexu(tekst, pozycja) {
   let wKlasie = false
   for (let indeks = pozycja + 1; indeks < tekst.length; indeks++) {
     const znak = tekst[indeks]
@@ -53,7 +53,7 @@ function koniecRegexu(tekst, pozycja) {
  * @param {number} pozycja
  * @returns {number}
  */
-function koniecStringu(tekst, pozycja) {
+export function koniecStringu(tekst, pozycja) {
   const cudzyslow = tekst[pozycja]
   let indeks = pozycja + 1
   while (indeks < tekst.length && tekst[indeks] !== cudzyslow && tekst[indeks] !== '\n') {

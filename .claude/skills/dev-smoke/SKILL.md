@@ -64,7 +64,9 @@ wybiera je przez „Other”.
 
 **Decyzja autopilota** (wiersz ze znacznikiem `[DECYZJA · faza N · autopilot]`): wybór jest już w kodzie, bo builder rozstrzygnął
 sprzeczność źródeł planu. „Zostaw jak jest” = potwierdzenie wyboru autopilota (zapis jak wyżej); „Popraw” = przywrócenie źródła,
-które przegrało (opisane w pozycji, np. tekst ze scenariusza), z testem, który bez zmiany pada.
+które przegrało (opisane w pozycji, np. tekst ze scenariusza), z testem, który bez zmiany pada. Treść zaczynająca się od
+`domkniecie:` to wyjątek bramki polskich znaków: „Popraw” = poprawna pisownia w kodzie i tekst usunięty z listy
+`polskieZnakiWyjatki` w `.claude/projekt.json`, bez nowego testu.
 
 Po każdej decyzji zapisz ślad w dwóch miejscach:
 - plik smoke'u: linia `- [ ] D<n> …` → `- [x] D<n> … → <poprawione w <sha 12 znaków> | zostaw jak jest | odłożone>`;

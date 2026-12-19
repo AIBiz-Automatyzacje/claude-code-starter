@@ -508,7 +508,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 **Równolegle z:** Faza 1
 
-- [ ] **IU-5: Bramka tekstów bez polskich znaków**
+- [x] **IU-5: Bramka tekstów bez polskich znaków**
 
 **Cel:** Domknięcie fazy zatrzymuje się na tekście interfejsu zapisanym bez polskich znaków i agent domknięcia poprawia go w tej samej fazie.
 
@@ -546,6 +546,18 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Nazwa bramki dochodzi do kopii listy nazw w `dev-docs-execute-wf.js` (`NAZWY_BRAMEK`) i w `telemetria/faza.mjs`; test domknięcia i test telemetrii fazy znają 11 nazw (przyjęte przez sesję 2026-12-18).
 - Trafienie obsługuje istniejąca ścieżka: agent domknięcia naprawia i uruchamia bramki ponownie, a po fixie kontrola fixa puszcza te same bramki na plikach fixa.
 - Bramka działa w obu wariantach stacku, bo czyta wzorzec źródeł z profilu.
+
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po próbie na prawdziwych projektach i niezależnym review):**
+- Teksty z kodu wyjmuje osobny czytnik (`.claude/scripts/bramki/teksty-kodu.mjs`), bo projekt nie gwarantuje parsera o znanym API. Porównany z parserem TypeScriptu na 2,5 tys. plików (96 tys. tekstów); bramka na 11 projektach nie dała ani jednego trafienia na zdrowym kodzie, a w starej wersji aa-exam znalazła 10 prawdziwych usterek, w tym „Powod:” i „(lacznie …)”.
+- Tekst znacznika JSX jest zawsze tekstem dla człowieka, także jedno słowo małymi literami. Reguła „małe litery bez odstępów to identyfikator” dotyczy literałów. Poza ścieżkami i kluczami pomijane są: wartość porównania, `case` i unii typów, argument zapytania do bazy, SQL, lista kolumn, nazwa pliku, atrybuty techniczne (`aria-describedby`, `value`, `path`, `download`), miejsce na wartość w tłumaczeniu (`{powod}`).
+- Słownik to lista poprawnych słów, a zapis bez znaków liczy skrypt. Słowa dobrane z tekstów 14 aplikacji i sprawdzone systemowym korektorem (polski, angielski, niemiecki). Samo „sie” to niemieckie słowo, więc „się” stoi w parach („zaloguj się”).
+- Trzeci rodzaj wyjątku w poleceniu domknięcia, po zdaniu z Tekstów: wartość, którą czyta kod, baza, przeglądarka albo inny system. Poprawienie pisowni trasy albo kolumny zepsułoby aplikację. To samo zdanie ma tura poprawek po kontroli fixa.
+- `decyzjeDomkniecia` wymienia każdy tekst dopisany do listy od bazy fazy, także przez przerwane podejście. Bez tego wyjątek agenta, który padł po dopisaniu, nie docierał do operatora.
+- Trafienie podaje dokładny tekst do przepisania na listę. Nieczytelna lista nie wyłącza bramki: trafienia zostają, a pole `powod` mówi, co poprawić.
+- Monorepo: wzorzec źródeł liczony też od pakietu, a lista wyjątków czytana z korzenia projektu. Odczyt `.claude/projekt.json` ma jedno miejsce (`.claude/scripts/stack/ustawienia-projektu.mjs`), wspólne z trybem recenzji PR.
+- `dev-smoke/SKILL.md`: wiersz `domkniecie:` i skutek odpowiedzi „Popraw” (poprawna pisownia i tekst zdjęty z listy).
+- Poprawione przy okazji w `diff.mjs`, bo bramki tego nie widziały: ostatnia linia nowego pliku bez znaku końca linii, plik z polskimi znakami w nazwie (nieśledzony wywracał całe polecenie) i śledzony plik ze spacją w nazwie.
+- Znane ograniczenia: słowa czeskie, chorwackie i niderlandzkie bywają takie same jak polskie bez znaków („byla”, „blad”). W trybie uprawnień innym niż bez pytań Claude Code pyta o zgodę na zapis w `.claude/projekt.json`, więc przebieg czeka na odpowiedź.
 
 **Teksty (verbatim):**
 - Zdanie w poleceniu domknięcia: „Trafienie bramki polskieZnaki poprawiasz w tekście. Wyjątek: tekst, który plan zadania podaje dosłownie w tej pisowni, albo nazwa własna. Wtedy dopisujesz dokładny tekst do listy `polskieZnakiWyjatki` w `.claude/projekt.json`, commitujesz plik z fazą i zwracasz pozycję w `decyzjeDomkniecia`: plik i linia, tekst, powód wyjątku.”

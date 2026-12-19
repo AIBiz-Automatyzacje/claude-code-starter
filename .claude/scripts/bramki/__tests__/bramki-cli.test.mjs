@@ -11,7 +11,7 @@ import { FIXTURES, atrapa, commit, git, noweRepo, usun, zapisz } from './repo-te
 
 const CLI = resolve(FIXTURES, '..', '..', 'bramki.mjs')
 const NODE_MODULES_SZABLONU = resolve(FIXTURES, '..', '..', '..', '..', '..', 'node_modules')
-const BRAMKI = ['typecheck', 'eslint', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
+const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
 const MIGRACJA = 'supabase/migrations/20260901000000_oferty.sql'
 const KOD = 'export function wczytaj(tekst: string): unknown {\n  try {\n    return JSON.parse(tekst)\n  } catch (e) {\n    throw new Error(\'zly JSON\', { cause: e })\n  }\n}\n'
 
@@ -61,7 +61,7 @@ test('faza czysta: kod 0, kazda bramka z polami status, sekundy, trafienia; nieo
       assert.equal(typeof wynik[b].sekundy, 'number', b)
     }
     assert.deepEqual(BRAMKI.map((b) => [b, wynik[b].status]), [
-      ['typecheck', 'ok'], ['eslint', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
+      ['typecheck', 'ok'], ['eslint', 'ok'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
       ['migracjeSuma', 'brak'], ['testyUsuniete', 'ok'], ['stryker', 'pominieta'],
     ])
   } finally {
@@ -77,6 +77,35 @@ test('defekty mechaniczne: blad typu i edycja migracji z bazy -> kod 1, porazki 
     assert.equal(kod, 1)
     assert.deepEqual(wynik.typecheck.trafienia.map((/** @type {{ regula: string }} */ t) => t.regula), ['TS2322'])
     assert.deepEqual(wynik.migracje.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), [MIGRACJA])
+  } finally {
+    usun(repo)
+  }
+})
+
+test('tekst bez polskich znakow: kod 1 i trafienie bramki polskieZnaki; po dopisaniu wyjatku kod 0', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/etykieta.ts': "export const etykieta = 'Powod: brak'\n" })
+    const { kod, wynik } = cli(['--baza', baza, '--projekt', repo])
+    assert.equal(kod, 1)
+    assert.deepEqual(Object.entries(wynik).filter(([, w]) => w.status === 'porazka').map(([b]) => b), ['polskieZnaki'])
+    assert.deepEqual(wynik.polskieZnaki.trafienia.map((/** @type {{ plik: string, linia: number }} */ t) => [t.plik, t.linia]), [['src/etykieta.ts', 1]])
+    zapisz(repo, { '.claude/projekt.json': '{ "polskieZnakiWyjatki": ["Powod: brak"] }\n' })
+    assert.equal(cli(['--baza', baza, '--projekt', repo]).kod, 0)
+  } finally {
+    usun(repo)
+  }
+})
+
+test('monorepo: pakiet z wlasnym narzedziem czyta wyjatki z korzenia projektu, trafienie wspolne liczone raz', () => {
+  const { repo, baza } = projekt()
+  try {
+    const bin = 'packages/panel/node_modules/.bin'
+    zapisz(repo, { 'packages/panel/package.json': '{}', 'packages/panel/tsconfig.json': '{ "files": [] }', [`${bin}/tsc`]: '#!/bin/sh\nexit 0\n', 'packages/panel/src/a.ts': "export const a = 'Haslo'\n" })
+    chmodSync(join(repo, bin, 'tsc'), 0o755)
+    assert.deepEqual(cli(['--baza', baza, '--projekt', repo]).wynik.polskieZnaki.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), ['packages/panel/src/a.ts'])
+    zapisz(repo, { '.claude/projekt.json': '{ "polskieZnakiWyjatki": ["Haslo"] }\n' })
+    assert.equal(cli(['--baza', baza, '--projekt', repo]).wynik.polskieZnaki.status, 'ok')
   } finally {
     usun(repo)
   }

@@ -158,3 +158,10 @@ test('punkt 5 i 40: wynik autopilota zaczyna od smoke\'u, potem akcje operatora;
   ], propozycjeBramek: [], czesci: true, zadanie: 'x' })
   assert.equal(zNieOdegrana[1], 'Akcje operatora: E2E nie odegrano — do odegrania recznie albo ponownie: faza 7 (scenariuszy: 2).')
 })
+
+// Plan krotszego odbioru, IU-5: kontrola fixa puszcza bramki na plikach fixa, a „napraw wg reguly” kazaloby zmienic pisownie trasy.
+test('tura poprawkowa: tekst celowo bez polskich znakow idzie na liste wyjatkow i do decyzji operatora, kod zostaje', () => {
+  const p = fixPoprawkaPrompt(`docs/active/${ZADANIE}`, 2, [{ zrodlo: 'bramki', plik: 'src/a.tsx:3', opis: 'polskieZnaki: polskie-znaki — x' }], ['abc1234']).replace(/\s+/g, ' ')
+  assert.match(p, /Trafienie polskieZnaki poprawiasz w tekscie\. Gdy tekst plan podaje doslownie w tej pisowni, jest nazwa wlasna albo czyta go kod, baza lub przegladarka/)
+  assert.ok(p.includes('zostawiasz go, dopisujesz dokladny tekst do listy `polskieZnakiWyjatki` w `.claude/projekt.json` i zwracasz w nienaprawione[] z prefiksem "OPERATOR: "'))
+})

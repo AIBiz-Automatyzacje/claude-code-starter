@@ -305,6 +305,8 @@ test('sync: stara baza wiedzy w projekcie → linia HIGIENA z naprawa przy kazdy
     execFileSync('cp', ['-R', join(skrypty, 'pr'), join(zrodlo, '.claude', 'scripts', 'pr')])
     // i sciezki z system/platforma.mjs.
     execFileSync('cp', ['-R', join(skrypty, 'system'), join(zrodlo, '.claude', 'scripts', 'system')])
+    // a plik ustawien projektu (tryb recenzji) ze stack/ustawienia-projektu.mjs.
+    execFileSync('cp', ['-R', join(skrypty, 'stack'), join(zrodlo, '.claude', 'scripts', 'stack')])
     git(zrodlo, ['add', '.'])
     git(zrodlo, ['commit', '-q', '-m', 'higiena'])
     mkdirSync(join(projekt, '.claude', 'rules'), { recursive: true })

@@ -25,6 +25,7 @@ import { bramkaNiezmiennoscMigracji } from './migracje.mjs'
 import { bramkaMigrationsSum, dopiszSume, scalSume } from './migrations-sum.mjs'
 import { wykryjNarzedzia } from './narzedzia.mjs'
 import { pakietyFazy, scalWyniki } from './pakiety.mjs'
+import { bramkaPolskieZnaki } from './polskie-znaki.mjs'
 import { bramkaSizeLimit } from './size-limit.mjs'
 import { bramkaStacku } from './stack.mjs'
 import { bramkaStryker } from './stryker.mjs'
@@ -59,12 +60,12 @@ function zNarzedziem(n, bramka) {
 async function uruchomBramki(projekt, baza) {
   const zmiany = zmianyFazy(projekt, baza)
   const pakiety = pakietyFazy(projekt, zmiany.pliki)
-  if (!pakiety.length) return bramkiKatalogu(projekt, baza, zmiany)
+  if (!pakiety.length) return bramkiKatalogu(projekt, baza, zmiany, projekt)
   /** @type {[string, Record<string, WynikBramki>][]} */
-  const przebiegi = [['.', await bramkiKatalogu(projekt, baza, zmiany)]]
+  const przebiegi = [['.', await bramkiKatalogu(projekt, baza, zmiany, projekt)]]
   for (const k of pakiety) {
     const katalog = join(projekt, k)
-    przebiegi.push([k, await bramkiKatalogu(katalog, baza, zmianyFazy(katalog, baza))])
+    przebiegi.push([k, await bramkiKatalogu(katalog, baza, zmianyFazy(katalog, baza), projekt)])
   }
   return scalWyniki(przebiegi)
 }
@@ -74,14 +75,16 @@ async function uruchomBramki(projekt, baza) {
  * @param {string} projekt
  * @param {string} baza
  * @param {import('./diff.mjs').ZmianyFazy} zmiany
+ * @param {string} korzen projekt z plikiem ustawien (pakiet monorepo go nie ma)
  * @returns {Promise<Record<string, WynikBramki>>}
  */
-async function bramkiKatalogu(projekt, baza, zmiany) {
+async function bramkiKatalogu(projekt, baza, zmiany, korzen) {
   const n = wykryjNarzedzia(projekt)
   /** @type {[string, () => WynikBramki | Promise<WynikBramki>][]} */
   const kolejka = [
     ['typecheck', () => zNarzedziem(n.tsc, (t) => bramkaTsc(projekt, t))],
     ['eslint', () => zNarzedziem(n.eslint, (t) => bramkaEslint(projekt, t, zmiany))],
+    ['polskieZnaki', () => bramkaPolskieZnaki(projekt, zmiany, korzen)],
     ['testyTypow', () => zNarzedziem(n.vitest, (t) => bramkaVitestTypecheck(projekt, t))],
     ['knip', () => zNarzedziem(n.knip, (t) => bramkaKnip(projekt, t, zmiany))],
     ['sizeLimit', () => zNarzedziem(n.sizeLimit, (t) => bramkaSizeLimit(projekt, t))],

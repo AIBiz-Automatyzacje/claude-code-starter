@@ -1049,6 +1049,9 @@ Zasady wg pola zrodlo:
 - K-7: cofnij zmiane w pliku, ktorego nie wskazuje zaden finding (\`git diff <najstarszy commit fixa>^ -- <plik>\`).
 - bramki: napraw trafienie w kodzie wg reguly; edycja wypchnietej migracji = przywroc plik z rodzica najstarszego
   commita fixa, a zmiane schematu zapisz nowa migracja. Reguly nie wylaczasz (eslint-disable, zmiana konfiguracji).
+  Trafienie polskieZnaki poprawiasz w tekscie. Gdy tekst plan podaje doslownie w tej pisowni, jest nazwa wlasna albo czyta go kod,
+  baza lub przegladarka (trasa, kolumna, identyfikator, nazwa pliku): zostawiasz go, dopisujesz dokladny tekst do listy
+  \`polskieZnakiWyjatki\` w \`.claude/projekt.json\` i zwracasz w nienaprawione[] z prefiksem "OPERATOR: " i powodem wyjatku.
 Testow sprzed fixa nie oslabiasz i nie zmieniasz, zeby przeszly (reguly kodu, sekcja Testowanie).
 Pozycja, ktorej zamkniecie zmienia zachowanie dla uzytkownika spoza planu albo przekracza „Granice zakresu”, zostaje niezrobiona: wpis w nienaprawione[]
 z prefiksem "OPERATOR: " (piszemy_wirale T1: odpinanie Facebooka weszlo tu bez decyzji, w konflikcie z R11).

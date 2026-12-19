@@ -34,7 +34,8 @@ const wf = new Function(
    ${wytnij('function plikBramek(', '\n}')}
    ${wytnij('function decyzjeBlok(', '\n}')}
    ${wytnij('function domknieciePrompt(', '\n}')}
-   return { IU_PLAN, EXECUTE_RESULT, bazaFazy, plikBramek, domknieciePrompt }`,
+   ${wytnij('function wynikDomkniecia(', '\n}')}
+   return { wynikDomkniecia, IU_PLAN, EXECUTE_RESULT, bazaFazy, plikBramek, domknieciePrompt }`,
 )()
 // eslint-disable-next-line no-new-func -- ekstrakcja schematu z pliku workflowu tego repo, nie z inputu
 const KONTEKST = new Function(`${wytnij('const KONTEKST = {', "\n  required: ['pliki', 'warstwy', 'e2eCheckboxy'],\n}", zrodloReview)}\nreturn KONTEKST`)()
@@ -72,8 +73,9 @@ test('krok Dziennika bez archeologii dat (H51)', () => {
 // Zmiana kontraktu (P7): ostrzezeniaEslint i mutanty wychodza z EXECUTE_RESULT — do review ida przez dossier, z ostatniego
 // przebiegu bramek (HANDOFF 6a pkt 52 e: domkniecie wpisywalo do mutanty drugi przebieg, choc prompt mowil o pierwszym).
 test('EXECUTE_RESULT: bramki z kazda bramka skryptu i testy usuniete z uzasadnieniem; bez ostrzezen i mutantow', () => {
-  // Advisors wyszedl z bramek domkniecia w P17 (biegnie po db-sync na bazie e2e); bramka stacku doszla w IU-2.5 — 10 bramek.
-  assert.equal(NAZWY_BRAMEK.length, 10)
+  // Advisors wyszedl z bramek domkniecia w P17 (biegnie po db-sync na bazie e2e); bramka stacku doszla w IU-2.5,
+  // bramka polskich znakow w planie krotszego odbioru (2026-12-18) — 11 bramek.
+  assert.equal(NAZWY_BRAMEK.length, 11)
   assert.ok(!NAZWY_BRAMEK.includes('advisors'))
   const p = wf.EXECUTE_RESULT.properties
   assert.deepEqual(Object.keys(p.bramki.properties), NAZWY_BRAMEK)
@@ -135,4 +137,26 @@ test('domkniecie: decyzje autopilota builderow ida do polecenia i wylaczaja dopi
 test('domkniecie: catch bez sladu naprawiany wg rodzaju bledu — Sentry tylko dla nieoczekiwanego (sentry-integration, zasada 1)', () => {
   assert.match(prompt, /nieoczekiwany blad — Sentry captureError\/captureException albo re-throw; oczekiwana odmowa \(walidacja, 4xx\) — log bez zdarzenia Sentry/)
   assert.doesNotMatch(prompt, /bloki catch\s+bez raportowania — dodaj Sentry/)
+})
+
+// Plan krotszego odbioru, IU-5: wyjatek bramki polskich znakow dopisuje domkniecie, a operator widzi go w „Decyzjach przed PR”.
+test('domkniecie: trafienie polskieZnaki poprawia w tekscie, wyjatek dopisuje do listy projektu i zwraca jako decyzje', () => {
+  const zdanie = 'Trafienie bramki polskieZnaki poprawiasz w tekście. Wyjątek: tekst, który plan zadania podaje dosłownie w tej pisowni, albo nazwa własna. Wtedy dopisujesz dokładny tekst do listy `polskieZnakiWyjatki` w `.claude/projekt.json`, commitujesz plik z fazą i zwracasz pozycję w `decyzjeDomkniecia`: plik i linia, tekst, powód wyjątku.'
+  const ciagly = prompt.replace(/\s+/g, ' ')
+  assert.ok(ciagly.includes(zdanie))
+  assert.ok(ciagly.indexOf(zdanie) < ciagly.indexOf('Po naprawie uruchom bramki jeszcze raz'), 'wyjatek przed drugim przebiegiem bramek')
+  assert.equal(wf.EXECUTE_RESULT.properties.decyzjeDomkniecia.items.type, 'string')
+  // Review IU-5: posluszna „poprawka” trasy albo kolumny psula aplikacje, a wyjatek przerwanego podejscia ginal bez sladu.
+  assert.match(ciagly, /wartoscia, ktora czyta kod, baza, przegladarka albo inny system .* zostaje bez zmian i idzie na liste/)
+  assert.ok(ciagly.includes(`kazdy tekst dopisany do tej listy od bazy fazy (\`git diff ${SHA} -- .claude/projekt.json\`, takze przez poprzednie, przerwane podejscie)`))
+})
+
+test('wynik wykonania fazy: decyzje domkniecia za decyzjami builderow, puste pozycje odpadaja', () => {
+  const decyzje = ['IU-1: src/a.tsx:3 — wybrano A']
+  const wynik = { fazaNumer: 2, status: 'completed', iu: [], stanZapisany: true }
+  const dokleja = (/** @type {unknown} */ decyzjeDomkniecia) => wf.wynikDomkniecia({ ...wynik, decyzjeDomkniecia }, 2, [], SHA, decyzje).decyzjeAutopilota
+  assert.deepEqual(dokleja([' src/b.tsx:5 — tekst „Haslo” zostaje, bo nazwa własna ', '']), [...decyzje, 'domkniecie: src/b.tsx:5 — tekst „Haslo” zostaje, bo nazwa własna'])
+  assert.deepEqual(dokleja(undefined), decyzje)
+  assert.deepEqual(dokleja('nie lista'), decyzje)
+  assert.deepEqual(decyzje, ['IU-1: src/a.tsx:3 — wybrano A'], 'lista wejsciowa bez zmian')
 })

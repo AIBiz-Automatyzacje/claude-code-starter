@@ -21,6 +21,7 @@ test('pakietyFazy: najblizszy package.json zmienionego pliku z narzedziem bramek
     zapisz(repo, { 'package.json': '{}', 'packages/a/package.json': '{}', 'packages/b/package.json': '{}', 'apps/c/package.json': '{}' })
     eslintW(repo, 'packages/a')
     eslintW(repo, 'apps/c')
+    eslintW(repo, '.')
     const pliki = ['packages/a/src/x.ts', 'packages/a/src/gleboko/y.ts', 'packages/b/src/z.ts', 'supabase/migrations/1.sql', 'README.md']
     assert.deepEqual(pakietyFazy(repo, pliki), ['packages/a'])
   } finally {
