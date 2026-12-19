@@ -795,7 +795,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `node stacks/testuj-wariant.mjs expo` przechodzi
 - `pnpm test` przechodzi
 
-- [ ] **IU-9: Uwagi w stanie autopilota i w review fazy**
+- [x] **IU-9: Uwagi w stanie autopilota i w review fazy**
 
 **Cel:** Autopilot pamięta uwagi między fazami i wznowieniami, a recenzent zgodności z planem rozlicza otwarte uwagi w review każdej fazy.
 
@@ -834,6 +834,18 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Faza bez review albo review bez recenzenta zgodności zostawia uwagi otwarte.
 - Decyzje i pozycje operatora z uwag nie zmieniają bramki fazy w raporcie przebiegu.
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po niezależnym review z odegraniem 3000 losowych zadań na atrapach agentów):**
+- Recenzent zgodności może zamknąć uwagę wpisem `uwagiZamkniete` z powodem (osobny schemat tego recenzenta, schemat findingów bez zmian). W dawnych przebiegach jedno zadanie dawało do 85 następnych kroków, w większości informacyjnych: bez zamknięcia wracałyby w review każdej fazy i na końcu jako decyzje operatora. Powód i treść zamkniętej uwagi stoją w raporcie `review-faza-N.md`, a gdy review fazy się powtórzy, w historii gita.
+- Treść rozliczonej uwagi znika ze stanu. Agent przepisuje ten plik około 20 razy na przebieg, a same następne kroki miały do 34 tys. znaków.
+- Statusy liczy kod review z potwierdzonych findingów (pole `uwagi` wyniku), a nie autopilot z opisów przepisanych przez agenta raportu. Początek opisu zapisany inaczej („**uwaga U2.1:**”, „U2.1 —”, „uwaga U2.1, U2.3:”) kod sprowadza do jednej postaci. Wcześniej zgubiony początek dawał operatorowi tę samą pozycję po każdej fazie. Gdy zgubi go agent raportu, kod oddaje go temu samemu findingowi (plik, typ i początek treści).
+- Finding z uwagi usunięty jako duplikat oddaje identyfikator temu, który został. Nie dotyczy to findingu testera ani przejścia ze sprawdzenia operatora na finding do naprawy: wtedy uwaga zostaje otwarta. Usterka scalona z pytaniem do operatora czeka na jego odpowiedź.
+- Po naprawie uwaga jest zamknięta tylko wtedy, gdy nic nie wskazuje inaczej. Wpis operatora z jej numerem daje decyzję, a każda inna wzmianka w pozycjach nienaprawionych, nierozwiązane P2 bez wskazania uwagi i nieudany zapis decyzji zostawiają ją otwartą.
+- Uwagi trafiają do stanu już w zapisie domknięcia fazy. Wcześniej limit konta tuż po wykonaniu zostawiał na dysku fazę „wykonaną” bez jej uwag.
+- Walidacja fixa, której nie dało się uruchomić, zapisuje decyzje fixa przed zatrzymaniem; dotąd przepadały.
+- Agent raportu zostawia na liście operatora pozycje z uwag, gdy review fazy się powtarza, bo rozliczonej uwagi nikt drugi raz nie zgłosi. Pozycje uwag, które to review ocenia od nowa, usuwa, gdy nie ma ich w findingach.
+- Reguły roli: waga P1 przy danych, uprawnieniach i płatnościach; czynność człowieka (konto, zakup, sekret) jak sprawdzenie operatora; trzy rodzaje uwag zostają otwarte, w tym sprawa zapisana już jako nierozwiązane P2, żeby naprawa nie biegła w każdej fazie. Sprawdzenie zamyka tylko linia odhaczona albo taka, która trafia do operatora. W dzienniku recenzent pomija pozycje „do podjęcia” i następne kroki, bo rozlicza je blok uwag. Gdy migracje są wgrane na bazę e2e, recenzent wie o tym z polecenia.
+- Testy cyklu życia uwagi stoją w `uwagi-autopilot.test.mjs` (cały autopilot i całe review na atrapach, wspólny pomocnik `atrapy-workflowow.mjs`), więc `reviewer-prompt.test.mjs` i `fix-p1-p2.test.mjs` zostały bez zmian.
+
 **Teksty (verbatim):**
 - Prefiks opisu findingu z uwagi: „uwaga U<faza>.<n>:”
 - Prefiks opisu findingu z dziennika: „dziennik IU-<n>:”
@@ -857,7 +869,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - [Unit] oba workflowy parsują się po zmianie
 
 **Weryfikacja:**
-- `node --test .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/stan-fazy.test.mjs .claude/workflows/__tests__/reviewer-prompt.test.mjs .claude/workflows/__tests__/fix-p1-p2.test.mjs` przechodzi
+- `node --test .claude/workflows/__tests__/uwagi-autopilot.test.mjs .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/stan-fazy.test.mjs .claude/workflows/__tests__/reviewer-prompt.test.mjs .claude/workflows/__tests__/fix-p1-p2.test.mjs` przechodzi
 - `pnpm test` przechodzi
 
 - [ ] **IU-10: Kontrola nierozliczonych uwag przed walidacją końcową**

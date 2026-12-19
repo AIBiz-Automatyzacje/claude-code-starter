@@ -14,14 +14,12 @@ import assert from 'node:assert/strict'
 
 import { Ajv } from 'ajv'
 
+import { uruchomWorkflow } from './atrapy-workflowow.mjs'
+
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const EXECUTE = readFileSync(join(REPO, '.claude/workflows/dev-docs-execute-wf.js'), 'utf8')
 const BAZA = 'abc1234abc1234abc1234abc1234abc1234abc12'
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 
 /** @typedef {{ id: string, iu: string, rodzaj: string, tresc: string }} Uwaga */
-/** @typedef {{ schema: { properties: Record<string, unknown> }, label: string }} Opcje */
-
 /** @param {string} id @param {Record<string, unknown>} [pola] */
 const gotowa = (id, pola = {}) => ({ id, status: 'completed', pliki: [`src/${id}.ts`], ...pola })
 
@@ -31,21 +29,13 @@ const gotowa = (id, pola = {}) => ({ id, status: 'completed', pliki: [`src/${id}
  * @returns {Promise<{ wynik: Record<string, any>, prompty: Map<string, string>, schematy: Map<string, any> }>}
  */
 async function execute({ buildery, domkniecie = null, czesciowe = null, args = {}, strategia = 'serial', iu = buildery.map((b) => b.id) }) {
-  /** @type {Map<string, string>} */
-  const prompty = new Map()
-  const schematy = new Map()
   const plan = { fazaNumer: 2, strategia, poza: false, baza: BAZA, iu: iu.map((id) => ({ id, nazwa: id, agentType: 'feature-builder-data', prompt: 'p' })) }
-  const agent = async (/** @type {string} */ prompt, /** @type {Opcje} */ opcje) => {
-    prompty.set(opcje.label, prompt)
-    schematy.set(opcje.label, opcje.schema)
-    if (opcje.label.startsWith('planner:')) return plan
-    if (opcje.label.startsWith('build:')) return buildery.find((b) => `build:${b.id}` === opcje.label) ?? null
-    return opcje.label.startsWith('domkniecie-czesciowe:') ? czesciowe : domkniecie
-  }
-  const parallel = (/** @type {(() => Promise<unknown>)[]} */ thunki) => Promise.all(thunki.map((t) => t()))
-  const wynik = await new AsyncFunction('args', 'agent', 'parallel', 'log', 'phase', EXECUTE.replace(/^export const meta = /m, 'const meta = '))(
-    { sciezka: 'docs/active/x', faza: 2, ...args }, agent, parallel, () => {}, () => {})
-  return { wynik, prompty, schematy }
+  const { wynik, wywolania } = await uruchomWorkflow('dev-docs-execute-wf', { sciezka: 'docs/active/x', faza: 2, ...args }, (etykieta) => {
+    if (etykieta.startsWith('planner:')) return plan
+    if (etykieta.startsWith('build:')) return buildery.find((b) => `build:${b.id}` === etykieta)
+    return etykieta.startsWith('domkniecie-czesciowe:') ? czesciowe : domkniecie
+  })
+  return { wynik, prompty: new Map(wywolania.map((w) => [w.etykieta, w.prompt])), schematy: new Map(wywolania.map((w) => [w.etykieta, w.opcje.schema])) }
 }
 
 const DOMKNIETA = { fazaNumer: 2, status: 'completed', iu: [], stanZapisany: true }

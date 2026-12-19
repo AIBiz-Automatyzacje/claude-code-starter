@@ -538,12 +538,23 @@ function bazaFazy(plan) {
   return /^[0-9a-f]{7,40}$/.test(plan.baza || '') ? plan.baza : 'HEAD'
 }
 
+// Kopia z dev-autopilot-wf.js: limit konta tuz po domknieciu zostawial na dysku faze „execute done” bez jej uwag.
+function uwagiPoExecute(uwagi, exec) {
+  const nowe = exec && Array.isArray(exec.uwagiBuilderow) ? exec.uwagiBuilderow : []
+  const zbudowane = new Set(exec && Array.isArray(exec.iuZbudowane) ? exec.iuZbudowane : [])
+  return [...(uwagi || []).filter((u) => u.status !== 'otwarta' || !zbudowane.has(u.iu)), ...nowe.map((u) => ({ ...u, status: 'otwarta' }))]
+}
+
 // Stan zadania po execute (P7): autopilot podaje go w args.stanPoExecute, JS wstawia baze fazy, domkniecie zapisuje plik.
 // Baza w stanie pozwala odtworzyc dossier fazy po STOP-ie miedzy execute a review (args.baza review-wf).
-function stanZBaza(tresc, faza, baza) {
+function stanZBaza(tresc, faza, baza, poleUwagExecute) {
   const stan = JSON.parse(tresc)
   const sha = /^[0-9a-f]{7,40}$/.test(baza) ? baza : null
-  return JSON.stringify({ ...stan, fazy: stan.fazy.map((f) => (f.numer === faza ? { ...f, baza: sha } : f)) }, null, 2)
+  return JSON.stringify({ ...stan, fazy: stan.fazy.map((f) => {
+    if (f.numer !== faza) return f
+    const uwagi = uwagiPoExecute(f.uwagi, poleUwagExecute)
+    return { ...f, baza: sha, ...(uwagi.length || f.uwagi ? { uwagi } : {}) }
+  }) }, null, 2)
 }
 
 // Kopia blokZapisuStanu z dev-autopilot-wf.js (workflow nie importuje modulow; zgodnosc pilnuje stan-fazy.test.mjs).
@@ -562,10 +573,10 @@ ${tresc}
 --- KONIEC STANU ---`
 }
 
-function punktZapisuStanu(sciezka, faza, baza, stanPoExecute) {
+function punktZapisuStanu(sciezka, faza, baza, stanPoExecute, poleUwagExecute) {
   if (!stanPoExecute) return ''
   return `\n\nZAPIS STANU (po punkcie 6), gdy zwracasz status=completed; przy innym statusie pomin go i zwroc stanZapisany=false.
-${blokZapisuStanu(sciezka, stanZBaza(stanPoExecute, faza, baza))}`
+${blokZapisuStanu(sciezka, stanZBaza(stanPoExecute, faza, baza, poleUwagExecute))}`
 }
 
 // Wynik bramek w pliku artefaktow fazy (wzor nazwy jak w .claude/scripts/dossier/sciezki.mjs): kazdy przebieg bramek go
@@ -767,7 +778,8 @@ if (buildResults.length !== plan.iu.length) {
 }
 
 phase('Domkniecie')
-const wynik = await agent(domknieciePrompt(sciezka, faza, buildResults, bazaFazy(plan), plikBramek(sciezka, faza), ukonczoneWczesniej, decyzjeAutopilota) + punktZapisuStanu(sciezka, faza, bazaFazy(plan), args.stanPoExecute), { schema: EXECUTE_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `domkniecie:faza-${faza}` })
+const uwagiExecute = poleUwag(buildResults, faza, false, args.uwagaOdNumeru)
+const wynik = await agent(domknieciePrompt(sciezka, faza, buildResults, bazaFazy(plan), plikBramek(sciezka, faza), ukonczoneWczesniej, decyzjeAutopilota) + punktZapisuStanu(sciezka, faza, bazaFazy(plan), args.stanPoExecute, uwagiExecute), { schema: EXECUTE_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `domkniecie:faza-${faza}` })
 // Baza fazy z JS (P7): autopilot utrwala ja w stanie i podaje review-wf jako args.baza.
 const bazaWyniku = bazaFazy(plan) === 'HEAD' ? null : bazaFazy(plan)
-return wynikDomkniecia(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, poleUwag(buildResults, faza, false, args.uwagaOdNumeru))
+return wynikDomkniecia(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, uwagiExecute)

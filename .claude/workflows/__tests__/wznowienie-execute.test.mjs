@@ -146,7 +146,7 @@ test('wiring execute-wf: oba przerwane wyjscia ida przez domkniecie czesciowe i 
   assert.equal(orkiestracja.split('return wynikPrzerwanego({').length - 1, 2)
   // Zwroty przerwanego execute bez bazy znikaja; jedyny literal `commity: []` + `testy: 'n/a'` to galaz domkniecia bez wyniku (punkt 54), z baza.
   assert.doesNotMatch(orkiestracja, /commity: \[\],\n\s+testy: 'n\/a'/, 'stare zwroty bez bazy znikaja; galaz bez wyniku zyje w wynikDomkniecia')
-  assert.match(orkiestracja, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, poleUwag\(buildResults, faza, false, args\.uwagaOdNumeru\)\)/)
+  assert.match(orkiestracja, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, uwagiExecute\)/)
   assert.match(orkiestracja, /agent\(domkniecieCzesciowePrompt\(sciezka, faza, czesc, bazaFazy\(plan\)\), \{ schema: CZESCIOWE_RESULT, agentType: 'klasa-orkiestracyjny'/)
   assert.match(orkiestracja, /if \(!czesc\.mozna\) return \{ czesc, czesciowe: null \}/)
   assert.match(wytnij(EXECUTE, 'const BLOK_PYTANIE_BLOKERA = `', '.`\n'), /Pole pliki wypelniasz takze przy blocked i partial: kazdy plik, ktory zdazyles utworzyc albo zmienic \(pusta lista, gdy zadnego\)/)

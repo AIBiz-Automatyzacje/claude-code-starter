@@ -170,8 +170,8 @@ test('autopilot: fix nie dubluje decyzji jako P2 w known-issues, a faza z decyzj
   assert.equal(a.decyzjeAutopilotaPoExecute({ decyzjeAutopilota: 2 }, null), 2, 'faza wznowiona od review')
   assert.equal(a.decyzjeAutopilotaPoExecute({ decyzjeAutopilota: -1 }, { decyzjeAutopilota: 'x' }), 0, 'smieci w stanie i wyniku')
   assert.match(petla, /\n {2}let decyzjeAutopilotaFazy = decyzjeAutopilotaPoExecute\(faza, null\)\n/)
-  // Od zapisu decyzji do STOP-u execute: licznik z funkcji, zapis w stanie fazy, nic pomiedzy.
-  assert.match(petla, /await zapiszDecyzje\(numerFazy, 'autopilot', [^\n]+\)\n {4}decyzjeAutopilotaFazy = decyzjeAutopilotaPoExecute\(faza, exec\)\n {4}const licznikDecyzjiZmieniony = decyzjeAutopilotaFazy !== \(faza\.decyzjeAutopilota \|\| 0\)\n {4}if \(licznikDecyzjiZmieniony\) faza\.decyzjeAutopilota = decyzjeAutopilotaFazy\n {4}if \(!exec \|\| exec\.status !== 'completed'\) \{\n/)
+  // Od zapisu decyzji do STOP-u execute: licznik z funkcji, zapis w stanie fazy, potem uwagi builderow (uwagi-autopilot.test.mjs).
+  assert.match(petla, /await zapiszDecyzje\(numerFazy, 'autopilot', [^\n]+\)\n {4}decyzjeAutopilotaFazy = decyzjeAutopilotaPoExecute\(faza, exec\)\n {4}const licznikDecyzjiZmieniony = decyzjeAutopilotaFazy !== \(faza\.decyzjeAutopilota \|\| 0\)\n {4}if \(licznikDecyzjiZmieniony\) faza\.decyzjeAutopilota = decyzjeAutopilotaFazy\n(?: {4}[^\n]+\n){1,6} {4}if \(!exec \|\| exec\.status !== 'completed'\) \{\n/)
   assert.match(petla, /if \(licznikDecyzjiZmieniony\) oznaczStan\(\)\n {4}log\(`Faza \$\{numerFazy\}: Execute OK/)
   assert.ok(petla.indexOf('let decyzjeAutopilotaFazy = ') < petla.indexOf("if (faza.execute === 'pending') {"), 'licznik ustawiany na fazie, przed execute')
   // Schemat stanu i bootstrap niosa licznik miedzy runami.

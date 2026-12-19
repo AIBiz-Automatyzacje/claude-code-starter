@@ -98,6 +98,29 @@ const FINDINGS = {
   required: ['findings'],
 }
 
+// Recenzent zgodnosci rozlicza uwagi agentow budujacych (plan krotszego odbioru, IU-9): findingami z identyfikatorem uwagi na poczatku
+// opisu, a uwage, ktora nie wymaga pracy, wpisem `uwagiZamkniete`. Bez tego wpisu informacyjne nastepne kroki (dawne runy: do 85
+// na zadanie) wracalyby w review kazdej fazy i w kazdym zapisie stanu.
+const FINDINGS_ZGODNOSCI = {
+  ...FINDINGS,
+  properties: {
+    ...FINDINGS.properties,
+    uwagiZamkniete: {
+      type: 'array',
+      description: 'uwagi z bloku UWAGI AGENTÓW BUDUJĄCYCH, ktore nie wymagaja pracy; bez bloku pomin pole',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', description: 'identyfikator uwagi, np. U2.1' },
+          powod: { type: 'string', description: 'plik:linia dowodu, ze praca jest zrobiona, albo jedno zdanie, dlaczego nie ma czego robic' },
+        },
+        required: ['id', 'powod'],
+      },
+    },
+  },
+}
+
 // Tester E2E zwraca JAWNY przebieg per checkbox. Powod (review adwersaryjny 2026-08-23, P1, port z mobile):
 // wczesniej jedynym sygnalem PASS dla scribe'a byl BRAK findingu — a brak findingu daje tez tester zabity
 // przez watchdoga (null) albo flow pominiety po cichu. Scribe odznaczal wtedy [E2E] jako PASS bez zadnego
@@ -444,6 +467,20 @@ finding P1 typ KOD na plik:linia z diffu i doslownym bledem z logu. Przyczyna po
 `
 }
 
+const jednaLinia = (tekst) => String(tekst).replace(/\s*\n\s*/g, ' ')
+
+// Otwarte uwagi agentow budujacych dla recenzenta zgodnosci z planem; reguly rozliczenia sa w pliku roli. Wynik advisors znaczy, ze
+// db-sync wgral migracje na baze e2e: bez tej linii „migracja niezastosowana” szlaby do operatora, choc juz jest sprawdzona.
+function blokUwag(uwagi, advisors) {
+  if (!uwagi.length) return ''
+  return `
+=== UWAGI AGENTÓW BUDUJĄCYCH ===
+Otwarte uwagi z tej fazy i faz wczesniejszych: sprawdzenia, ktorych builder nie wykonal, usterki, ktorych nie naprawil, i praca
+zauwazona poza jednostka. Rozliczasz kazda wg pliku Twojej roli, takze gdy dotyczy pliku spoza diffu tej fazy. Wynik ma tez pole uwagiZamkniete.
+${advisors ? 'Migracje z repo sa wgrane na baze e2e przed tym review, wiec samo niezastosowanie migracji u buildera nie wymaga juz pracy.\n' : ''}${uwagi.map((u) => `- ${u.id} (${u.iu}, ${u.rodzaj === 'do-podjecia' ? 'do podjecia' : 'nastepny krok'}): ${jednaLinia(u.tresc)}`).join('\n')}
+`
+}
+
 function reviewerPrompt(sciezka, faza, fokus, poprzednie, kontekst, dodatki = '') {
   return `Review fazy ${faza} zadania w folderze ${sciezka}. Os: ${fokus}.
 ${zrodlaBlok(faza, kontekst)}
@@ -604,22 +641,25 @@ ${JSON.stringify(obalone || [], null, 2)}
    orkiestrator poznaje, ze zapis sie domknal), sekcja "## Obalone przez verify (nie do naprawy)": jedna linia na finding
    \`- [severity/typ] plik — opis · obalone: powodObalenia (zrodlo: X)\`; pusta lista = "Brak — kazdy weryfikowany finding
    przetrwal probe obalenia." Te pozycje nie ida do zadnej sekcji z checkboxami.
-2. W ${sciezka}/*-zadania.md sekcja "## Do poprawy po review fazy ${faza}"
+${(przebieg.uwagiZamkniete || []).length ? `1c. Za sekcja z punktu 1b, nadal przed "## Przebieg review", sekcja "## Uwagi agentow budujacych zamkniete w review" z tymi liniami 1:1:
+${przebieg.uwagiZamkniete.map((u) => `   - ${u.id}: ${jednaLinia(u.tresc)} · zamknieta: ${jednaLinia(u.powod)}`).join('\n')}
+` : ''}2. W ${sciezka}/*-zadania.md sekcja "## Do poprawy po review fazy ${faza}"
    — wylistuj findingi typu KOD/TEST/E2E o severity P1 i P2 jako checkbox: "- [ ] 🔴/🟠 [severity] **plik:linia** — opis".
    Marker [E2E] z opisu findingu (linia "checkbox:") zamien tu na [e2e→fix] — nosna linia [E2E] jest tylko zrodlowa
    (Test:/Weryfikacja:); grepy bramek liczylyby kopie jako osobne scenariusze.
    Findingi typu OPERATOR ida do sekcji "## Operator checklist faza ${faza}", kazdy jako
    "- [ ] Operator: <tresc> — Operator action: <kroki>" (prefiks "Operator:" wyklucza checkbox z liczenia ukonczenia fazy),
    z markerem [E2E] zamienionym na [Manual]. Obie sekcje zapisz jako calosc z TEGO review: istniejaca kopie tej samej
-   linii/flow zaktualizuj zamiast dodawac druga, stare pozycje, ktorych tu nie ma, usun.
-   Findingi typu DECYZJA nie ida do zadnej z tych dwoch sekcji: zapisz je w ${sciezka}/known-issues.md w sekcji "## Decyzje operatora",
+   linii/flow zaktualizuj zamiast dodawac druga, stare pozycje, ktorych tu nie ma, usun
+   (wiersze "Operator: uwaga U…" zostaja: nie wroca).
+${przebieg.uwagiZamkniete ? '   Poczatek "uwaga U<faza>.<n>:" z opisu findingu przepisujesz 1:1 do wiersza, do known-issues i do pola opis wyniku.\n   Wiersze "Operator: uwaga U…" o uwagach z tego review usuwasz jak pozostale, gdy nie ma ich w findingach: ' + przebieg.uwagiNaWejsciu.join(', ') + '.\n' : ''}   Findingi typu DECYZJA nie ida do zadnej z tych dwoch sekcji: zapisz je w ${sciezka}/known-issues.md w sekcji "## Decyzje operatora",
    jeden wiersz na finding: "- [DECYZJA · faza ${faza} · review] <plik:linia> — <opis>". Brak pliku — utworz go; brak sekcji — wstaw ja na poczatku pliku,
    pod naglowkiem pierwszego poziomu (gdy jest), przed pierwsza sekcja "## "; sekcja jest — dopisz brakujace wiersze bez duplikatow
    (ten sam plik:linia i opis = ten sam wiersz), istniejacych nie usuwaj i nie zmieniaj. Naglowek sekcji wystepuje w pliku dokladnie raz.
 2a. P3 typu KOD/TEST${bezKsiegowaniaE2e ? '' : '/E2E'} zapisz w ${sciezka}/known-issues.md w sekcji "## P3 faza ${faza}", jeden wiersz na finding:
    "- 🟡 [P3/<os>] <plik:linia> — <opis>", os = pole _zrodlo findingu (/dev-pr pyta przed PR o P3 osi correctness i security). Fix naprawia tylko P1 i P2; P3 z tej sekcji ida do opisu PR i do bota. Brak pliku —
-   utworz go; sekcja juz jest (powtorka review po STOP-ie) — dopisz brakujace wiersze bez duplikatow (ten sam plik:linia
-   i opis = ten sam wiersz); istniejacych nie usuwaj. Nowa sekcja stoi przed "## Zamkniete" (gdy jest),
+   utworz go; sekcja juz jest (powtorka review po STOP-ie) — dopisz brakujace wiersze bez duplikatow (jak
+   w punkcie 2); istniejacych nie usuwaj. Nowa sekcja stoi przed "## Zamkniete" (gdy jest),
    inaczej na koncu pliku. Inne sekcje known-issues zostaja bez zmian. ${bezKsiegowaniaE2e
     ? 'P3 typu E2E z tego przebiegu powstaly na srodowisku z blokerem (powtorka review wystawi nowe) — zostaja tylko w raporcie; OPERATOR i DECYZJA obsluguja punkty 2 i 3.'
     : 'OPERATOR i DECYZJA obsluguja punkty 2 i 3.'}
@@ -695,6 +735,78 @@ function podsumujFindingi(findings) {
   const severityGate = liczniki.p1 > 0 ? 'BLOKUJE' : liczniki.p2 > 0 ? 'ZASTRZEZENIA' : 'CZYSTE'
   return { liczniki, severityGate }
 }
+
+// ── Uwagi agentow budujacych (plan krotszego odbioru, IU-9) ─────────────────
+// Uwage rozlicza identyfikator na poczatku opisu findingu recenzenta zgodnosci. Modele pisza go roznie („**uwaga U2.1:**”, „U2.1 —”,
+// „uwaga U2.1, U2.3:”), wiec JS sprowadza poczatek do jednej postaci przed dedupem, a statusy liczy z listy potwierdzonej, nie z findingow
+// przepisanych przez scribe'a: zgubiony identyfikator dawal te sama pozycje operatora w kazdej nastepnej fazie.
+// Kolejny identyfikator bez slowa „uwaga” liczy sie tylko w wyliczeniu: po dwukropku i myslniku to juz tresc („uwaga U2.1: U2.3 jest
+// zrobiona”).
+const PO_ID = '(U\\d+\\.\\d+)(?!\\d)(?:\\s*\\(IU-[^)]*\\))?[*_`”)\\]]*\\s*(:|[,;]|[–—-](?=\\s))?[*_`”)\\]]*\\s*'
+const SLOWO_UWAGA = '(?:uwag[ai][\\s*_:.`„"\']+(?:nr[\\s.]+)?)'
+const ID_UWAGI = new RegExp(`^(?:\\[[^\\]]*\\]\\s*)*(?:\\d+\\.\\s+)?[\\s*_\`„"'([–—-]*${SLOWO_UWAGA}?${PO_ID}`, 'i')
+const ID_W_WYLICZENIU = new RegExp(`^(?:(?:i|oraz)\\s+)?${SLOWO_UWAGA}?${PO_ID}`, 'i')
+const ID_W_TRESCI = new RegExp(`^${SLOWO_UWAGA}${PO_ID}`, 'i')
+const PREFIKS_UWAGI = /^(?:\[[^\]]*\]\s*)*((?:uwaga U\d+\.\d+: )+)/
+function opisZIdUwag(opis, znane) {
+  const id = []
+  let reszta = String(opis)
+  for (let m = ID_UWAGI.exec(reszta); m; m = (/[:–—-]/.test(m[2] || '') ? ID_W_TRESCI : ID_W_WYLICZENIU).exec(reszta)) {
+    id.push(m[1].toUpperCase())
+    reszta = reszta.slice(m[0].length)
+  }
+  const moje = [...new Set(id)].filter((x) => znane.includes(x))
+  return moje.length ? `${moje.map((x) => `uwaga ${x}: `).join('')}${reszta}` : opis
+}
+
+const poPlanie = (f) => f.typ === 'OPERATOR' || f.typ === 'DECYZJA'
+
+// Finding z uwagi usuniety jako duplikat oddaje identyfikator temu, ktory zostal: inaczej uwaga wisialaby otwarta mimo naprawy.
+// Finding testera zostaje bez zmian (jego opis zaczyna sie od linii scenariusza), a sprawdzenie albo decyzja operatora nie przechodzi
+// na finding do naprawy: fix zamknalby wtedy cos, czego nie zrobil. W obu wypadkach uwaga zostaje otwarta i wraca w nastepnej fazie.
+// Odwrotnie przechodzi: usterka scalona z pytaniem do operatora czeka na jego odpowiedz, a nie na fix w nastepnej fazie.
+function przekazIdUwag(findingi, grupy, zbedne) {
+  const opisy = new Map()
+  for (const grupa of grupy) {
+    const cel = grupa.find((i) => findingi[i] && !zbedne.has(i) && !zE2eTestera(findingi[i]))
+    if (cel === undefined) continue
+    const id = [...new Set(grupa)].filter((i) => zbedne.has(i) && (poPlanie(findingi[cel]) || !poPlanie(findingi[i])))
+      .map((i) => (PREFIKS_UWAGI.exec(findingi[i].opis) || ['', ''])[1]).join('')
+    if (id) opisy.set(cel, `${id}${opisy.get(cel) ?? findingi[cel].opis}`)
+  }
+  return findingi.map((f, i) => (opisy.has(i) ? { ...f, opis: opisy.get(i) } : f))
+}
+
+// Statusy uwag dla autopilota: {id, status, powod}. Kilka findingow jednej uwagi: wygrywa ten, ktory czeka na fix, potem decyzja. P3
+// zapisuje scribe w known-issues, skad idzie do opisu PR. Bez findingu uwage zamyka tylko wpis recenzenta z powodem; uwaga spoza wyniku
+// zostaje otwarta.
+function rozliczenieUwag(uwagi, potwierdzone, zamkniete) {
+  return uwagi.flatMap(({ id }) => {
+    const moje = potwierdzone.filter((f) => ((PREFIKS_UWAGI.exec(f.opis) || ['', ''])[1]).includes(`uwaga ${id}: `))
+    if (moje.some((f) => !poPlanie(f) && f.severity !== 'P3')) return [{ id, status: 'podjeta', powod: null }]
+    if (moje.some((f) => f.typ === 'DECYZJA')) return [{ id, status: 'decyzja', powod: null }]
+    if (moje.some((f) => f.typ === 'OPERATOR')) return [{ id, status: 'operator', powod: null }]
+    if (moje.length) return [{ id, status: 'zamknieta', powod: 'P3 w known-issues' }]
+    const wpis = zamkniete.find((x) => (/U\d+\.\d+/i.exec(x.id) || [''])[0].toUpperCase() === id && String(x.powod).trim())
+    return wpis ? [{ id, status: 'zamknieta', powod: wpis.powod }] : []
+  })
+}
+// Scribe przepisuje findingi do wyniku i bywa, ze gubi poczatek opisu. Bez identyfikatora fix nie wie, ze finding jest z uwagi, i sprawa
+// wraca w kazdej fazie: JS oddaje go findingowi o tym samym pliku, typie i poczatku tresci. Samo miejsce w kodzie nie wystarcza: numer
+// przypiety do cudzego findingu zamknalby uwage, ktorej nikt nie naprawil.
+const POCZATEK_TRESCI_ZN = 30
+function przywrocIdUwag(zwrocone, potwierdzone) {
+  const wynik = zwrocone.map((f) => ({ ...f }))
+  for (const p of potwierdzone) {
+    const prefiks = (PREFIKS_UWAGI.exec(p.opis) || ['', ''])[1]
+    if (!prefiks || wynik.some((f) => String(f.opis).includes(prefiks.trim()))) continue
+    const poczatek = (f) => String(f.opis).replace(PREFIKS_UWAGI, '').trim().slice(0, POCZATEK_TRESCI_ZN).toLowerCase()
+    const ten = wynik.find((f) => f.plik === p.plik && f.typ === p.typ && !PREFIKS_UWAGI.test(f.opis) && poczatek(f) === poczatek(p))
+    if (ten) ten.opis = `${prefiks}${ten.opis}`
+  }
+  return wynik
+}
+// ── Koniec uwag agentow budujacych
 
 // ── Dossier i routing (P7) ─────────────────────────────────────────────────
 // Dossier liczy skrypt .claude/scripts/dossier/ — w domknieciu execute-wf (pole dossier w EXECUTE_RESULT, autopilot
@@ -799,6 +911,8 @@ const advisorsE2e = (args && args.advisors) || null
 const restartE2e = (args && args.restartE2e) || null
 // Obcy serwer na porcie E2E po restarcie (P19) — nazwana przyczyna trybu bez przegladarki dla testera; null = brak.
 const przyczynaBezPrzegladarki = (args && args.przyczynaBezPrzegladarki) || null
+// Otwarte uwagi agentow budujacych ze stanu autopilota (IU-9) — wejscie recenzenta zgodnosci z planem; run standalone ich nie ma.
+const uwagiBuilderow = (args && Array.isArray(args.uwagi)) ? args.uwagi : []
 // Sygnatury blokera srodowiska stacku z adaptera (D12): autopilot bierze je z JSON-u `e2e.mjs restart`; bez nich — rdzen.
 const sygnaturyStacku = (args && Array.isArray(args.sygnaturyBlokera)) ? args.sygnaturyBlokera : []
 // Tiery rozumowania per rola (plan B4). Wystawione jako `args.tiery`, zeby dalo sie porownac dwa
@@ -841,7 +955,7 @@ log(kontekst && kontekst.ctxZapisany
 // `review:${r.key}` nie mowi, ktora to os.
 function wywolajOs(r) {
   if (r.key === 'test-coverage') return agent(reviewerPrompt(sciezka, faza, r.fokus, poprzTest, kontekst, BLOK_DLUGIE_KOMENDY), zEffortem({ schema: FINDINGS, agentType: 'test-coverage-reviewer', label: 'review:test-coverage', phase: 'Review' }, tiery.testCoverage))
-  if (r.key === 'spec-compliance') return agent(reviewerPrompt(sciezka, faza, r.fokus, poprzKod, kontekst), zEffortem({ schema: FINDINGS, agentType: 'spec-compliance-reviewer', label: 'review:spec-compliance', phase: 'Review' }, tiery.spec))
+  if (r.key === 'spec-compliance') return agent(reviewerPrompt(sciezka, faza, r.fokus, poprzKod, kontekst, blokUwag(uwagiBuilderow, advisorsE2e)), zEffortem({ schema: FINDINGS_ZGODNOSCI, agentType: 'spec-compliance-reviewer', label: 'review:spec-compliance', phase: 'Review' }, tiery.spec))
   const dodatek = r.key === 'security' ? blokAdvisors(advisorsE2e) : r.key === 'correctness' ? blokRestartu(restartE2e) : ''
   return agent(reviewerPrompt(sciezka, faza, r.fokus, poprzKod, kontekst, dodatek), zEffortem({ schema: FINDINGS, agentType: r.agentType, label: `review:${r.key}`, phase: 'Review' }, tiery.reviewer))
 }
@@ -1071,7 +1185,11 @@ function komendaKsiegowania(sciezka, faza, przebiegi, testerFail) {
 // potem opcjonalnie e2e). Potrzebna do sprawiedliwego przyciecia P3 (patrz wybierzNity):
 // bez niej `slice` ucinal po kolejnosci reviewerow, czyli wyciszal zawsze tych samych ostatnich.
 const etykietyZrodel = [...aktywni.map((r) => r.key), ...(e2eTryb !== 'pominiety' ? ['e2e'] : [])]
-const wszystkie = wyniki.flatMap((w, i) => (w ? w.findings.map((f) => ({ ...f, _zrodlo: etykietyZrodel[i] || '?' })) : []))
+const wszystkie = wyniki.flatMap((w, i) => (w ? w.findings.map((f) => ({
+  ...f,
+  ...(etykietyZrodel[i] === 'spec-compliance' ? { opis: opisZIdUwag(f.opis, uwagiBuilderow.map((u) => u.id)) } : {}),
+  _zrodlo: etykietyZrodel[i] || '?',
+})) : []))
 // Wejscie = przebiegi testera (P14: pole przyczyny, nie tekst findingow). Tylko w trybie `interaktywny` — w `bez-interakcji`
 // SKIP srodowiska jest stanem OCZEKIWANYM (srodowiska swiadomie nie ma), a nie awaria w trakcie runu.
 const blokerSrodowiska = e2eTryb === 'interaktywny'
@@ -1149,7 +1267,7 @@ ${lista}`,
     const doUsuniecia = zbedneDuplikaty(dedup, grupy.duplikaty)
     if (doUsuniecia.size) {
       log(`Dedup semantyczny: scalono ${doUsuniecia.size} duplikatow (z ${dedup.length} findingow)`)
-      dedup = dedup.filter((_, i) => !doUsuniecia.has(i))
+      dedup = przekazIdUwag(dedup, grupy.duplikaty, doUsuniecia).filter((_, i) => !doUsuniecia.has(i))
     }
   } else if (!grupy) {
     log('Dedup semantyczny: agent zwrocil null — zostaje dedup JS')
@@ -1374,6 +1492,9 @@ const potwierdzone = [
 ]
 log(`Verify: z ${doWeryfikacji.length} findingow P1/P2 spoza testera potwierdzono ${potwierdzoneKod.length} (+ ${e2eBezVerify.length} E2E testera bez verify, + ${operatorowe.length} OPERATOR i DECYZJA, + ${nity.length} nitow)`)
 
+const wynikZgodnosci = wyniki[aktywni.findIndex((r) => r.key === 'spec-compliance')]
+const uwagi = rozliczenieUwag(uwagiBuilderow, potwierdzone, (wynikZgodnosci && wynikZgodnosci.uwagiZamkniete) || [])
+
 // Metryki przebiegu liczone w JS (Filar 3: agent nigdy nie liczy tego, co JS wie na pewno).
 // Ida do raportu review (widok dla czlowieka) I do orkiestratora -> stan -> telemetria (strojenie progow).
 const przebieg = {
@@ -1410,6 +1531,9 @@ const przebieg = {
   e2eSkip: e2ePrzebiegi.filter((x) => x.wynik === 'SKIP').length,
   e2eManual: liczManualE2e(e2ePrzebiegi, e2eTesterFail, e2eLiczbaZnana ? e2eCheckboxy : null),
   niezweryfikowane: potwierdzone.filter((f) => f.opis.startsWith('[NIEZWERYFIKOWANY')).length,
+  // Uwagi zamkniete w tym review z trescia: po rozliczeniu tresc znika ze stanu, wiec raport jest ich jedynym sladem.
+  uwagiNaWejsciu: uwagiBuilderow.map((u) => u.id),
+  uwagiZamkniete: !uwagiBuilderow.length ? null : uwagi.filter((u) => u.status === 'zamknieta').map((u) => ({ ...u, tresc: uwagiBuilderow.find((x) => x.id === u.id).tresc })),
 }
 
 // Faza 3: scribe zapisuje raport + bookkeeping + liczy severity gate
@@ -1445,6 +1569,7 @@ if (!wynik) {
       przebieg,
       blokerSrodowiska,
       e2eTesterFail,
+      uwagi,
       scribeOdzyskany: true,
     }
   }
@@ -1466,4 +1591,4 @@ if (!wynik) {
 }
 // przebieg, blokerSrodowiska i e2eTesterFail dokladane w JS (nie przez schemat agenta) — orkiestrator zapisuje
 // przebieg w stanie i telemetrii, a po blokerze puszcza faze bez przegladarki; nastepna zaczyna od restartu serwera (P17).
-return { ...wynik, przebieg, blokerSrodowiska, e2eTesterFail }
+return { ...wynik, findings: przywrocIdUwag(wynik.findings || [], potwierdzone), przebieg, blokerSrodowiska, e2eTesterFail, uwagi }
