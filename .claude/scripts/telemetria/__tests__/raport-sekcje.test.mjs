@@ -165,16 +165,21 @@ test('skille z odziedziczonym kontekstem: ponad 30k powyzej czystych startow pro
   assert.deepEqual(s.map((x) => `${x.rekord.skill} ${x.rekord.ctx_start} ${x.czysty}`), ['dev-prep 236731 65000', 'dev-plan 95001 65000', 'dev-plan 233380 65000'])
 })
 
-test('czysty start projektu: mediana pieciu ostatnich czystych startow do chwili epizodu, per projekt; bez nich i bez pola — bez flagi', () => {
+test('czysty start: mediana pieciu ostatnich do chwili epizodu, tego samego skilla, w projekcie; bez nich i bez pola — bez flagi', () => {
   const czyste = [65, 67, 77, 107, 112, 119, 121].map((tys, i) => ({ ...START, start: `2026-1${i < 3 ? 0 : 1}-1${i}T10:00`, ctx_start: tys * 1000, czysty_start: true }))
-  assert.equal(czystyStartProjektu(czyste, { projekt: 'p', start: '2026-12-19T10:00' }), 112_000, 'ostatnie piec: 77, 107, 112, 119, 121')
-  assert.equal(czystyStartProjektu(czyste, { projekt: 'p', start: '2026-10-10T23:00' }), 65_000, 'pozniejsze starty sie nie licza')
-  assert.equal(czystyStartProjektu(czyste, { projekt: 'inny', start: '2026-12-19T10:00' }), null)
+  assert.equal(czystyStartProjektu(czyste, { projekt: 'p', skill: 'dev-plan', start: '2026-12-19T10:00' }), 112_000, 'ostatnie piec: 77, 107, 112, 119, 121')
+  assert.equal(czystyStartProjektu(czyste, { projekt: 'p', skill: 'dev-plan', start: '2026-10-10T23:00' }), 65_000, 'pozniejsze starty sie nie licza')
+  assert.equal(czystyStartProjektu(czyste, { projekt: 'inny', skill: 'dev-plan', start: '2026-12-19T10:00' }), null)
+  // Krótki skill nie zaniża odniesienia innego (vibersi: `audyt` z 47k przed `/dev-pr` ze startem 104k), a bez własnych startów liczy się projekt.
+  const audyty = [1, 2, 3].map((i) => ({ ...START, skill: 'audyt', start: `2026-12-07T1${i}:00`, ctx_start: 47_000, czysty_start: true }))
+  assert.equal(czystyStartProjektu([...czyste, ...audyty], { projekt: 'p', skill: 'dev-plan', start: '2026-12-19T10:00' }), 112_000)
+  assert.equal(czystyStartProjektu(audyty, { projekt: 'p', skill: 'dev-plan', start: '2026-12-19T10:00' }), 47_000)
   const pozny = { ...START, start: '2026-12-19T10:00', ctx_start: 200_000 }
   assert.deepEqual(skilleZOdziedziczonymKontekstem([...czyste, { ...pozny, ctx_start: 121_457, czysty_start: true }]), [], 'sama pusta sesja')
   assert.deepEqual(skilleZOdziedziczonymKontekstem([...czyste, pozny]), [], 'rekord starszej wersji skanu')
   assert.deepEqual(skilleZOdziedziczonymKontekstem([{ ...pozny, czysty_start: false }]), [], 'projekt bez czystego startu')
   assert.equal(skilleZOdziedziczonymKontekstem([...czyste, { ...pozny, czysty_start: false }]).length, 1)
+  assert.equal(skilleZOdziedziczonymKontekstem([{ ...pozny, czysty_start: false }], czyste).length, 1, 'czyste starty sprzed okresu raportu')
 })
 
 test('skille: epizod w sesji zaczetej od /clear (po_clear) nie jest kontynuacja otwartego epizodu sprzed /clear (E5-19)', () => {

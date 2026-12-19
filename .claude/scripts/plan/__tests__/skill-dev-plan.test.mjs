@@ -472,7 +472,7 @@ test('przekazanie przeglądu: warunki w 6.2b, commit roboczy przed przeglądem, 
   const faza6 = SKILL_MD.slice(SKILL_MD.indexOf('### Faza 6'))
   assert.ok(faza6.indexOf('docs: plan roboczy <zadanie>') < faza6.indexOf('#### 6.2b'), 'plan w commicie, zanim ruszy przegląd')
   const krok = faza6.slice(faza6.indexOf('#### 6.2b'), faza6.indexOf('#### 6.4'))
-  assert.match(krok, /pomiar kontekstu z hooka `kontekst-sesji` \(50% okna albo więcej\) albo plan ma pole `rozmiar_zadania`/)
+  assert.match(krok, /pomiar kontekstu z hooka `kontekst-sesji` \(50% okna albo więcej\) albo ta sesja napisała plan, który ma pole `rozmiar_zadania`/)
   assert.match(krok, /Recenzentów wtedy nie uruchamiasz i pliku referencji nie czytasz/)
   assert.match(krok, /\*\*W pozostałych przypadkach\*\* przeczytaj teraz `references\/przeglad-i-zadanie\.md`/)
   const polecenie = (/** @type {string} */ t) => /^```text\n(Przeczytaj `\.claude\/skills\/dev-plan\/references\/przeglad-i-zadanie\.md`[^\n]+)\n```$/m.exec(t)?.[1]
@@ -499,7 +499,15 @@ test('nowa sesja przeglądu: bez skilla i całego planu, stan ze skryptu, pozycj
   assert.match(srodek, /`docs\/plans\/<feature-slug>-badania\/przeglad-spojnosci\.md`, bo zapis czytania zużył turę/)
   assert.match(srodek, /z tym samym numerem tury i bez `--czytanie`/)
   const wznowienie = SKILL_MD.slice(SKILL_MD.indexOf('#### 0.1'), SKILL_MD.indexOf('#### 0.2'))
-  assert.match(wznowienie, /`zapisany: null`[^\n]*przechodzisz do 6\.2b|przechodzisz do 6\.2b[^\n]*`zapisany: null`/)
+  // Świeża sesja z gotowym planem robi przegląd sama: warunek pola odsyłałby ją w kółko do kolejnej sesji.
+  assert.match(wznowienie, /plan, który czeka tylko na przegląd[^\n]*więc przegląd robi sama[^\n]*`zapisany: null`[^\n]*albo `ok: true`/)
+  assert.match(start, /`ok: true` i brak `docs\/active\/<zadanie>\/` → przegląd jest skończony, zaczynasz od 6\.4/)
+  assert.match(start, /pole `stanFaz`[^\n]*fazy `czysta` nie czytasz ponownie/)
+  // `odswiez` porównuje plan z HEAD: poprawka zacommitowana przed nim nie trafiała do pliku zadań.
+  for (const t of [srodek, SKILL_MD.slice(SKILL_MD.indexOf('#### 6.2a'), SKILL_MD.indexOf('#### 6.2b'))]) {
+    assert.match(t, /Zadanie w toku \(istnieje `docs\/active\/<zadanie>\/`\) → przed commitem[^\n]*`plan\.mjs odswiez docs\/active\/<zadanie> --zapisz`/)
+  }
+  assert.match(PRZEGLAD, /`--nazwa <zadanie>` jest obowiązkowe, gdy nazwa z gałęzi/)
 })
 
 test('Faza 4: plik w docs/plans/ jest jedyną kopią roboczą planu', () => {

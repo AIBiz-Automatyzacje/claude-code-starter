@@ -8,7 +8,7 @@ Sesja, która napisała plan, pomija tę sekcję.
 
 1. Skilla `/dev-plan` nie wywołujesz: wszedłby do kontekstu w całości, a ten plik wystarcza. Krok spoza tego pliku (0.1, 0.3, 3.3, 3.7) otwierasz w `.claude/skills/dev-plan/SKILL.md` jako jedną sekcję (`grep -n '^#### '`, potem Read z `offset` i `limit`).
 2. Gałąź: `git branch --show-current` = `feature/<zadanie>`, inaczej `git checkout feature/<zadanie>`. Niezacommitowane pliki spoza `docs/plans/`, `docs/operator/` i `docs/brainstorms/` pokazujesz operatorowi i pytasz, co z nimi zrobić.
-3. Stan: `node .claude/scripts/plan/plan.mjs sprawdz docs/plans/<plik>.md` (błędy poprawiasz w planie, uwagi idą do handoffu) i `node .claude/scripts/plan/plan.mjs spojnosc docs/plans/<plik>.md`. Istnieje `docs/plans/<feature-slug>-badania/przeglad-spojnosci.md` → poprzednia sesja przerwała przegląd w połowie: zaczynasz od sekcji „Przekazanie w środku przeglądu”.
+3. Stan: `node .claude/scripts/plan/plan.mjs sprawdz docs/plans/<plik>.md` (błędy poprawiasz w planie, uwagi idą do handoffu) i `node .claude/scripts/plan/plan.mjs spojnosc docs/plans/<plik>.md`. `ok: true` i brak `docs/active/<zadanie>/` → przegląd jest skończony, zaczynasz od 6.4. W pozostałych przypadkach pole `stanFaz` mówi, co przeglądasz: fazy `czysta` nie czytasz ponownie (nowe `--czytanie` skasowałoby jej wynik i zużyło turę), `nieczytana` i `zmieniona` idą do 6.2b punkt 1, a `czytana` ma wynik w pliku niżej. Gdy polecenie wymienia fazy zadania w toku, przeglądasz tylko je. Istnieje `docs/plans/<feature-slug>-badania/przeglad-spojnosci.md` → poprzednia sesja przerwała przegląd w połowie: zaczynasz od sekcji „Przekazanie w środku przeglądu”.
 4. Planu ani kodu nie czytasz w całości. Fazy bierzesz z `grep -n '^### Faza' <plan>`, a jednostkę otwierasz dopiero wtedy, gdy recenzent ma do niej pozycję.
 5. Pytania zadajesz narzędziem `AskUserQuestion`, po jednym. Gdy polecenie mówi „Decydujesz sam, bez pytań”, obowiązuje tryb bez pytań: każde pytanie rozstrzygasz opcją rekomendowaną (bez rekomendacji: najbezpieczniejszą dla zakresu planu), zapisujesz decyzję w planie i wypisujesz ją w handoffie; przy czerwonej bramce gotowości kończysz turę opisem.
 
@@ -16,13 +16,13 @@ Sesja, która napisała plan, pomija tę sekcję.
 
 Hook `kontekst-sesji` pokazał w trakcie 6.2b próg 65% albo 80% → nowych recenzentów nie uruchamiasz i przekazujesz pracę:
 
-1. Poprawki, które już rozstrzygnąłeś, są w pliku planu.
+1. Poprawki, które już rozstrzygnąłeś, są w pliku planu, a każda faza z wynikiem „brak otwartych pozycji” ma zapis `--czysta` (6.2b punkt 2).
 2. Resztę zapisujesz do `docs/plans/<feature-slug>-badania/przeglad-spojnosci.md`, bo zapis czytania zużył turę, a pozycje są tylko w tej rozmowie. Jedna sekcja na fazę: `## Faza <N>, tura <T>` i pod nią nienaniesione pozycje recenzenta dosłownie albo `bez wyniku`, gdy recenzent nie wrócił.
-3. Commit roboczy: plan, `docs/plans/<plik>.spojnosc.json` i ten plik, jawnymi ścieżkami (`docs: plan roboczy <zadanie>, przegląd w toku`).
+3. Commit roboczy: plan, `docs/plans/<plik>.spojnosc.json` i ten plik, jawnymi ścieżkami (`docs: plan roboczy <zadanie>, przegląd w toku`). Zadanie w toku (istnieje `docs/active/<zadanie>/`) → przed commitem `plan.mjs odswiez docs/active/<zadanie> --zapisz` i ten katalog w commicie: skrypt porównuje plan z `HEAD`, więc poprawka zacommitowana bez niego nie trafi do pliku zadań.
 4. Operatorowi podajesz `/clear` (albo nową sesję) i wiadomość:
 
 ```text
-Przeczytaj `.claude/skills/dev-plan/references/przeglad-i-zadanie.md` i dokończ plan `docs/plans/<plik>.md` (gałąź `feature/<zadanie>`) od kroku 6.2b. Nie czytasz całego planu ani kodu. <tylko w trybie bez pytań: Decydujesz sam, bez pytań.>
+Przeczytaj `.claude/skills/dev-plan/references/przeglad-i-zadanie.md` i dokończ plan `docs/plans/<plik>.md` (gałąź `feature/<zadanie>`) od kroku 6.2b. Nie czytasz całego planu ani kodu. <tylko przy zadaniu w toku: Zadanie jest w toku, przeglądasz fazy <numery>.> <tylko w trybie bez pytań: Decydujesz sam, bez pytań.>
 ```
 
 Nowa sesja zaczyna od tego pliku, zanim zapisze kolejne czytania: pozycje rozstrzyga i nanosi wg 6.2b (punkty 3 i 4), a recenzenta fazy `bez wyniku` uruchamia ponownie z tym samym numerem tury i bez `--czytanie`. Do nagłówka obsłużonej sekcji dopisuje `— naniesione`; takich sekcji kolejna sesja nie czyta. Listę „Przyjąłem sam” do handoffu (6.7) zbierasz razem z decyzjami poprzedniej sesji: `grep -n 'przyjęte przez sesję' docs/plans/<plik>.md`.
@@ -47,7 +47,7 @@ Każdy plan, także Lekki, przechodzi przegląd spójności przed zadaniem dla a
 node .claude/scripts/plan/plan.mjs generuj <docs/plans/plik-planu.md> --zapisz [--nazwa <zadanie>]
 ```
 
-Skrypt zapisuje `docs/active/<zadanie>/<zadanie>-plan.md`, `-kontekst.md` i `-zadania.md` i zwraca liczniki (fazy, IU, checkboxy implementacyjne, `Test:`, `Weryfikacja:`, `[E2E]`, pozycje operatora). Plików zadania nie piszesz ani nie poprawiasz ręcznie — zmiana idzie przez plan i ponowne `generuj`. Odmowa „katalog zadania już istnieje” przy wznowieniu bez przebiegu autopilota → `--nadpisz`; odmowa z powodu przebiegu (stan autopilota, raport review, odhaczone pozycje, wpisy dziennika) → zmiana planu idzie przez `plan.mjs odswiez` (`SKILL.md` 0.1); pokaż odmowę i zapytaj, jak dalej, tylko gdy operator chce zadanie wygenerować od nowa.
+Skrypt zapisuje `docs/active/<zadanie>/<zadanie>-plan.md`, `-kontekst.md` i `-zadania.md` i zwraca liczniki (fazy, IU, checkboxy implementacyjne, `Test:`, `Weryfikacja:`, `[E2E]`, pozycje operatora). `--nazwa <zadanie>` jest obowiązkowe, gdy nazwa z gałęzi `feature/<zadanie>` różni się od slugu w nazwie planu; bez niej zadanie powstanie pod cudzą nazwą, a bramka będzie wymagać innej gałęzi. Plików zadania nie piszesz ani nie poprawiasz ręcznie — zmiana idzie przez plan i ponowne `generuj`. Odmowa „katalog zadania już istnieje” przy wznowieniu bez przebiegu autopilota → `--nadpisz`; odmowa z powodu przebiegu (stan autopilota, raport review, odhaczone pozycje, wpisy dziennika) → zmiana planu idzie przez `plan.mjs odswiez` (`SKILL.md` 0.1); pokaż odmowę i zapytaj, jak dalej, tylko gdy operator chce zadanie wygenerować od nowa.
 
 #### 6.5 Commit inicjalny
 

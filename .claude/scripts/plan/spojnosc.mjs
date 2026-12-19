@@ -249,6 +249,23 @@ function fazyBezCzystegoCzytania(tresc, zapis, fazy) {
 }
 
 /**
+ * Stan czytan per faza dla sesji, ktora przejmuje przeglad w polowie (znalezisko 70): bez niego nowa sesja zapisywala `--czytanie`
+ * wszystkim fazom, a to kasuje czystosc i zuzywa ture. `nieczytana` = bez czytania, `czysta` = ostatni czysty wynik zgodny
+ * z obecna trescia, `czytana` = recenzent dostal te tresc i czystego wyniku nie ma, `zmieniona` = tresc inna niz przy czytaniu.
+ * @param {string} projekt @param {string} planRel @param {string[]} fazy
+ * @returns {Record<string, { tura: number, stan: 'nieczytana' | 'czysta' | 'czytana' | 'zmieniona' }>}
+ */
+export function stanFaz(projekt, planRel, fazy) {
+  const tresc = readFileSync(join(projekt, planRel), 'utf8')
+  const czytania = wczytajZapis(projekt, plikPrzegladu(planRel)).czytania ?? {}
+  return Object.fromEntries(fazy.map((f) => {
+    const c = czytania[f]
+    const teraz = odciskFazy(tresc, f)
+    return [f, { tura: c?.tura ?? 0, stan: !c ? 'nieczytana' : c.czysta === teraz ? 'czysta' : c.odcisk === teraz ? 'czytana' : 'zmieniona' }]
+  }))
+}
+
+/**
  * Koncowy zapis przegladu. Przy `otwarte` 0 kazda faza musi miec czyste czytanie zgodne z obecna trescia; wyjatek to fazy
  * z `bezCzytania` (po limicie tur, dev-plan 6.2b) — trafiaja do zapisu jako zastrzezenie. Czytania z poprzednich wywolan zostaja w pliku.
  * @param {string} projekt

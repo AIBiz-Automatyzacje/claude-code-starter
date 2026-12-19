@@ -354,26 +354,31 @@ export const NADWYZKA_CTX_STARTU = 30_000
 const ILE_CZYSTYCH_STARTOW = 5
 
 /**
- * Mediana kontekstu ostatnich czystych startow projektu (sesja bez wczesniejszej odpowiedzi modelu) do podanej chwili.
- * @param {Rekord[]} skille @param {{ projekt: unknown, start: unknown }} epizod
+ * Mediana kontekstu ostatnich czystych startow (sesja bez wczesniejszej odpowiedzi modelu) do podanej chwili: tego samego skilla,
+ * a gdy projekt ich nie ma — dowolnego. Skille roznia sie dlugoscia tresci (dev-plan ok. 28k), a trzy krotkie `audyt` z 47k
+ * zanizaly punkt odniesienia `/dev-pr` o polowe.
+ * @param {Rekord[]} skille @param {{ projekt: unknown, skill: unknown, start: unknown }} epizod
  * @returns {number | null} null = projekt nie ma czystego startu do tej chwili
  */
-export function czystyStartProjektu(skille, { projekt, start }) {
-  const czyste = skille.filter((s) => s.czysty_start === true && s.projekt === projekt && String(s.start) <= String(start))
-    .sort((a, b) => String(a.start).localeCompare(String(b.start))).map((s) => liczba(s.ctx_start)).filter((x) => x !== null)
-  return kwantyl(czyste.slice(-ILE_CZYSTYCH_STARTOW), 0.5)
+export function czystyStartProjektu(skille, { projekt, skill, start }) {
+  const czyste = skille.filter((s) => s.czysty_start === true && s.projekt === projekt && String(s.start) <= String(start) && liczba(s.ctx_start) !== null)
+    .sort((a, b) => String(a.start).localeCompare(String(b.start)))
+  const tegoSkilla = czyste.filter((s) => s.skill === skill)
+  return kwantyl((tegoSkilla.length ? tegoSkilla : czyste).slice(-ILE_CZYSTYCH_STARTOW).map((s) => liczba(s.ctx_start)), 0.5)
 }
 
 /**
  * Epizody skilli wywolanych komenda operatora (`/skill`) z kontekstem odziedziczonym po poprzedniej pracy sesji: start o ponad
  * NADWYZKA_CTX_STARTU wyzszy niz czyste starty projektu. Skill wolany narzedziem Skill jest krokiem pracy w toku — rada
  * „/clear przed nim” go nie dotyczy. Rekord bez pola `czysty_start` (starsza wersja skanu) nie ma z czym sie porownac i odpada.
- * @param {Rekord[]} skille @returns {{ rekord: Rekord, czysty: number }[]} czysty = punkt odniesienia epizodu
+ * @param {Rekord[]} skille epizody okresu raportu
+ * @param {Rekord[]} [historia] wszystkie epizody; sam okres nie ma czystych startow sprzed swojego poczatku
+ * @returns {{ rekord: Rekord, czysty: number }[]} czysty = punkt odniesienia epizodu
  */
-export function skilleZOdziedziczonymKontekstem(skille) {
+export function skilleZOdziedziczonymKontekstem(skille, historia = skille) {
   return skille.flatMap((s) => {
     if (s.zrodlo !== 'slash' || s.czysty_start !== false || KOMENDY_LOKALNE.has(String(s.skill)) || krokInnegoEpizodu(s, skille)) return []
-    const czysty = czystyStartProjektu(skille, { projekt: s.projekt, start: s.start })
+    const czysty = czystyStartProjektu(historia, { projekt: s.projekt, skill: s.skill, start: s.start })
     return czysty !== null && (liczba(s.ctx_start) ?? 0) > czysty + NADWYZKA_CTX_STARTU ? [{ rekord: s, czysty }] : []
   }).sort((a, b) => String(a.rekord.start).localeCompare(String(b.rekord.start)))
 }

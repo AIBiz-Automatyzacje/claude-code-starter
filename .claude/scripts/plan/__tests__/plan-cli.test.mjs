@@ -629,6 +629,21 @@ test('decyzje startowe: plan zadania w toku bez pol — gotowosc i odswiez daja 
   assert.equal(cli(k, ['sprawdz', PLAN]).json.bledy.filter((/** @type {string} */ b) => /^frontmatter: (glebokosc|research_zewnetrzny|dotyka_ui)/.test(b)).length, 3)
 }))
 
+// Znalezisko 70: sesja, ktora przejmuje przeglad w polowie, zapisywala `--czytanie` wszystkim fazom, a to kasuje czystosc i ture.
+test('spojnosc: stanFaz — nieczytana, czytana, czysta i zmieniona po czytaniu, z numerem tury', () => wRepo((k) => {
+  const stan = () => cli(k, ['spojnosc', PLAN]).json.stanFaz
+  assert.deepEqual(stan(), { 1: { tura: 0, stan: 'nieczytana' }, 2: { tura: 0, stan: 'nieczytana' } })
+  for (const f of ['1', '2']) cli(k, ['spojnosc', PLAN, '--faza', f, '--czytanie'])
+  cli(k, ['spojnosc', PLAN, '--faza', '1', '--czysta'])
+  assert.deepEqual(stan(), { 1: { tura: 1, stan: 'czysta' }, 2: { tura: 1, stan: 'czytana' } })
+  const tresc = readFileSync(join(k, PLAN), 'utf8')
+  writeFileSync(join(k, PLAN), tresc.replace('- Przycisk wywołuje hook mutacji z IU-1.', '- Przycisk wywołuje hook mutacji z IU-1 i pokazuje stan ładowania.'))
+  assert.deepEqual(stan(), { 1: { tura: 1, stan: 'czysta' }, 2: { tura: 1, stan: 'zmieniona' } })
+  cli(k, ['spojnosc', PLAN, '--faza', '2', '--czytanie'])
+  writeFileSync(join(k, PLAN), tresc)
+  assert.equal(stan()[2].stan, 'zmieniona', 'powrot do tresci z tury 1 tez wymaga czytania')
+}))
+
 // Znalezisko 69: prog wielkosci zadania zatrzymuje nowy plan, a nie zadanie, ktore juz istnieje.
 test('rozmiar zadania: 7 faz bez pola — generuj odmawia, gotowosc istniejacego zadania daje uwage; pole nie zmienia odciskow faz', () => wRepo((k) => {
   const duzy = dopiszFazy(FIXTURE, [1, 1, 1, 1, 1])

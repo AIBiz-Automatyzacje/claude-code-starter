@@ -61,7 +61,11 @@ const czyKrokSkilla = (nazwa, otwarte) => !nazwa.startsWith('dev-')
 /** @param {string} nazwa @param {Array<{ skill: string }>} otwarte @returns {boolean} komenda operatora, która jest krokiem odbioru */
 const czyKomendaOdbioru = (nazwa, otwarte) => nazwa === NARZEDZIE_ODBIORU && otwarte.some((e) => e.skill === ODBIOR)
 // Skille, ktorych epizod konczy wywolanie Workflow (oddanie pracy autopilotowi). /dev-pr woła dev-pr-wf w kazdym etapie — nie tu.
-const KONIEC_NA_WORKFLOW = new Set(['dev-plan'])
+// Przeglad planu w nowej sesji (dev-plan 6.2b, znalezisko 70) zaczyna zwykla wiadomosc, nie komenda: bez wlasnego epizodu koszt
+// recenzentow i wyniki plan.mjs znikaly z raportu. Osobna nazwa, bo to druga czesc planowania, a nie kolejny /dev-plan.
+export const PRZEGLAD_PLANU = 'dev-plan:przeglad'
+const RE_PRZEGLAD_PLANU = /^\s*Przeczytaj `?\.claude\/skills\/dev-plan\/references\/przeglad-i-zadanie\.md`? i dokończ plan/
+const KONIEC_NA_WORKFLOW = new Set(['dev-plan', PRZEGLAD_PLANU])
 // Skill-krok wywolany narzedziem konczy sie z tura (E5-19: sync-template jako punkt 1 polecenia operatora, potem smoke).
 // Lista jawna, nie „wszystko spoza dev-*”: zroastuj-mnie, makieta i skille projektow prowadza dialog (recenzja S4: Nawykometr
 // zroastuj-mnie 18 odpowiedzi → 4). Skill z komendy operatora trwa zawsze do nastepnego skilla.
@@ -134,7 +138,7 @@ export function epizodySesji(wpisy, sesja) {
     if (w.type === 'user' && !w.isMeta && !czyToolResult(tresc)) {
       const t = tekst(tresc)
       const komenda = t.match(RE_KOMENDA)
-      const nazwa = komenda && !czyLokalna(t) ? komenda[1] : null
+      const nazwa = komenda && !czyLokalna(t) ? komenda[1] : RE_PRZEGLAD_PLANU.test(t) ? PRZEGLAD_PLANU : null
       const krokOdbioru = nazwa !== null && czyKomendaOdbioru(nazwa, otwarte)
       const skill = krokOdbioru ? null : nazwa
       const clear = RE_CLEAR.test(t)
