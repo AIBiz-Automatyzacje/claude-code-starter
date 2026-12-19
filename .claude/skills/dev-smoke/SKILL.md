@@ -155,7 +155,7 @@ Sekretów nie czytasz: wartości z `.env*` nie wczytujesz do kontekstu, w pliku 
 1. Zacommituj plik smoke'u i dokumenty zmienione w sesji jawnymi ścieżkami, bez `git add -A` (`/dev-pr` wymaga czystego
    drzewa): `docs(<zadanie>): smoke operatora` (tryb po wdrożeniu: `docs(<zadanie>): smoke po wdrożeniu` na gałęzi głównej,
    push tylko po zgodzie operatora, bo push na gałąź główną zwykle uruchamia wdrożenie). Dokumenty: plik smoke'u, `docs/completed/<zadanie>/known-issues.md`,
-   plik decyzji zadania, `docs/operator/odlozone.md`, dokument ustaleń `docs/operator/<data>-<zadanie>-makiety-ustalenia.md`
+   plik decyzji zadania, `.claude/projekt.json` (wyjątki projektu), `docs/operator/odlozone.md`, dokument ustaleń `docs/operator/<data>-<zadanie>-makiety-ustalenia.md`
    i zrzuty z `docs/completed/<zadanie>/visual-diff/` (`ocena/`, `zgloszenia/`) — te, które się zmieniły.
 2. Zdanie o otwartych sprawach: pole `zdanie` z `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` 1:1 (liczy pliki po
    commicie), potem ile poprawek w sesji. Nie piszesz, że wszystko zamknięte, dopóki zdanie nie brzmi „Otwarte: brak …”.

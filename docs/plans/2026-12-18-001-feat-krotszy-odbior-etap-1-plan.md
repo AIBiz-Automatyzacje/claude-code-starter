@@ -646,7 +646,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `pnpm typecheck` przechodzi bez błędów
 - `pnpm test` przechodzi (strażnik słów zielony)
 
-- [ ] **IU-7: Przegląd szerokości w testerze fazy i w naprawie**
+- [x] **IU-7: Przegląd szerokości w testerze fazy i w naprawie**
 
 **Cel:** Tester fazy uruchamia przegląd szerokości na trasach fazy, a trafienie trafia do naprawy w tej samej fazie i jest sprawdzane ponownie po poprawce.
 
@@ -684,6 +684,15 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Tester wariantu Expo (własny plik w nakładce) zostaje bez zmian; początki nowych linii roli web dochodzą do listy linii tylko-web w `stacks/expo/__tests__/tester.test.mjs`.
 - Testy: asercje o roli testera web stoją w `stacks/web/__tests__/role.test.mjs`; w teście rdzenia zostają blok polecenia naprawy, filtr findingów i parsowanie workflowu (przyjęte przez sesję 2026-12-18).
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po niezależnym review z odegraniem całej drogi od testera do wyjątku):**
+- Opis findingu tester przepisuje z pola `finding` skryptu, więc wzór z Tekstów nie stoi w pliku roli. Dochodzą w nim „treść ucięta o N px, bo strona blokuje przewijanie w bok” i dopisek „; to samo przy … oraz na trasie …”, z którego powstaje wyjątek.
+- Przegląd obejmuje trasy scenariuszy i ekranów fazy, także nieotwarte, a nie tylko odwiedzone. Trasy dla niezalogowanych idą osobnym wywołaniem bez sesji, a po scenariuszu z wylogowaniem tester loguje się ponownie: inaczej zdrowe trasy trafiały do operatora jako niezmierzone.
+- Scenariusze odegrane przez runner nie wykluczają przeglądu: tester ma działającą przeglądarkę, więc loguje się i mierzy trasy fazy, zamiast oddawać je operatorowi. Do powodów „przegląd się nie odbył” dochodzi niesprawne narzędzie przeglądarki (doctor `fail`).
+- `dev-docs-review-wf.js`: dedup semantyczny nie usuwa findingu testera. Połączony z uwagą reviewera kodu znikał, a sceptyk obalał to, co zostało: zmierzona usterka kończyła się zerem findingów.
+- Blok w poleceniu naprawy pojawia się tylko przy findingu przeglądu, więc wariant Expo go nie dostaje. Jedna pozycja dla operatora to ten sam rodzaj i te same teksty; inne teksty to osobna pozycja, bo wyjątek dopasowuje się po tekstach.
+- Slot odbioru: trasa i teksty wyjątku pochodzą z wiersza `known-issues.md`, każda trasa dostaje osobny wpis, a `*` tylko wspólny nagłówek, menu i stopka. `.claude/projekt.json` doszedł do plików commitowanych na koniec sesji (`dev-smoke/SKILL.md`).
+- Usterka na ekranie sprzed zadania, który faza tylko odwiedza, też idzie do naprawy w tej fazie (zgodnie z R1). W istniejącym projekcie pierwsze zadanie po wdrożeniu może więc poprawiać układ starych ekranów.
+- Znane ograniczenie: gdy tester fazy padnie dwa razy albo środowisko przerwie jego porcje, scenariusze idą na ręczne z powodem, a brak przeglądu nie ma osobnego śladu.
 **Teksty (verbatim):**
 - Prefiks opisu findingu: „przegląd szerokości:”
 - Wzór opisu: „przegląd szerokości: `<trasa>` przy <szerokość> px — <przewijanie w bok o N px (wystaje: A) | nachodzenie: A na B | odstęp N px między A i B>”
