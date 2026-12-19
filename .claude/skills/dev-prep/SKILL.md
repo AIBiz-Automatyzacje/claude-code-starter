@@ -285,4 +285,4 @@ Następny krok: /clear, potem /dev-plan <origin>
 
 `/dev-plan` idzie w świeżej sesji, bo planowanie to ok. 50 tur, a każda tura ciągnie cały kontekst sesji: po `/dev-prep` i makietach to ponad 200k tokenów (etap 3 vibersi: 215k, ok. 1,0 M dodatkowego kosztu planu). Checklista na dysku przenosi wszystko, czego `/dev-plan` potrzebuje.
 
-**Commit:** dokument jest artefaktem planowania — `/dev-plan` dociąga takie ścieżki do commitu inicjalnego na branchu feature'a (klasa (a) w jego kroku 6.3). Nie commituj go sam, chyba że użytkownik poprosi.
+**Commit:** dokument jest artefaktem planowania — `/dev-plan` dociąga takie ścieżki do commitu roboczego na branchu feature'a (klasa (a) w jego kroku 6.2a). Nie commituj go sam, chyba że użytkownik poprosi.

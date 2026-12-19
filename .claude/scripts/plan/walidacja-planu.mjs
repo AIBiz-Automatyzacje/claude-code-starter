@@ -357,7 +357,7 @@ export function rozmiarZadania({ fazy, iu, decyzja }, opcje = {}) {
       + ` albo zapisz we frontmatterze ${wzor} (dev-plan 3.3)`)
     return w
   }
-  if (ponad) w.uwagi.push(`${opis}, decyzja „jedno zadanie” — planowanie i przegląd spójności takiego zadania zajmują większość kontekstu sesji`)
+  if (ponad) w.uwagi.push(`${opis}, decyzja „jedno zadanie” — przegląd spójności robi osobna sesja, nie ta, która pisała plan (dev-plan 6.2b)`)
   if (zapis && (zapis.fazy < fazy || zapis.iu < iu)) {
     w.uwagi.push(`zadanie urosło od decyzji o rozmiarze (fazy ${zapis.fazy} → ${fazy}, IU ${zapis.iu} → ${iu}) — oceń podział od nowa`
       + ' i zaktualizuj liczby w polu rozmiar_zadania (dev-plan 3.3)')

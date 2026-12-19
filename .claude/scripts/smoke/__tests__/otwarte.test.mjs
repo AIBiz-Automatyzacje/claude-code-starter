@@ -108,8 +108,8 @@ test('/dev-plan zamyka sprawy odłożone: wchodzi i rezygnacja nie są liczone, 
   assert.match(rezygnacja, /^- \[x\] \[etap: etap 5\] sklep D2: .* → rezygnacja \(2026-11-12\)$/)
   assert.deepEqual(parsujOdlozone([wchodzi, rezygnacja].join('\n')), [], 'zamkniete nie sa liczone')
   assert.deepEqual(parsujOdlozone(czeka).map((p) => p.etap), ['etap 6'], 'czeka: otwarta z nowa etykieta')
-  assert.match(plan, /Plik idzie do commitu inicjalnego \(6\.5\) jawną ścieżką\./)
-  assert.match(plan, /`docs\/operator\/odlozone\.md` \(gdy zmieniło go 0\.3 albo podział zadania\)\. Bez `git add -A`/)
+  assert.match(plan, /Plik idzie do commitu roboczego \(6\.2a\) jawną ścieżką\./)
+  assert.match(plan, /`docs\/operator\/odlozone\.md` \(gdy zmieniło go 0\.3 albo podział zadania\)\. Wiadomość: `docs: plan roboczy <zadanie>`/)
   const prep = readFileSync(resolve(KATALOG, '../../../skills/dev-prep/SKILL.md'), 'utf8')
   assert.match(prep, /po wypełnieniu decyzji \(„Ustalono”\) zmienia go `\/dev-plan` \(0\.3\)/)
   assert.doesNotMatch(prep, /robi to operator po wyborze/)
@@ -169,7 +169,7 @@ test('decyzjeNierozstrzygniete: wiersze [DECYZJA bez ROZSTRZYGNIĘTA z sekcji �
   const plaski = (/** @type {string} */ s) => readFileSync(resolve(KATALOG, '../../../skills', s), 'utf8').replace(/\n\s*/g, ' ')
   assert.match(plaski('dev-prep/SKILL.md'), /Pole `decyzje` to decyzje poprzednich zadań, których nikt nie rozstrzygnął \(smoke pominięty albo przerwany\)/)
   assert.match(plaski('dev-prep/SKILL.md'), /\*\*Decyzje poprzednich zadań bez rozstrzygnięcia\.\*\* Każda pozycja pola `decyzje` ze skanu \(1\.2\) trafia do sekcji „Decyzje” z odsyłaczem: .*`\/dev-smoke <zadanie>`/)
-  assert.match(plaski('dev-plan/SKILL.md'), /Pole `decyzje` \(zadanie, wiersz\) to decyzje poprzednich zadań, których nikt nie rozstrzygnął \(smoke pominięty albo przerwany\): wypisz każdą z odsyłaczem do `\/dev-smoke <zadanie>`; nie blokują\./)
+  assert.match(plaski('dev-plan/references/przeglad-i-zadanie.md'), /Pole `decyzje` \(zadanie, wiersz\) to decyzje poprzednich zadań, których nikt nie rozstrzygnął \(smoke pominięty albo przerwany\): wypisz każdą z odsyłaczem do `\/dev-smoke <zadanie>`; nie blokują\./)
 })
 
 // Punkt 52: opcje decyzji z autora smoke'u (2–3 warianty) nie pasowaly do trzech wyjsc, znacznik autopilot nie byl opisany,

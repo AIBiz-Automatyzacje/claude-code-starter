@@ -493,7 +493,7 @@ test('sekcja „Decyzje z realizacji” na koncu planu: sprawdz bez zmian, odswi
   const execute = readFileSync(resolve(KATALOG, '../../../workflows/dev-docs-execute-wf.js'), 'utf8')
   const domkniecie = execute.slice(execute.indexOf('function domknieciePrompt('), execute.indexOf('\n}\n', execute.indexOf('function domknieciePrompt(')))
   assert.ok(domkniecie.includes(`\\\`${SEKCJA_REALIZACJI}\\\``), 'prompt domkniecia nazywa sekcje stala ze spojnosc.mjs')
-  const skillPlanu = readFileSync(resolve(KATALOG, '../../../skills/dev-plan/SKILL.md'), 'utf8')
+  const skillPlanu = readFileSync(resolve(KATALOG, '../../../skills/dev-plan/references/przeglad-i-zadanie.md'), 'utf8')
   assert.ok(skillPlanu.includes(`odcisk planu bez stanu checkboxów i bez sekcji \`${SEKCJA_REALIZACJI}\``), 'skill /dev-plan 6.2b opisuje odcisk')
   assert.ok(skillPlanu.includes(`(odhaczenia i sekcja \`${SEKCJA_REALIZACJI}\` go nie zmieniają, zmiana treści tak)`), 'skill /dev-plan 6.6')
   assert.match(skillPlanu, /Autopilot sprawdza to samo na starcie \(`plan\.mjs blokery`\): świeże zadanie bez ważnego przeglądu kończy STOP-em, zadanie w toku dostaje uwagę;/)
@@ -627,6 +627,21 @@ test('decyzje startowe: plan zadania w toku bez pol — gotowosc i odswiez daja 
   const odsw = cli(k, ['odswiez', ZADANIE])
   assert.deepEqual(odsw.json.bledy, [])
   assert.equal(cli(k, ['sprawdz', PLAN]).json.bledy.filter((/** @type {string} */ b) => /^frontmatter: (glebokosc|research_zewnetrzny|dotyka_ui)/.test(b)).length, 3)
+}))
+
+// Znalezisko 70: sesja, ktora przejmuje przeglad w polowie, zapisywala `--czytanie` wszystkim fazom, a to kasuje czystosc i ture.
+test('spojnosc: stanFaz — nieczytana, czytana, czysta i zmieniona po czytaniu, z numerem tury', () => wRepo((k) => {
+  const stan = () => cli(k, ['spojnosc', PLAN]).json.stanFaz
+  assert.deepEqual(stan(), { 1: { tura: 0, stan: 'nieczytana' }, 2: { tura: 0, stan: 'nieczytana' } })
+  for (const f of ['1', '2']) cli(k, ['spojnosc', PLAN, '--faza', f, '--czytanie'])
+  cli(k, ['spojnosc', PLAN, '--faza', '1', '--czysta'])
+  assert.deepEqual(stan(), { 1: { tura: 1, stan: 'czysta' }, 2: { tura: 1, stan: 'czytana' } })
+  const tresc = readFileSync(join(k, PLAN), 'utf8')
+  writeFileSync(join(k, PLAN), tresc.replace('- Przycisk wywołuje hook mutacji z IU-1.', '- Przycisk wywołuje hook mutacji z IU-1 i pokazuje stan ładowania.'))
+  assert.deepEqual(stan(), { 1: { tura: 1, stan: 'czysta' }, 2: { tura: 1, stan: 'zmieniona' } })
+  cli(k, ['spojnosc', PLAN, '--faza', '2', '--czytanie'])
+  writeFileSync(join(k, PLAN), tresc)
+  assert.equal(stan()[2].stan, 'zmieniona', 'powrot do tresci z tury 1 tez wymaga czytania')
 }))
 
 // Znalezisko 69: prog wielkosci zadania zatrzymuje nowy plan, a nie zadanie, ktore juz istnieje.

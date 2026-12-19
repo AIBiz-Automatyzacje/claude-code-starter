@@ -38,6 +38,8 @@ Całość jest zestrojona pod stack **React 19 + TypeScript + Supabase + Vite + 
 2. **`/dev-prep`** *(opcjonalny)* - lista tego, co musisz dostarczyć Ty: decyzje, konta i sekrety, treści, makiety.
 3. **`/dev-plan`** - plan techniczny w fazach, przegląd spójności planu (sprzeczności wychodzą jako pytania do Ciebie,
    zanim ruszy budowanie), branch `feature/<nazwa>`, zadanie w `docs/active/` i bramka gotowości.
+   Zadanie ponad 6 faz albo 24 jednostki proponuje podzielić na dwa. Gdy plan jest duży albo sesja ma już zajętą połowę
+   pamięci, kończy się wiadomością do wklejenia w nowej sesji, która robi przegląd i resztę kroków.
    Na końcu dostajesz gotowe polecenie autopilota. Autopilot nie ruszy z nowym zadaniem bez aktualnego przeglądu spójności.
 4. **`dev-autopilot-wf`** - wykonuje fazy jedna po drugiej: implementacja, review, naprawa. Start to osobna wiadomość
    z samym poleceniem (np. `/dev-autopilot-wf docs/active/<zadanie>`): wiadomość startową dostaje każdy agent runu, więc

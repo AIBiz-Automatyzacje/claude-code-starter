@@ -24,6 +24,8 @@ import { doWzorca, PROFIL } from '../../stack/profil.mjs'
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const SKILL = join(REPO, '.claude/skills/dev-plan')
 const SKILL_MD = readFileSync(join(SKILL, 'SKILL.md'), 'utf8')
+// Kroki 6.2b–6.7 (C2, znalezisko 70): osobny plik, bo czyta je też nowa sesja, której przekazano przegląd.
+const PRZEGLAD = readFileSync(join(SKILL, 'references/przeglad-i-zadanie.md'), 'utf8')
 const SZABLON = readFileSync(join(SKILL, 'references/szablon-planu.md'), 'utf8')
 const SCIEZKA_PLANU = 'docs/plans/2026-10-07-001-feat-notatki-klienta-plan.md'
 
@@ -107,19 +109,22 @@ test('tabela builderów w slocie stacku: bazowe nazwy z walidacji i Skills in pl
 })
 
 test('SKILL.md: końcówka prowadzi przez sprawdz, generuj --zapisz i gotowosc w tej kolejności', () => {
-  const kolejnosc = ['plan.mjs sprawdz', 'git checkout -b feature/<zadanie>', 'plan.mjs generuj', 'docs: inicjalizacja planu dla <zadanie>',
-    'plan.mjs gotowosc', 'Workflow({ scriptPath: ".claude/workflows/dev-autopilot-wf.js"']
-  const pozycje = kolejnosc.map((fraza) => SKILL_MD.indexOf(fraza, SKILL_MD.indexOf('### Faza 6')))
-  assert.ok(pozycje.every((p) => p > 0), kolejnosc.filter((_, i) => pozycje[i] <= 0).join(', '))
-  assert.deepEqual([...pozycje].sort((a, b) => a - b), pozycje)
-  assert.match(SKILL_MD, /generuj <docs\/plans\/plik-planu\.md> --zapisz/)
+  const wKolejnosci = (/** @type {string} */ tekst, /** @type {string[]} */ frazy) => {
+    const pozycje = frazy.map((fraza) => tekst.indexOf(fraza))
+    assert.ok(pozycje.every((p) => p > 0), frazy.filter((_, i) => pozycje[i] <= 0).join(', '))
+    assert.deepEqual([...pozycje].sort((a, b) => a - b), pozycje)
+  }
+  wKolejnosci(SKILL_MD.slice(SKILL_MD.indexOf('### Faza 6')), ['plan.mjs sprawdz', 'git checkout -b feature/<zadanie>', 'docs: plan roboczy <zadanie>', '#### 6.2b'])
+  wKolejnosci(PRZEGLAD.slice(PRZEGLAD.indexOf('## Kroki')), ['plan.mjs spojnosc', 'plan.mjs generuj', 'docs: inicjalizacja planu dla <zadanie>',
+    'plan.mjs gotowosc', 'Workflow({ scriptPath: ".claude/workflows/dev-autopilot-wf.js"'])
+  assert.match(PRZEGLAD, /generuj <docs\/plans\/plik-planu\.md> --zapisz/)
 })
 
 test('SKILL.md: handoff ma zdanie dla agentów workflow z opisu autopilota', () => {
   const autopilot = readFileSync(join(REPO, '.claude/workflows/dev-autopilot-wf.js'), 'utf8')
   const zdanie = /(Do agentow workflow: [^']+)'/.exec(autopilot)?.[1]
   assert.ok(zdanie, 'opis autopilota bez zdania dla agentów workflow')
-  const handoff = SKILL_MD.slice(SKILL_MD.indexOf('## Format wyjściowy'))
+  const handoff = PRZEGLAD.slice(PRZEGLAD.indexOf('## Format wyjściowy'))
   assert.ok(bezOgonkow(handoff).includes(zdanie), zdanie)
 })
 
@@ -130,11 +135,11 @@ test('opis autopilota i handoff: start to osobna wiadomość z samym poleceniem;
   const dlaSesji = opis.indexOf('Start to osobna wiadomosc z samym poleceniem startu: wiadomosc, ktora uruchamia workflow, dostaje doslownie kazdy agent runu, wiec wymagania wobec sesji ida wczesniejsza wiadomoscia.')
   assert.notEqual(dlaSesji, -1, 'opis autopilota bez zasady dla sesji')
   assert.ok(dlaSesji < opis.indexOf('Do agentow workflow:'), 'zasada dla sesji stoi przed zdaniem dla agentów')
-  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 6.7 Handoff'), SKILL_MD.indexOf('## Format wyjściowy'))
+  const krok = PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.7 Handoff'), PRZEGLAD.indexOf('## Format wyjściowy'))
   assert.match(krok, /Start to osobna wiadomość z samym poleceniem startu\. Wiadomość, która uruchamia workflow, dostaje dosłownie każdy agent runu/)
   assert.match(krok, /zawiera też warunki albo prośby → najpierw je obsługujesz, potem prosisz o osobną wiadomość z samym startem\. Workflowu z takiej wiadomości nie uruchamiasz\./)
   assert.match(krok, /do wklejenia w innej sesji, dzielisz tak samo: wymagania wobec sesji w jednej wiadomości, samo polecenie startu w następnej/)
-  const ramka = SKILL_MD.slice(SKILL_MD.indexOf('➡️ Następny krok'), SKILL_MD.indexOf('## Referencje'))
+  const ramka = PRZEGLAD.slice(PRZEGLAD.indexOf('➡️ Następny krok'))
   assert.match(ramka, /Start to osobna wiadomość z samym poleceniem, np\. „Uruchom autopilota dla docs\/active\/<zadanie>” — bez warunków i próśb/)
   // Weryfikacja partii 26–45, punkt 55 (36): zasady nie mialy README, szablon smoke'u autopilota (rdzen i Expo) ani komenda
   // swiezego runu z powodow STOP-u.
@@ -153,11 +158,11 @@ test('opis autopilota i handoff: start to osobna wiadomość z samym poleceniem;
 // Znaleziska 2026-11-02 pkt 31 (dashboard E2): sesja planowania zmieniła .claude/agents/feature-tester-e2e.md, a handoff mówił
 // „autopilot w tej sesji” — tester działałby według wersji zbuforowanej przed zmianą. Skrypt nie widzi zmian sesji, więc to reguła 6.7.
 test('handoff: sesja, która zmieniła .claude/, wskazuje nową sesję i nie uruchamia autopilota u siebie', () => {
-  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 6.7 Handoff'), SKILL_MD.indexOf('## Format wyjściowy'))
+  const krok = PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.7 Handoff'), PRZEGLAD.indexOf('## Format wyjściowy'))
   assert.match(krok, /uruchom autopilota narzędziem `Workflow` w tej sesji — chyba że ta sesja zmieniła `\.claude\/`\./)
   assert.match(krok, /Gdy w tej sesji zmieniono cokolwiek w `\.claude\/` \(edycja skilla, agenta, workflowu, `\/sync-template`\), handoff wskazuje nową sesję i autopilota u siebie nie uruchamiasz/)
   assert.match(krok, /Instrukcje i skille są buforowane w sesji/)
-  const ramka = SKILL_MD.slice(SKILL_MD.indexOf('➡️ Następny krok'), SKILL_MD.indexOf('## Referencje'))
+  const ramka = PRZEGLAD.slice(PRZEGLAD.indexOf('➡️ Następny krok'))
   assert.match(ramka, /^➡️ Następny krok: autopilot w tej sesji <albo: w nowej sesji — ta sesja zmieniła \.claude\/>:$/m)
   // Ta sama reguła po stronie workflowu: opis autopilota każe ruszać w nowej sesji po zmianach w .claude/.
   assert.match(readFileSync(join(REPO, '.claude/workflows/dev-autopilot-wf.js'), 'utf8'), /Po zmianach w \.claude\/ \([^)]*\) uruchamiaj w nowej sesji/)
@@ -165,7 +170,7 @@ test('handoff: sesja, która zmieniła .claude/, wskazuje nową sesję i nie uru
 
 test('SKILL.md: wskazane pliki references/ istnieją', () => {
   const pliki = [...new Set([...SKILL_MD.matchAll(/`(references\/[\w.-]+)`/g)].map((m) => m[1]))]
-  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/mapa-kodu.md', 'references/podzial-zadania.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md'])
+  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/mapa-kodu.md', 'references/podzial-zadania.md', 'references/przeglad-i-zadanie.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md'])
   for (const p of pliki) assert.ok(existsSync(join(SKILL, p)), p)
 })
 
@@ -297,27 +302,27 @@ test('3.4b odsyła do sekcji slotu plan-e2e o serwerze aplikacji w scenariuszu (
 
 // Punkt 40, krok 6: bramka pokazuje sprawy odlozone w smoke'u, handoff je wypisuje, start nie czeka (decyzja operatora 2026-11-11).
 test('SKILL.md 6.6 i handoff: pozycja odlozone wypisana z etapem, nie blokuje', () => {
-  const bramka = SKILL_MD.slice(SKILL_MD.indexOf('#### 6.6 Bramka gotowości'), SKILL_MD.indexOf('#### 6.7'))
+  const bramka = PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.6 Bramka gotowości'), PRZEGLAD.indexOf('#### 6.7'))
   assert.match(bramka, /Wynik ma (osiem|dziewięć) pozycji/)
   assert.match(bramka, /- `odlozone` — nie blokuje: otwarte sprawy odłożone w smoke'u poprzednich zadań \(`docs\/operator\/odlozone\.md`/)
-  assert.match(SKILL_MD, /^ {3}- Odłożone: <brak \/ M otwartych: etap — treść \(linia\) — nie blokują>$/m)
+  assert.match(PRZEGLAD, /^ {3}- Odłożone: <brak \/ M otwartych: etap — treść \(linia\) — nie blokują>$/m)
 })
 
 // Punkt 41, kroki 3 i 5 (aa-exam E3): przeglad spojnosci kazdej fazy agentem ze swiezym kontekstem, znaleziska jako pytania do
 // operatora, powtorka do zera otwartych i zapis z odciskiem planu, ktory sprawdza bramka gotowosci (decyzje operatora 2026-11-11:
 // zawsze, takze plan Lekki; bramka blokuje).
 test('SKILL.md 6.2b: przegląd spójności każdej fazy, pytania do operatora, powtórka do zera, zapis w commicie i w bramce', () => {
-  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 6.2b Przegląd spójności planu'), SKILL_MD.indexOf('#### 6.3 Git i branch'))
+  const krok = PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.2b Przegląd spójności planu'), PRZEGLAD.indexOf('#### 6.4 Pliki zadania'))
   assert.match(krok, /Każdy plan, także Lekki, przechodzi przegląd spójności/)
   assert.match(krok, /narzędziem `Agent` z typem `spojnosc-planu`, po jednym agencie na fazę planu/)
   assert.match(krok, /pokazujesz operatorowi po jednej narzędziem `AskUserQuestion`[^.]*rekomendacja jako pierwsza opcja/)
   assert.match(krok, /aż każda faza ma wynik „brak otwartych pozycji”/)
   assert.match(krok, /plan\.mjs spojnosc docs\/plans\/<plik>\.md --zapisz --fazy <wszystkie fazy po przecinku> --otwarte 0/)
   assert.ok(SKILL_MD.indexOf('#### 6.2 Walidacja planu skryptem') < SKILL_MD.indexOf('#### 6.2b'), 'przegląd po zielonym sprawdz')
-  assert.match(SKILL_MD, /plan techniczny, zapis przeglądu spójności `docs\/plans\/<plik>\.spojnosc\.json`/)
-  assert.match(SKILL_MD, /Wynik ma dziewięć pozycji/)
-  assert.match(SKILL_MD, /- `spojnosc` — przegląd spójności planu \(6\.2b\)[^\n]*`ok: false` zatrzymuje start/)
-  assert.match(SKILL_MD, /^ {3}- Spójność: <OK \(fazy: …\) \/ OK z zastrzeżeniem: [^\n]*\/ powod → STOP>$/m)
+  assert.match(PRZEGLAD, /plan techniczny, zapis przeglądu spójności `docs\/plans\/<plik>\.spojnosc\.json`/)
+  assert.match(PRZEGLAD, /Wynik ma dziewięć pozycji/)
+  assert.match(PRZEGLAD, /- `spojnosc` — przegląd spójności planu \(6\.2b\)[^\n]*`ok: false` zatrzymuje start/)
+  assert.match(PRZEGLAD, /^ {3}- Spójność: <OK \(fazy: …\) \/ OK z zastrzeżeniem: [^\n]*\/ powod → STOP>$/m)
   const agent = readFileSync(join(REPO, '.claude/agents/spojnosc-planu.md'), 'utf8')
   assert.match(agent, /^name: spojnosc-planu$/m)
   assert.match(agent, /Planu nie zmieniasz\./)
@@ -327,14 +332,14 @@ test('SKILL.md 6.2b: przegląd spójności każdej fazy, pytania do operatora, p
 // Analiza vibersi audyt-paczki-1-2 (decyzje operatora 2026-11-13): czytania faz w bramce, pytania techniczne paczka, stale
 // polecenie recenzenta z tura, limit tur, rozmiar IU przed 6.2b i decyzje startowe we frontmatterze.
 test('SKILL.md 6.2b i agent: czytania faz, paczka technicznych do 5, oznaczenia decyzji, stałe polecenie, limit tur, zamknięcie za zgodą', () => {
-  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 6.2b Przegląd spójności planu'), SKILL_MD.indexOf('#### 6.3 Git i branch'))
+  const krok = PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.2b Przegląd spójności planu'), PRZEGLAD.indexOf('#### 6.4 Pliki zadania'))
   assert.match(krok, /--faza \$f --czytanie/)
   assert.match(krok, /--faza <N> --czysta/)
   assert.match(krok, /„Przegląd spójności fazy <N> planu `docs\/plans\/<plik>\.md`, tura <T>\.” Polecenie ma tylko to zdanie/)
   assert.match(krok, /Faza ma najwyżej trzy tury\./)
   assert.match(krok, /Flagi `--bez-czytania` nie używasz dla fazy, która ma mniej niż trzy tury\./)
   assert.ok(krok.indexOf('Decyzje o podziale dużych IU') > 0, 'podział IU przed przeglądem')
-  assert.match(SKILL_MD, /`ok: true` z niepustym `zastrzezenie`/)
+  assert.match(PRZEGLAD, /`ok: true` z niepustym `zastrzezenie`/)
   const agent = readFileSync(join(REPO, '.claude/agents/spojnosc-planu.md'), 'utf8')
   assert.match(agent, /^model: inherit$/m)
   assert.match(agent, /--faza <N> --roznica/)
@@ -361,15 +366,15 @@ test('SKILL.md 3.3, 0.6, 1.3, 1.6 i szablon: pole Rozmiar jako warunek IU ponad 
 // Analiza vibersi audyt-b3 (decyzja operatora 2026-11-17): 28 pytan w 7 turach, kazda odpowiedz = rekomendacja. Sesja nanosi
 // rekomendacje sama, pyta tylko o wyjatki, uogolnia powtorki, a liste przyjetych pokazuje w handoffie.
 test('SKILL.md 6.2b i agent: sesja nanosi rekomendacje sama, operator dostaje wyjątki, lista „Przyjąłem sam” w handoffie', () => {
-  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 6.2b Przegląd spójności planu'), SKILL_MD.indexOf('#### 6.3 Git i branch'))
+  const krok = PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.2b Przegląd spójności planu'), PRZEGLAD.indexOf('#### 6.4 Pliki zadania'))
   assert.match(krok, /Rekomendację recenzenta nanosisz do planu sam, bez pytania, z oznaczeniem `\(przyjęte przez sesję RRRR-MM-DD\)`/)
   assert.match(krok, /Do operatora idzie tylko pozycja z polem `Decyduje: operator` albo taka, w której sam widzisz jeden z trzech wyjątków/)
   assert.match(krok, /zapisujesz w Podejściu jedną regułę ogólną/)
   assert.match(krok, /czwartego czytania nie zapisujesz/)
-  assert.doesNotMatch(SKILL_MD, /Pokaż po kolei|przyjęte zbiorczo|Zamykamy bez czytania/)
+  assert.doesNotMatch(`${SKILL_MD}\n${PRZEGLAD}`, /Pokaż po kolei|przyjęte zbiorczo|Zamykamy bez czytania/)
   const metoda = SKILL_MD.slice(SKILL_MD.indexOf('## Metoda interakcji'), SKILL_MD.indexOf('## Opis feature'))
   assert.match(metoda, /rekomendację recenzenta sesja nanosi do planu sama/)
-  assert.match(SKILL_MD, /sekcję „Przyjąłem sam \(do przejrzenia\)”[^\n]*„zmień punkt N na …”/)
+  assert.match(PRZEGLAD, /sekcję „Przyjąłem sam \(do przejrzenia\)”[^\n]*„zmień punkt N na …”/)
   const agent = readFileSync(join(REPO, '.claude/agents/spojnosc-planu.md'), 'utf8')
   assert.match(agent, /\*\*Brak opisu to nie sprzeczność\.\*\*/)
   assert.match(agent, /^- Decyduje: <sesja \| operator \(zakres \| odstępstwo \| brak rekomendacji\)>$/m)
@@ -385,7 +390,9 @@ test('1.1: mapa kodu zapisana przez agenta, a sesja nie czyta kodu drugi raz', (
   assert.match(krok, /najwyżej trzy pliki na fazę planu\. Nie używasz `cat` na całych plikach/)
   assert.match(krok, /poniżej 300 tys\. tokenów \(`subagent_tokens` w jego wyniku\), dostaje pytanie narzędziem `SendMessage`/)
   assert.ok(SKILL_MD.indexOf('#### 0.7 Slug') < SKILL_MD.indexOf('#### 1.1'), 'slug przed badaniami: folder -badania i -figma mają tę samą nazwę')
-  assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 6.5'), SKILL_MD.indexOf('#### 6.6')), /`docs\/plans\/<feature-slug>-badania\/`/)
+  for (const krokCommitu of [SKILL_MD.slice(SKILL_MD.indexOf('#### 6.2a'), SKILL_MD.indexOf('#### 6.2b')), PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.5'), PRZEGLAD.indexOf('#### 6.6'))]) {
+    assert.match(krokCommitu, /`docs\/plans\/<feature-slug>-badania\/`/)
+  }
   assert.doesNotMatch(SKILL_MD, /przeczytaj go ponownie/)
 })
 
@@ -449,7 +456,7 @@ test('podział zadania: szkic drugiego na dysku, linia w odlozone.md czytelna dl
   assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 0.2'), SKILL_MD.indexOf('#### 0.3')), /references\/podzial-zadania\.md`, sekcja „Planowanie drugiego zadania”/)
   assert.match(podzial, /^## Planowanie drugiego zadania$/m)
   assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 0.7'), SKILL_MD.indexOf('### Faza 1')), /Planujesz drugie zadanie ze szkicu → slug z jego pola `feature_slug:`/)
-  assert.match(SKILL_MD.slice(SKILL_MD.indexOf('## Format wyjściowy')), /\/dev-plan docs\/plans\/<feature-slug>-badania\/drugie-zadanie\.md/)
+  assert.match(PRZEGLAD.slice(PRZEGLAD.indexOf('## Format wyjściowy')), /\/dev-plan docs\/plans\/<feature-slug>-badania\/drugie-zadanie\.md/)
   // Luki z niezaleznej oceny paczki B: plan pierwszego zadania brany za wznowienie, cudze blokery startu, makiety drugiego zadania.
   assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 0.1'), SKILL_MD.indexOf('#### 0.2')), /drugie-zadanie\.md`\)[^\n]*→ pomijasz 0\.1 i idziesz do 0\.2/)
   assert.match(podzial, /traci marker `\[blokuje: …\]`, także `\[blokuje: planowanie\]`/)
@@ -457,4 +464,54 @@ test('podział zadania: szkic drugiego na dysku, linia w odlozone.md czytelna dl
   assert.match(readFileSync(join(SKILL, 'references/kontekst-designerski.md'), 'utf8'), /ekranów drugiego nie pobierasz i nie pytasz o ich linki/)
   const mapa = readFileSync(join(SKILL, 'references/mapa-kodu.md'), 'utf8')
   assert.match(mapa, /Poprzednia mapa, gdy polecenie podaje jej ścieżkę[^\n]*git diff --stat/)
+})
+
+// Znalezisko 70, część 2: 22 raporty przeglądu spójności dobiły sesję planowania (838 tys. na starcie przeglądu), a plan leżał
+// niezacommitowany na main. Przegląd takiego planu robi nowa sesja z samego polecenia, bez wywołania skilla.
+test('przekazanie przeglądu: warunki w 6.2b, commit roboczy przed przeglądem, to samo polecenie w skillu i w pliku kroków', () => {
+  const faza6 = SKILL_MD.slice(SKILL_MD.indexOf('### Faza 6'))
+  assert.ok(faza6.indexOf('docs: plan roboczy <zadanie>') < faza6.indexOf('#### 6.2b'), 'plan w commicie, zanim ruszy przegląd')
+  const krok = faza6.slice(faza6.indexOf('#### 6.2b'), faza6.indexOf('#### 6.4'))
+  assert.match(krok, /pomiar kontekstu z hooka `kontekst-sesji` \(50% okna albo więcej\) albo ta sesja napisała plan, który ma pole `rozmiar_zadania`/)
+  assert.match(krok, /Recenzentów wtedy nie uruchamiasz i pliku referencji nie czytasz/)
+  assert.match(krok, /\*\*W pozostałych przypadkach\*\* przeczytaj teraz `references\/przeglad-i-zadanie\.md`/)
+  const polecenie = (/** @type {string} */ t) => /^```text\n(Przeczytaj `\.claude\/skills\/dev-plan\/references\/przeglad-i-zadanie\.md`[^\n]+)\n```$/m.exec(t)?.[1]
+  assert.ok(polecenie(krok))
+  assert.equal(polecenie(PRZEGLAD), polecenie(krok), 'druga sesja przekazuje dalej tym samym poleceniem')
+  assert.match(polecenie(krok) ?? '', /od kroku 6\.2b\. Nie czytasz całego planu ani kodu\./)
+  assert.doesNotMatch(polecenie(krok) ?? '', /\/dev-plan /, 'wywołany skill wchodzi do kontekstu w całości')
+})
+
+test('kroki 6.2b–6.7 mają jedno źródło: w SKILL.md zostają numery i odsyłacz, treść jest w pliku kroków', () => {
+  for (const naglowek of ['#### 6.2b Przegląd spójności planu', '#### 6.4 Pliki zadania', '#### 6.5 Commit inicjalny', '#### 6.6 Bramka gotowości', '#### 6.7 Handoff']) {
+    assert.ok(SKILL_MD.includes(`\n${naglowek}\n`), `SKILL.md: ${naglowek} (numer cytują skrypty i workflowy)`)
+    assert.ok(PRZEGLAD.includes(`\n${naglowek}\n`), `plik kroków: ${naglowek}`)
+  }
+  for (const fraza of ['--czytanie', 'plan.mjs generuj <', 'Wynik ma dziewięć pozycji', '🚦 Bramka gotowości']) assert.ok(!SKILL_MD.includes(fraza), fraza)
+})
+
+test('nowa sesja przeglądu: bez skilla i całego planu, stan ze skryptu, pozycje z przerwanej tury zapisane na dysku', () => {
+  const start = PRZEGLAD.slice(PRZEGLAD.indexOf('## Start w nowej sesji'), PRZEGLAD.indexOf('## Przekazanie w środku przeglądu'))
+  assert.match(start, /Skilla `\/dev-plan` nie wywołujesz/)
+  assert.match(start, /Planu ani kodu nie czytasz w całości/)
+  assert.match(start, /„Decydujesz sam, bez pytań”, obowiązuje tryb bez pytań/)
+  const srodek = PRZEGLAD.slice(PRZEGLAD.indexOf('## Przekazanie w środku przeglądu'), PRZEGLAD.indexOf('## Kroki'))
+  assert.match(srodek, /`docs\/plans\/<feature-slug>-badania\/przeglad-spojnosci\.md`, bo zapis czytania zużył turę/)
+  assert.match(srodek, /z tym samym numerem tury i bez `--czytanie`/)
+  const wznowienie = SKILL_MD.slice(SKILL_MD.indexOf('#### 0.1'), SKILL_MD.indexOf('#### 0.2'))
+  // Świeża sesja z gotowym planem robi przegląd sama: warunek pola odsyłałby ją w kółko do kolejnej sesji.
+  assert.match(wznowienie, /plan, który czeka tylko na przegląd[^\n]*więc przegląd robi sama[^\n]*`zapisany: null`[^\n]*albo `ok: true`/)
+  assert.match(start, /`ok: true` i brak `docs\/active\/<zadanie>\/` → przegląd jest skończony, zaczynasz od 6\.4/)
+  assert.match(start, /pole `stanFaz`[^\n]*fazy `czysta` nie czytasz ponownie/)
+  // `odswiez` porównuje plan z HEAD: poprawka zacommitowana przed nim nie trafiała do pliku zadań.
+  for (const t of [srodek, SKILL_MD.slice(SKILL_MD.indexOf('#### 6.2a'), SKILL_MD.indexOf('#### 6.2b'))]) {
+    assert.match(t, /Zadanie w toku \(istnieje `docs\/active\/<zadanie>\/`\) → przed commitem[^\n]*`plan\.mjs odswiez docs\/active\/<zadanie> --zapisz`/)
+  }
+  assert.match(PRZEGLAD, /`--nazwa <zadanie>` jest obowiązkowe, gdy nazwa z gałęzi/)
+})
+
+test('Faza 4: plik w docs/plans/ jest jedyną kopią roboczą planu', () => {
+  const krok = SKILL_MD.slice(SKILL_MD.indexOf('### Faza 4'), SKILL_MD.indexOf('### Faza 5'))
+  assert.match(krok, /\*\*Plik w `docs\/plans\/` jest jedyną kopią roboczą planu\.\*\*/)
+  assert.match(krok, /odświeżasz plik w repo po każdej partii zmian i przed każdym czekaniem/)
 })

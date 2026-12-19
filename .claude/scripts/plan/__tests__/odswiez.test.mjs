@@ -310,7 +310,8 @@ test('skill /dev-plan: zmiana planu po starcie idzie przez odswiez, stanu przebi
   assert.match(wznowienie, /przenosisz do pliku zadań przez `node \.claude\/scripts\/plan\/plan\.mjs odswiez docs\/active\/<zadanie>`: najpierw bez `--zapisz` \(lista zmian\), potem z `--zapisz`/)
   assert.match(wznowienie, /`--od <commit sprzed zmiany>`, gdy zmiana planu jest już w commicie/)
   assert.match(wznowienie, /`\.autopilot-state\.json` nie edytujesz ani ty, ani skrypt\./)
-  assert.match(skill, /odmowa z powodu przebiegu \(stan autopilota, raport review, odhaczone pozycje, wpisy dziennika\) → zmiana planu idzie przez `plan\.mjs odswiez` \(0\.1\)/)
+  const kroki = readFileSync(resolve(KATALOG, '../../../skills/dev-plan/references/przeglad-i-zadanie.md'), 'utf8')
+  assert.match(kroki, /odmowa z powodu przebiegu \(stan autopilota, raport review, odhaczone pozycje, wpisy dziennika\) → zmiana planu idzie przez `plan\.mjs odswiez` \(`SKILL\.md` 0\.1\)/)
 })
 
 test('generuj --nadpisz przy zadaniu z przebiegiem wskazuje odswiez; uzycie CLI wymienia polecenie', (t) => {

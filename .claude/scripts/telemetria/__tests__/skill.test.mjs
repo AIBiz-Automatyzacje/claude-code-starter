@@ -2,10 +2,11 @@
 // Granica epizodu: nastepny skill albo koniec pliku — NIE pierwsza wiadomosc typu user (koszt_skilli.py konczyl dev-plan
 // na powrocie subagenta w 7/19 epizodow, dev-prep na pierwszej odpowiedzi operatora w 8/15).
 
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { SESJA_BEZ_SKILLA, epizodySesji, rekordSkilla, scalEpizody } from '../skill.mjs'
+import { PRZEGLAD_PLANU, SESJA_BEZ_SKILLA, epizodySesji, rekordSkilla, scalEpizody } from '../skill.mjs'
 
 /** @param {string} uuid @param {string | unknown[]} content @param {Record<string, unknown>} [inne] */
 const user = (uuid, content, inne = {}) => ({ type: 'user', uuid, timestamp: '2026-09-20T10:00:00.000Z', message: { content }, ...inne })
@@ -285,6 +286,45 @@ test('/clear zamyka epizod; praca po nim = „sesja glowna bez skilla”; po_cle
   assert.equal(bezSkilla.skill, SESJA_BEZ_SKILLA)
   assert.deepEqual([...bezSkilla.odpowiedzi.keys()], ['a2'])
   assert.equal(rekordSkilla(epizod('dev-plan'), () => 0).po_clear, false)
+})
+
+test('czysty_start: skill jako pierwsza praca sesji albo po /clear; po odpowiedzi modelu i z narzedzia Skill — nie', () => {
+  const komenda = (/** @type {string} */ n) => `<command-name>/${n}</command-name>`
+  const wpisy = [
+    user('o1', komenda('model')),
+    user('o2', komenda('dev-prep')),
+    asystent('a1', 10),
+    user('o3', komenda('dev-plan')),
+    asystent('a2', 20),
+    user('c1', komenda('clear')),
+    user('o4', komenda('dev-smoke')),
+    asystent('a3', 30),
+    user('o5', 'zapisz wnioski'),
+    asystent('a4', 40, [{ type: 'tool_use', id: 't2', name: 'Skill', input: { skill: 'dev-compound' } }]),
+    asystent('a5', 50),
+  ]
+  const starty = Object.fromEntries(epizodySesji(wpisy, 's').map((e) => [e.skill, rekordSkilla(e, () => 0).czysty_start]))
+  assert.deepEqual(starty, { 'dev-prep': true, 'dev-plan': false, 'dev-smoke': true, 'dev-compound': false })
+  // Rozmowa przed skillem to tez wczesniejsza praca, choc nie ma epizodu.
+  const [poRozmowie] = epizodySesji([user('o1', 'sprawdz mi cos'), asystent('a1', 10), user('o2', komenda('dev-plan')), asystent('a2', 20)], 's')
+  assert.equal(rekordSkilla(poRozmowie, () => 0).czysty_start, false)
+})
+
+test('przeglad planu w nowej sesji: wiadomosc przekazania otwiera epizod dev-plan:przeglad do wywolania Workflow', () => {
+  const skill = readFileSync(new URL('../../../skills/dev-plan/SKILL.md', import.meta.url), 'utf8')
+  const polecenie = /^```text\n(Przeczytaj [^\n]+)\n```$/m.exec(skill)?.[1] ?? ''
+  const [e, ...reszta] = epizodySesji([
+    user('o1', polecenie),
+    asystent('a1', 70, [{ type: 'tool_use', id: 'r1', name: 'Agent', input: { subagent_type: 'spojnosc-planu' } }]),
+    user('o2', 'start'),
+    asystent('a2', 80, [{ type: 'tool_use', id: 'w1', name: 'Workflow' }]),
+    asystent('a3', 90),
+  ], 's')
+  assert.equal(e?.skill, PRZEGLAD_PLANU)
+  assert.deepEqual([...(e?.odpowiedzi.keys() ?? [])], ['a1', 'a2'], 'praca po starcie autopilota to nie przeglad')
+  assert.equal(rekordSkilla(e, () => 0).czysty_start, true)
+  assert.deepEqual(reszta.map((x) => x.skill), [])
+  assert.deepEqual(epizodySesji([user('o1', 'co robi .claude/skills/dev-plan/references/przeglad-i-zadanie.md?'), asystent('a1', 10)], 's'), [])
 })
 
 // Recenzja S4 (F1): zroastuj-mnie wolany narzedziem prowadzi dialog (Nawykometr 540559b7: 18 odpowiedzi i 7 wiadomosci
