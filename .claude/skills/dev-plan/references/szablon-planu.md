@@ -6,7 +6,7 @@ Plan ma frontmatter i sekcje poniżej. Sekcje opcjonalne pomijasz, gdy nic nie w
 
 | Sekcja | Zawartość | Kiedy |
 |---|---|---|
-| frontmatter | `title`, `type`, `status: active`, `date`, `origin`, `design_md`, `figma_spec`, `figma_screens`, `operator_prep`, `glebokosc`, `research_zewnetrzny`, `dotyka_ui`, `mapa_kodu` | zawsze; `design_md`…`operator_prep` jako ścieżka albo `null` / `{}`; `mapa_kodu` ze ścieżką mapy z 1.1, bez mapy pole pomijasz; trzy decyzje startowe zawsze wypełnione (opis niżej) |
+| frontmatter | `title`, `type`, `status: active`, `date`, `origin`, `design_md`, `figma_spec`, `figma_screens`, `operator_prep`, `glebokosc`, `research_zewnetrzny`, `dotyka_ui`, `mapa_kodu`, `rozmiar_zadania` | zawsze; `design_md`…`operator_prep` jako ścieżka albo `null` / `{}`; `mapa_kodu` ze ścieżką mapy z 1.1 (dwie mapy: ścieżka folderu `-badania/`), bez mapy pole pomijasz; trzy decyzje startowe zawsze wypełnione, `rozmiar_zadania` tylko ponad 6 faz albo 24 IU (opis niżej) |
 | `## Przegląd` | co się zmienia i dlaczego; pierwszy akapit trafia do celu zadania | zawsze |
 | `## Ujęcie problemu` | problem użytkownika lub biznesu, odwołanie do źródła | zawsze |
 | `## Śledzenie wymagań` | lista `- R1. …` | zawsze |
@@ -33,6 +33,8 @@ Trzy pola są źródłem prawdy dla decyzji z początku planowania; zdanie w ses
 | `glebokosc` | `Lekka` \| `Standardowa` \| `Głęboka` | 0.6 |
 | `research_zewnetrzny` | `"tak — <powód jednym zdaniem>"` albo `"nie — <powód jednym zdaniem>"` | 1.3 |
 | `dotyka_ui` | `tak` \| `nie` (klasyfikacja z kroku A; IU do buildera UI albo fullstack przy `nie` daje uwagę) | 1.6 |
+
+Plan ponad 6 faz albo ponad 24 IU dostaje czwarte pole, gdy operator świadomie zostawia jedno zadanie (3.3): `rozmiar_zadania: "jedno zadanie (<F> faz, <N> IU) — <powód>"`. Liczby są z chwili decyzji: bez pola `sprawdz` daje błąd, a gdy plan urośnie ponad nie — uwagę. Mniejszy plan pola nie ma.
 
 Plan zadania, które już ma `docs/active/<zadanie>/` (zaplanowane przed tymi polami), dostaje przy ich braku tylko uwagę w bramce gotowości i w `plan.mjs odswiez`.
 

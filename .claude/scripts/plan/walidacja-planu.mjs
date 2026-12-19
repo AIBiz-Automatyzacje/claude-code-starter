@@ -310,12 +310,67 @@ export function rozmiarIu(jednostki, opcje = {}) {
   return w
 }
 
+// Znalezisko 69 (vibersi „prawne i poprawki”): 11 faz i 40 IU w jednym zadaniu doprowadzily sesje planowania do limitu kontekstu,
+// a najwiekszy wczesniejszy plan vibersi (etap 5: 6 faz, 24 IU) zamknal sie w 417 tys. tokenow. Wieksze zadanie dzielimy na dwa;
+// jedno zostaje tylko z jawna decyzja we frontmatterze.
+const PROG_FAZ_ZADANIA = 6
+const PROG_IU_ZADANIA = 24
+// Powod zaczynajacy sie od `<` to placeholder wzoru wklejony bez uzupelnienia.
+const DECYZJA_ZADANIA = /^jedno zadanie\s*\(([^)]*)\)\s*[—–-]\s*[^\s<]/i
+
+/**
+ * Pole frontmattera `rozmiar_zadania: "jedno zadanie (<F> faz, <N> IU) — <powod>"`; liczby z chwili decyzji, w dowolnej kolejnosci.
+ * @param {string} tresc @returns {{ fazy: number, iu: number } | null} null = zapis nieczytelny (bez liczb, bez powodu, inna decyzja)
+ */
+function decyzjaZadania(tresc) {
+  const nawias = DECYZJA_ZADANIA.exec(tresc)?.[1] ?? ''
+  const fazy = /(\d+)\s*faz/i.exec(nawias)
+  const iu = /(\d+)\s*IU\b/i.exec(nawias)
+  return fazy && iu ? { fazy: Number(fazy[1]), iu: Number(iu[1]) } : null
+}
+
+/**
+ * @param {{ fazy: number, iu: number, decyzja: string | null }} zadanie liczba faz i IU planu, pole `rozmiar_zadania` frontmattera
+ * @param {{ zadanieWToku?: boolean }} [opcje] zadanieWToku: plan zadania, ktore juz istnieje — zawsze uwaga, bo blad zatrzymalby
+ *   kazda zmiane planu po STOP-ie (odswiez) i bramke gotowosci
+ * @returns {Wynik} blad na zadanie powyzej PROG_FAZ_ZADANIA faz albo PROG_IU_ZADANIA jednostek bez decyzji (albo z nieczytelnym
+ *   polem); uwaga na zadanie ponad progiem z decyzja, na przyrost ponad liczby z decyzji i na zbedne pole pod progiem
+ */
+export function rozmiarZadania({ fazy, iu, decyzja }, opcje = {}) {
+  /** @type {Wynik} */
+  const w = { bledy: [], uwagi: [] }
+  const bezDecyzji = opcje.zadanieWToku ? w.uwagi : w.bledy
+  const ponad = fazy > PROG_FAZ_ZADANIA || iu > PROG_IU_ZADANIA
+  const opis = `zadanie: fazy ${fazy}, IU ${iu} (próg: ${PROG_FAZ_ZADANIA} faz i ${PROG_IU_ZADANIA} IU)`
+  const wzor = `rozmiar_zadania: "jedno zadanie (${fazy} faz, ${iu} IU) — <powód>"`
+  const zapis = decyzja ? decyzjaZadania(decyzja) : null
+  if (decyzja && !zapis && !ponad) {
+    w.uwagi.push(`frontmatter: rozmiar_zadania „${decyzja.slice(0, 80)}” — plan mieści się w progu (${PROG_FAZ_ZADANIA} faz i ${PROG_IU_ZADANIA} IU), usuń pole (dev-plan 3.3)`)
+    return w
+  }
+  if (decyzja && !zapis) {
+    bezDecyzji.push(`frontmatter: rozmiar_zadania „${decyzja.slice(0, 80)}” — zapis ${wzor} (liczby z chwili decyzji i powód; dev-plan 3.3)`)
+    return w
+  }
+  if (ponad && !zapis) {
+    bezDecyzji.push(`${opis} bez decyzji o rozmiarze — podziel je na dwa zadania na granicy fazy, po której aplikacja działa,`
+      + ` albo zapisz we frontmatterze ${wzor} (dev-plan 3.3)`)
+    return w
+  }
+  if (ponad) w.uwagi.push(`${opis}, decyzja „jedno zadanie” — planowanie i przegląd spójności takiego zadania zajmują większość kontekstu sesji`)
+  if (zapis && (zapis.fazy < fazy || zapis.iu < iu)) {
+    w.uwagi.push(`zadanie urosło od decyzji o rozmiarze (fazy ${zapis.fazy} → ${fazy}, IU ${zapis.iu} → ${iu}) — oceń podział od nowa`
+      + ' i zaktualizuj liczby w polu rozmiar_zadania (dev-plan 3.3)')
+  }
+  return w
+}
+
 /**
  * @param {Plan} plan sparsowany plan techniczny
  * @param {string} projekt katalog projektu (sciezki planu sa wzgledne wobec niego)
  * @param {{ wzgledemRepo?: boolean, zadanieWToku?: boolean }} [opcje] wzgledemRepo=false: bez regul budzetu i importerow wobec
  *   stanu repo (bramka po fazie 1); zadanieWToku: plan zadania, ktore juz ma docs/active/ (bramka gotowosci, odswiez) — brak
- *   decyzji startowych i decyzji o rozmiarze IU to uwagi, nie bledy (zadania zaplanowane przed tymi regulami)
+ *   decyzji startowych i decyzji o rozmiarze IU albo zadania to uwagi, nie bledy (zadania zaplanowane przed tymi regulami)
  * @returns {Wynik}
  */
 export function sprawdzPlan(plan, projekt, opcje = {}) {
@@ -345,9 +400,11 @@ export function sprawdzPlan(plan, projekt, opcje = {}) {
   sprawdzBudzet(jednostki, projekt, w, opcje.wzgledemRepo !== false)
   if (opcje.wzgledemRepo !== false) w.uwagi.push(...uwagiImporterow(jednostki, projekt))
   w.uwagi.push(...uwagiRozmiaruFaz(plan.fazy))
-  const rozmiar = rozmiarIu(jednostki, opcje)
-  w.bledy.push(...rozmiar.bledy)
-  w.uwagi.push(...rozmiar.uwagi)
+  const zadanie = { fazy: plan.fazy.length, iu: jednostki.length, decyzja: poleTekstowe(plan, 'rozmiar_zadania') }
+  for (const rozmiar of [rozmiarIu(jednostki, opcje), rozmiarZadania(zadanie, opcje)]) {
+    w.bledy.push(...rozmiar.bledy)
+    w.uwagi.push(...rozmiar.uwagi)
+  }
   w.uwagi.push(...uwagiRejestru(plan, jednostki))
   const makiety = sprawdzMakiety(plan, jednostki, projekt)
   w.bledy.push(...makiety.bledy)

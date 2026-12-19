@@ -33,6 +33,7 @@ Checklista znaleziona w 0.3 jest dziennikiem ustaleń operatora — uzupełniasz
 
 - pozycje `[x]` zostają bez zmian (z wartościami i datami);
 - pozycje nieodhaczone dostają numer blokowanej fazy przez **podmianę markera**: `**[blokuje: planowanie]**` → `**[blokuje: faza 2]** (IU-3)`; pozycja bez markera dostaje `**[blokuje: faza N]**`; treść zostaje;
+- po podziale na dwa zadania (3.3) pozycja potrzebna tylko drugiemu traci każdy marker `[blokuje: …]` i dostaje dopisek `(drugie zadanie)`; marker z numerem fazy nada jej plan drugiego zadania;
 - pozycje wynikające z konkretnych IU, których tam nie ma (nowy klucz w `.env.example`, sekret Edge Function, środowisko E2E), dopisujesz do właściwej sekcji („Konta, konsole, sekrety” / „Assety i treści” / nowa „Środowisko E2E”);
 - układ sekcji i nagłówek zostają; pod nagłówkiem jedna linia: `Uzupełnione przez /dev-plan YYYY-MM-DD — pozycje z Implementation Units oznaczone numerem blokowanej fazy.` (data z `date +%F`).
 

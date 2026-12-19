@@ -193,6 +193,11 @@ test('faza: poziom naglowka, Zależy od i Równolegle z — placeholder szablonu
   assert.deepEqual(p.fazy.map((f) => [f.numer, f.poziom, f.zalezyOd, f.rownolegleZ]), [[1, 2, 'Brak', ''], [2, 3, 'Faza 1', 'Faza 3']])
 })
 
+test('frontmatter: # w cudzyslowie to tresc, a za cudzyslowem i bez niego komentarz', () => {
+  const fm = parsujPlan(['---', 'a: "nie — zob. PR #12 i #13"', 'b: "wartosc" # komentarz', 'c: wartosc # komentarz', "d: 'x #1'", 'e: ""', '---', ''].join('\n')).frontmatter
+  assert.deepEqual(fm, { a: 'nie — zob. PR #12 i #13', b: 'wartosc', c: 'wartosc', d: 'x #1', e: '' })
+})
+
 test('frontmatter: pusta wartosc i ~ to null, mapa tylko z wcietymi kluczami pod spodem', () => {
   const p = parsujPlan(plan('', 'design_md:\nfigma_spec: ~\nfigma_screens:\n  lista: ./docs/a.png\noperator_prep:\norigin: docs/b/x-requirements.md#etap-2'))
   assert.deepEqual([poleTekstowe(p, 'design_md'), poleTekstowe(p, 'figma_spec'), poleTekstowe(p, 'operator_prep')], [null, null, null])

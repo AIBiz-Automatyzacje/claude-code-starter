@@ -56,6 +56,8 @@ Koszt: w etapie 3 vibersi `/dev-plan` ruszył po `/dev-prep` z 215k kontekstu, c
 
 #### 0.1 Wznowienie
 
+Wejście to szkic drugiego zadania (`docs/plans/*-badania/drugie-zadanie.md`) albo opis, który do takiego szkicu pasuje → pomijasz 0.1 i idziesz do 0.2. Świeży plan na ten sam temat jest wtedy planem pierwszego zadania: nie czytasz go i nie aktualizujesz.
+
 - Użytkownik wskazuje istniejący plan albo w `docs/plans/` jest świeży plan na ten temat → przeczytaj go i zapytaj, czy aktualizować w miejscu, czy pisać nowy. Przy aktualizacji zachowaj odhaczone checkboxy.
 - Istnieje `docs/active/<zadanie>/` → to wznowienie zadania. Pokaż stan (`.autopilot-state.json`, `review-faza-N.md`, odhaczone pozycje) i zapytaj, czy tylko poprawić plan techniczny, czy przerwać. Pliki zadania z postępem zostają — `plan.mjs generuj --zapisz --nadpisz` odmawia, gdy zadanie ma przebieg. Zmianę planu technicznego po starcie (decyzja operatora po zatrzymaniu, pozycja przeniesiona do innej jednostki, nowa jednostka w fazie, która jeszcze nie ruszyła) przenosisz do pliku zadań przez `node .claude/scripts/plan/plan.mjs odswiez docs/active/<zadanie>`: najpierw bez `--zapisz` (lista zmian), potem z `--zapisz`. Skrypt nakłada różnicę między planem z `HEAD` (albo `--od <commit sprzed zmiany>`, gdy zmiana planu jest już w commicie) a planem na dysku; odhaczenia i linie dopisane przez przebieg zostają, a pozycja przeniesiona między jednostkami zabiera odhaczenie. Odmowę (nowa pozycja w zbudowanej fazie albo jednostce, zmiana faz, konflikt z linią zmienioną przez przebieg) pokazujesz operatorowi. Konflikt wymienia linie sekcji spoza planu: tę, która jest zmienioną wersją usuwanej pozycji (np. `[E2E]` przestawione przez testera na `[Manual]`), usuwasz za zgodą operatora i uruchamiasz skrypt ponownie; gdy żadna nią nie jest, dodajesz `--pomin-brakujace`. Skrypt można uruchamiać wielokrotnie: zmiany, którą plik zadań już ma, nie dopisuje drugi raz. `.autopilot-state.json` nie edytujesz ani ty, ani skrypt. Przerwany execute odkłada pracę jednostki nieukończonej do schowka gita `autopilot/<zadanie>/faza-N` (drugi STOP tej samej fazy: `#2`, `#3`): to szkic jednostki, która po decyzji operatora powstanie od nowa, więc przed świeżym runem go nie przywracasz. Po zamknięciu fazy (`execute: done` w stanie) usuwasz wpis `git stash drop stash@{<n>}` (numer z `git stash list`) za zgodą operatora. Zmieniona treść planu wymaga ponownego przeglądu spójności (6.2b) zmienionych faz i nowego zapisu, bo bramka gotowości porównuje odcisk planu z zapisem.
 
@@ -66,6 +68,8 @@ Przed pytaniami planistycznymi szukaj dokumentu źródłowego w `docs/brainstorm
 1. requirements doc feature'a `docs/brainstorms/YYYY-MM-DD-<topic>-requirements.md` (wynik `/dev-brainstorm`);
 2. zbiorczy dokument wymagań (`mvp-requirements.md`, roadmapa etapów, PRD) — źródłem jest sekcja pasująca do feature'a plus sekcje decyzji obowiązujących; `origin:` dostaje ścieżkę z kotwicą (`docs/brainstorms/mvp-requirements.md#etap-17`), plan cytuje ID wymagań z tej sekcji;
 3. wymagania podane w requeście (lista poprawek, odpowiedzi interesariusza, wynik audytu) — nadaj im stabilne ID (R1…) i przenieś do „Śledzenie wymagań”.
+
+**Drugie zadanie po podziale.** Wejście `docs/plans/<pierwsze zadanie>-badania/drugie-zadanie.md` (albo taki szkic pasujący do opisu: glob `docs/plans/*-badania/drugie-zadanie.md`) → przeczytaj `references/podzial-zadania.md`, sekcja „Planowanie drugiego zadania”: szkic wskazuje dokument źródłowy, zakres wymagań, slug i poprzednią mapę kodu.
 
 **Długi dokument źródłowy.** Wymagania i checklistę (0.3) czytasz w całości. Każdy inny dokument dłuższy niż 20 tys. znaków (`wc -m`: teksty prawne, raporty, audyty) czytasz przez nagłówki (`grep -n '^#'`) i wskazane fragmenty (Read z `offset` i `limit`). Treść, którą builder przenosi dosłownie (regulamin, polityka prywatności), plan wskazuje ścieżką pliku w repo i nie przepisuje jej. Gdy plan wymaga analizy całej treści, zlecasz ją agentowi `general-purpose`: polecenie podaje ścieżkę i pytania, a wynik wraca jako odpowiedzi z numerami linii.
 
@@ -101,17 +105,24 @@ Bez dokumentu: oceń, czy request wystarcza do planowania technicznego. Niejasno
 
 Pytania „do rozwiązania przed planowaniem” ze źródła przejrzyj po kolei. Przenieś do pracy planistycznej te, które są techniczne, architektoniczne lub badawcze; pytanie zmieniające zachowanie produktu, zakres lub kryteria sukcesu zostaje blokerem. Prawdziwe blokery pokaż i zapytaj: wrócić do `/dev-brainstorm` czy zamienić je w jawne założenia. Z nierozwiązanym blokerem planu nie piszesz.
 
-#### 0.6 Głębokość planu
+#### 0.6 Głębokość planu i szkic faz
 
 - **Lekka** — mała, dobrze ograniczona praca, niska niejednoznaczność; zwykle 2–4 IU w jednej fazie.
-- **Standardowa** — zwykły feature albo ograniczony refactor z kilkoma decyzjami; 3–6 IU w 2–3 fazach.
-- **Głęboka** — praca przekrojowa, strategiczna, wysokiego ryzyka albo bardzo niejednoznaczna; 4–8 IU w 3–6 fazach.
+- **Standardowa** — zwykły feature albo ograniczony refactor z kilkoma decyzjami; zwykle 4–8 IU w 2–3 fazach.
+- **Głęboka** — praca przekrojowa, strategiczna, wysokiego ryzyka albo bardzo niejednoznaczna; zwykle 9–24 IU w 3–6 fazach.
+
+**Sufit jednego zadania: 6 faz i 24 IU.** Układ ponad to dwa zadania, nie większa Głęboka (vibersi „prawne i poprawki”: 11 faz i 40 IU zapełniły kontekst sesji planowania, zanim skończył się przegląd spójności).
 
 Niejasna głębokość → jedno celowane pytanie. Decyzję ogłaszasz jednym zdaniem z powodem, a źródłem prawdy jest pole frontmattera planu `glebokosc: Lekka | Standardowa | Głęboka` (`references/szablon-planu.md`, „Decyzje startowe”); `plan.mjs sprawdz` odrzuca plan bez niego.
 
+**Szkic faz.** Zanim ruszą badania (Faza 1), wypisz jednym akapitem przewidywane fazy: grupy wymagań z ID, w kolejności zależności, z samego źródła i checklisty, bez zaglądania do kodu. Liczysz fazy szkicu, nie wymagania: 19 wymagań dało raz 14 IU, a raz 40. Szkic do 6 faz → idziesz dalej. Szkic ponad 6 faz → przeczytaj `references/podzial-zadania.md`, potnij szkic według niego i zadaj `AskUserQuestion`: „To zadanie wychodzi na <F> faz, a jedno zadanie mieści 6. Dzielimy?”, z obiema częściami w pytaniu.
+
+- `Podziel na dwa zadania` (rekomendowane) — zapisujesz szkic drugiego zadania. Badania, pytania i plan obejmują od teraz tylko pierwsze zadanie.
+- `Jedno zadanie — świadomie` — badania kodu dzielisz na dwóch agentów (1.1), a decyzję z powodem zapisujesz w 3.3 bez drugiego pytania.
+
 #### 0.7 Slug i folder badań
 
-Ustal teraz `<feature-slug>`; użyjesz go bez zmian w 1.1 (`docs/plans/<feature-slug>-badania/`), 1.6 (`docs/plans/<feature-slug>-figma/`), 3.1 i 5.2b. Pierwsze trafienie wygrywa:
+Ustal teraz `<feature-slug>`; użyjesz go bez zmian w 1.1 (`docs/plans/<feature-slug>-badania/`), 1.6 (`docs/plans/<feature-slug>-figma/`), 3.1 i 5.2b. Po podziale (0.6) slug nazywa pierwsze zadanie. Planujesz drugie zadanie ze szkicu → slug z jego pola `feature_slug:`, bez szukania dalej. W pozostałych przypadkach pierwsze trafienie wygrywa:
 
 1. Folder makiet z wcześniejszego przebiegu: zrób glob `docs/plans/*-figma/SPEC.md`; folder pasujący do feature'a (ten sam `fileKey` w nagłówku SPEC co w linkach źródła, zbieżna nazwa albo ten sam dokument źródłowy) daje swój slug.
 2. `feature_slug:` z checklisty (0.3).
@@ -126,7 +137,7 @@ Przeczytaj w całości indeks wiedzy projektu `docs/learned-patterns.md` (jeśli
 Przygotuj podsumowanie kontekstu planowania (akapit lub dwa: problem, wymagania, kluczowe decyzje ze źródła albo opis feature'a). Agentów badawczych wołasz narzędziem `Agent` z typem agenta z `.claude/agents/` — nie typem `Explore` z doklejoną definicją agenta w prompcie (definicja doklejona do promptu gubi `model:`, `tools:` i `skills:` z frontmattera).
 
 - **Standardowa i Głęboka** — zawsze, równolegle:
-  - `repo-research-analyst` — prompt: linia `Scope: technology, architecture, patterns, conventions`, pod nią podsumowanie kontekstu i polecenie: „Przeczytaj `.claude/skills/dev-plan/references/mapa-kodu.md` i zapisz mapę według niego do `docs/plans/<feature-slug>-badania/mapa-kodu.md`. Grupy: <grupy wymagań z ID, w kolejności przewidywanych faz>. Inwentarz obecnej wersji: <ścieżka checklisty z polami „Dziś pokazuje” | brak>.” (bez linii `Scope:` agent przegląda też konwencje issues i szablony PR, które planu nie zasilają; pliku `mapa-kodu.md` ze skilla sam nie czytasz);
+  - `repo-research-analyst` — prompt: linia `Scope: technology, architecture, patterns, conventions`, pod nią podsumowanie kontekstu i polecenie: „Przeczytaj `.claude/skills/dev-plan/references/mapa-kodu.md` i zapisz mapę według niego do `docs/plans/<feature-slug>-badania/mapa-kodu.md`. Grupy: <fazy szkicu z 0.6 z ID wymagań, w kolejności>. Inwentarz obecnej wersji: <ścieżka checklisty z polami „Dziś pokazuje” | brak>.” (bez linii `Scope:` agent przegląda też konwencje issues i szablony PR, które planu nie zasilają; pliku `mapa-kodu.md` ze skilla sam nie czytasz). Szkic ponad 6 faz w jednym zadaniu (0.6) → dwóch takich agentów naraz, każdy z połową faz w „Grupy:” i z własnym plikiem: `mapa-kodu.md` i `mapa-kodu-2.md` (jeden agent z 11 fazami doszedł do 738 tys. tokenów); `mapa_kodu:` planu wskazuje wtedy folder `docs/plans/<feature-slug>-badania/`;
   - `learnings-researcher` — prompt: samo podsumowanie kontekstu.
 - **Lekka** — ci sami dwaj agenci tylko przy jednym z warunków:
   - (a) plan wprowadza nową zależność, usługę zewnętrzną, API albo wersję główną biblioteki (porównaj z `package.json` i istniejącymi integracjami);
@@ -196,6 +207,13 @@ Fazy są obowiązkowe na każdej głębokości, bo autopilot wykonuje plan fazam
 - IU z co najmniej 8 scenariuszami testowymi albo 12 plikami to błąd `sprawdz`, dopóki nie ma jawnej decyzji: builder takiej jednostki ma 2–3 razy więcej tur i kontekstu (vibersi etapy 3–5: 10+ plików — tury p50 72 i kontekst 227k wobec 27 i 89k przy 1–3 plikach). Dzielisz ją na granicy zachowania albo warstwy, gdy obie części dają się zreviewować osobno; jednostkę spójną zostawiasz z polem `**Rozmiar:** zostaje w całości (<P> plików, <S> scenariuszy) — <powód>` — wtedy `sprawdz` daje uwagę jak dawniej. Liczby w polu to rozmiar z chwili decyzji: gdy jednostka później urośnie ponad nie (poprawki po przeglądzie dopisują pliki testów do tabel — vibersi audyt-paczki-1-2: IU-9 z 9 do 15 plików), `sprawdz` daje uwagę o przyroście, a ty oceniasz podział od nowa i aktualizujesz liczby. O podziale decydujesz przed przeglądem spójności (6.2b): podział po przeglądzie zmienia fazy i wymaga ich ponownego przeglądu.
 
 Numeracja IU jest ciągła przez cały plan (IU-1, IU-2, …).
+
+**Rozmiar zadania.** Gdy fazy i IU są ułożone, policz je, zanim zaczniesz pisać plan (Faza 4). Ponad 6 faz albo ponad 24 IU → przeczytaj `references/podzial-zadania.md`, potnij układ według niego i zadaj `AskUserQuestion` z liczbami i obiema częściami. Operator wybrał już jedno zadanie w 0.6 → nie pytasz drugi raz, zapisujesz samo pole.
+
+- `Podziel na dwa zadania` (rekomendowane) — zapisujesz szkic drugiego zadania. Teraz piszesz tylko pierwszy plan; drugie zadanie planuje nowa sesja po jego zakończeniu.
+- `Jedno zadanie — świadomie` — frontmatter planu dostaje `rozmiar_zadania: "jedno zadanie (<F> faz, <N> IU) — <powód>"`.
+
+`sprawdz` daje błąd przy planie ponad progiem bez tego pola, a uwagę, gdy plan urośnie ponad jego liczby (poprawki po przeglądzie spójności): wtedy oceniasz podział od nowa i aktualizujesz liczby.
 
 #### 3.4 Pola IU
 
@@ -276,10 +294,10 @@ Plan nie zawiera kodu implementacji (chyba że kształt kodu jest artefaktem des
 #### 5.1 Przegląd przed zapisem
 
 - Plan nie wymyśla zachowań produktu należących do `/dev-brainstorm`; każda główna decyzja ma oparcie w źródle albo researchu; odroczone sprawy są jawne.
-- Z dokumentem źródłowym: przejdź po jego nagłówkach (`grep -n '^#' <źródło>`) i ID wymagań (`grep -oE '\bR[0-9]+\b' <źródło> | sort -u`), bez drugiego odczytu całości — każde ID jest w „Śledzeniu wymagań”, każda sekcja źródła ma odpowiedź w planie, granice i kryteria są zachowane, blokery rozwiązane albo jawnie założone. Otwierasz tylko sekcję, której pokrycia nie jesteś pewien.
+- Z dokumentem źródłowym: przejdź po jego nagłówkach (`grep -n '^#' <źródło>`) i ID wymagań (`grep -oE '\bR[0-9]+\b' <źródło> | sort -u`), bez drugiego odczytu całości — każde ID jest w „Śledzeniu wymagań” (po podziale ID drugiego zadania, a w planie drugiego zadania ID zrealizowane w pierwszym, stoją w „Granicach zakresu”), każda sekcja źródła ma odpowiedź w planie, granice i kryteria są zachowane, blokery rozwiązane albo jawnie założone. Otwierasz tylko sekcję, której pokrycia nie jesteś pewien.
 - Każde ID ze „Śledzenia wymagań” ma IU, która je wymienia w polu Wymagania (`sprawdz` zgłasza brak jako uwagę).
 - Każda IU: konkretna, w kolejności zależności, z `Delegate to:` wg 3.5 i `Skills in play:` zgodnym z builderem, z tabelą plików wg 3.6, z odwołaniami do decyzji niosącymi treść.
-- Frontmatter ma decyzje startowe `glebokosc`, `research_zewnetrzny` (z powodem) i `dotyka_ui` zgodne z tym, co ogłosiłeś w 0.6, 1.3 i 1.6, oraz `design_md`, `figma_spec`, `figma_screens`, `operator_prep` — ścieżki albo jawne `null` / `{}` — i `mapa_kodu`, gdy agent zapisał mapę (1.1); `figma_spec` i ekrany `figma_screens` istnieją na dysku. Plan z IU ui/fullstack przeszedł kroki B–C z 1.6 (`figma_spec: null` tylko jako świadoma odpowiedź „projektujemy z głowy”).
+- Frontmatter ma decyzje startowe `glebokosc`, `research_zewnetrzny` (z powodem) i `dotyka_ui` zgodne z tym, co ogłosiłeś w 0.6, 1.3 i 1.6, oraz `design_md`, `figma_spec`, `figma_screens`, `operator_prep` — ścieżki albo jawne `null` / `{}` — `mapa_kodu`, gdy agent zapisał mapę (1.1), i `rozmiar_zadania`, gdy plan jest ponad progiem z 3.3; `figma_spec` i ekrany `figma_screens` istnieją na dysku. Plan z IU ui/fullstack przeszedł kroki B–C z 1.6 (`figma_spec: null` tylko jako świadoma odpowiedź „projektujemy z głowy”).
 - Scenariusze są konkretne, ale nie są kodem testu; Weryfikacja wg 3.4; `[E2E]` wg 3.4b.
 - Każda IU z makietami i wierszem `Modyfikuj` ma pole „Znika z obecnej wersji”; element z decyzją „znika” nie występuje w Podejściu, Tekstach ani scenariuszach tej IU.
 - Twierdzenia o stanie repo w Ryzykach i Kluczowych decyzjach mają oparcie w kodzie, nie w pamięci: wystarcza zapis w mapie ze ścieżką, a osobiście (w limicie z 1.1) sprawdzasz tylko to, czego mapa nie pokrywa. Ryzyko budżetu paczki opierasz na routerze (które trasy ładują się przez `lazy(`) i wypisujesz, co faktycznie trafia do pliku startowego (vibersi etap 5: plan liczył widoki strony projektu do pliku startowego, a strona była już leniwa).
@@ -344,7 +362,7 @@ Skrypt zapisuje `docs/active/<zadanie>/<zadanie>-plan.md`, `-kontekst.md` i `-za
 
 #### 6.5 Commit inicjalny
 
-`git add docs/active/<zadanie>/` plus dokładnie ścieżki z 6.3 (a): plan techniczny, zapis przeglądu spójności `docs/plans/<plik>.spojnosc.json`, `docs/plans/<feature-slug>-figma/`, `docs/plans/<feature-slug>-badania/`, checklista z `operator_prep:` (dokładna ścieżka z frontmattera), zmieniony dokument źródłowy, `docs/operator/odlozone.md` (gdy 0.3 go zmienił). Bez `git add -A` i bez całego `docs/plans/`. Commit: `docs: inicjalizacja planu dla <zadanie>`.
+`git add docs/active/<zadanie>/` plus dokładnie ścieżki z 6.3 (a): plan techniczny, zapis przeglądu spójności `docs/plans/<plik>.spojnosc.json`, `docs/plans/<feature-slug>-figma/`, `docs/plans/<feature-slug>-badania/`, checklista z `operator_prep:` (dokładna ścieżka z frontmattera), zmieniony dokument źródłowy, `docs/operator/odlozone.md` (gdy zmieniło go 0.3 albo podział zadania). Bez `git add -A` i bez całego `docs/plans/`. Commit: `docs: inicjalizacja planu dla <zadanie>`.
 
 #### 6.6 Bramka gotowości
 
@@ -389,6 +407,7 @@ Start to osobna wiadomość z samym poleceniem startu. Wiadomość, która uruch
    - <X> checkboxów impl., <Y> Test:, <Z> Weryfikacja:, <E> [E2E], <M> operator
 📝 Commit: docs: inicjalizacja planu dla <zadanie>
 🔎 Uwagi skryptu: <lista albo brak>
+✂️ Drugie zadanie (tylko po podziale): <nazwa> — po zakończeniu tego zadania, w nowej sesji: /dev-plan docs/plans/<feature-slug>-badania/drugie-zadanie.md
 
 🚦 Bramka gotowości (plan.mjs gotowosc):
    - Plan: OK
@@ -417,6 +436,7 @@ Przy czerwonej bramce `➡️ Następny krok` wskazuje najpierw usunięcie czerw
 ## Referencje
 
 - `references/szablon-planu.md` — szablon planu z przykładową IU (Faza 4)
+- `references/podzial-zadania.md` — cięcie na dwa zadania, zapis szkicu drugiego i jego planowanie (0.2, 0.6, 3.3)
 - `references/mapa-kodu.md` — format mapy kodu; czyta go agent badawczy z 1.1, nie ta sesja
 - `references/kontekst-designerski.md` — kroki B–F kontekstu designerskiego (1.6)
 - `references/przygotowanie-operatora.md` — kategorie, delta wobec `/dev-prep`, szablon checklisty (3.7, 5.2b)

@@ -26,9 +26,11 @@ export const PLOT = /^\s*(?:```|~~~)/
 
 /** @param {string | undefined} v @returns {string | null} */
 function skalar(v) {
+  // Wartosc w cudzyslowie moze miec ` #` w tresci („zob. PR #12”); komentarz zaczyna sie dopiero za cudzyslowem.
+  const cytat = /^(["'])(.*?)\1(?:\s+#.*)?$/.exec((v ?? '').trim())
+  if (cytat) return cytat[2] ?? ''
   const t = (v ?? '').replace(/\s+#.*$/, '').trim()
-  if (!t || t === 'null' || t === '~' || t === '{}') return null
-  return /^(["']).*\1$/.test(t) ? t.slice(1, -1) : t
+  return !t || t === 'null' || t === '~' || t === '{}' ? null : t
 }
 
 /**

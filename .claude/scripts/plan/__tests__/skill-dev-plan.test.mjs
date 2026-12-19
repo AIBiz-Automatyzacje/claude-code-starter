@@ -16,8 +16,9 @@ import assert from 'node:assert/strict'
 
 import { bezOgonkow, parsujPlan } from '../plan-techniczny.mjs'
 import { podsumowanieBudzetu } from '../budzet-pliku.mjs'
-import { BUILDERZY, sprawdzPlan, uruchamiaRunner } from '../walidacja-planu.mjs'
+import { BUILDERZY, rozmiarZadania, sprawdzPlan, uruchamiaRunner } from '../walidacja-planu.mjs'
 import { zadanieZPlanu } from '../zadanie.mjs'
+import { parsujOdlozone } from '../../smoke/otwarte.mjs'
 import { doWzorca, PROFIL } from '../../stack/profil.mjs'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -164,7 +165,7 @@ test('handoff: sesja, która zmieniła .claude/, wskazuje nową sesję i nie uru
 
 test('SKILL.md: wskazane pliki references/ istnieją', () => {
   const pliki = [...new Set([...SKILL_MD.matchAll(/`(references\/[\w.-]+)`/g)].map((m) => m[1]))]
-  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/mapa-kodu.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md'])
+  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/mapa-kodu.md', 'references/podzial-zadania.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md'])
   for (const p of pliki) assert.ok(existsSync(join(SKILL, p)), p)
 })
 
@@ -407,4 +408,53 @@ test('Figma: sesja planowania nie woła narzędzi Figmy, link do sekcji rozwiąz
   assert.ok(kroki.indexOf('## Krok D2') < kroki.indexOf('## Krok E'))
   const prep = readFileSync(join(REPO, '.claude/skills/dev-prep/SKILL.md'), 'utf8')
   assert.match(prep, /- \*\*`URL Figma:`\*\*[^\n]*link do ekranu[^\n]*nie do sekcji ani strony/)
+})
+
+// Znalezisko 69: 11 faz i 40 IU w jednym zadaniu zapelnily kontekst sesji planowania; skill znal rozmiary, ale nie mowil, co robic
+// z wiekszym zadaniem.
+test('0.6: jeden sufit zadania i szkic faz przed badaniami, z pytaniem o podział ponad 6 faz', () => {
+  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 0.6'), SKILL_MD.indexOf('#### 0.7'))
+  assert.match(krok, /\*\*Sufit jednego zadania: 6 faz i 24 IU\.\*\*/)
+  assert.match(krok, /zwykle 9–24 IU w 3–6 fazach/)
+  assert.match(krok, /Zanim ruszą badania \(Faza 1\), wypisz jednym akapitem przewidywane fazy/)
+  assert.match(krok, /Szkic ponad 6 faz → przeczytaj `references\/podzial-zadania\.md`, potnij szkic według niego i zadaj `AskUserQuestion`/)
+  assert.match(krok, /^- `Podziel na dwa zadania` \(rekomendowane\)/m)
+  assert.match(krok, /^- `Jedno zadanie — świadomie` — badania kodu dzielisz na dwóch agentów \(1\.1\)/m)
+  const badania = SKILL_MD.slice(SKILL_MD.indexOf('#### 1.1'), SKILL_MD.indexOf('#### 1.2'))
+  assert.match(badania, /Grupy: <fazy szkicu z 0\.6 z ID wymagań, w kolejności>/)
+  assert.match(badania, /dwóch takich agentów naraz[^\n]*`mapa-kodu\.md` i `mapa-kodu-2\.md`/)
+})
+
+test('3.3: rozmiar zadania policzony przed pisaniem planu; pole rozmiar_zadania ze skilla i szablonu przechodzi sprawdz', () => {
+  const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 3.3'), SKILL_MD.indexOf('#### 3.4'))
+  assert.match(krok, /policz je, zanim zaczniesz pisać plan \(Faza 4\)\. Ponad 6 faz albo ponad 24 IU → przeczytaj `references\/podzial-zadania\.md`, potnij układ według niego i zadaj `AskUserQuestion`/)
+  for (const tekst of [krok, SZABLON]) {
+    const wzor = /`rozmiar_zadania: "([^"]+)"`/.exec(tekst)?.[1] ?? ''
+    const decyzja = wzor.replace('<F>', '7').replace('<N>', '26').replace('<powód>', 'wspólna migracja')
+    const w = rozmiarZadania({ fazy: 7, iu: 26, decyzja })
+    assert.deepEqual(w.bledy, [], wzor)
+    assert.equal(w.uwagi.length, 1)
+  }
+})
+
+test('podział zadania: szkic drugiego na dysku, linia w odlozone.md czytelna dla skryptu, drugie zadanie wchodzi ze szkicu', () => {
+  const podzial = readFileSync(join(SKILL, 'references/podzial-zadania.md'), 'utf8')
+  assert.match(podzial, /`docs\/plans\/<feature-slug>-badania\/drugie-zadanie\.md`/)
+  const linia = /`(- \[ \] \[etap: .*)`\.$/m.exec(podzial)?.[1]?.replace('<pierwsze zadanie>', 'regulamin') ?? ''
+  const [pozycja, ...reszta] = parsujOdlozone(linia)
+  assert.equal(reszta.length, 0)
+  assert.equal(pozycja?.etap, 'po regulamin')
+  assert.match(pozycja?.tresc ?? '', /^drugie zadanie: .*\/dev-plan/)
+  for (const pole of ['origin', 'feature_slug', 'pierwsze_zadanie', 'operator_prep', 'mapa_kodu', 'figma_spec']) assert.match(podzial, new RegExp(`^${pole}: `, 'm'))
+  assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 0.2'), SKILL_MD.indexOf('#### 0.3')), /references\/podzial-zadania\.md`, sekcja „Planowanie drugiego zadania”/)
+  assert.match(podzial, /^## Planowanie drugiego zadania$/m)
+  assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 0.7'), SKILL_MD.indexOf('### Faza 1')), /Planujesz drugie zadanie ze szkicu → slug z jego pola `feature_slug:`/)
+  assert.match(SKILL_MD.slice(SKILL_MD.indexOf('## Format wyjściowy')), /\/dev-plan docs\/plans\/<feature-slug>-badania\/drugie-zadanie\.md/)
+  // Luki z niezaleznej oceny paczki B: plan pierwszego zadania brany za wznowienie, cudze blokery startu, makiety drugiego zadania.
+  assert.match(SKILL_MD.slice(SKILL_MD.indexOf('#### 0.1'), SKILL_MD.indexOf('#### 0.2')), /drugie-zadanie\.md`\)[^\n]*→ pomijasz 0\.1 i idziesz do 0\.2/)
+  assert.match(podzial, /traci marker `\[blokuje: …\]`, także `\[blokuje: planowanie\]`/)
+  assert.match(readFileSync(join(SKILL, 'references/przygotowanie-operatora.md'), 'utf8'), /potrzebna tylko drugiemu traci każdy marker `\[blokuje: …\]`/)
+  assert.match(readFileSync(join(SKILL, 'references/kontekst-designerski.md'), 'utf8'), /ekranów drugiego nie pobierasz i nie pytasz o ich linki/)
+  const mapa = readFileSync(join(SKILL, 'references/mapa-kodu.md'), 'utf8')
+  assert.match(mapa, /Poprzednia mapa, gdy polecenie podaje jej ścieżkę[^\n]*git diff --stat/)
 })
