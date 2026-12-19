@@ -217,10 +217,12 @@ done
 
 # --- REMOVE: pliki z poprzedniego manifestu, których szablon już nie ma i które
 #     nadal istnieją lokalnie (usunięte upstream — nie lokalne dodatki projektu). ---
-# Bash 3.2 (macOS) nie ma associative arrays — członkostwo sprawdzamy grepem po
-# newline-delimited liście plików zarządzanych.
-MANAGED_NL="$(printf '%s\n' "${MANAGED[@]}")"
-in_managed() { printf '%s\n' "$MANAGED_NL" | grep -qxF -- "$1"; }
+# Bash 3.2 (macOS) nie ma associative arrays — członkostwo sprawdzamy dopasowaniem całego wiersza w newline-delimited liście
+# plików zarządzanych, w samym bashu. Bez potoku: przy `printf | grep -q` i pipefail grep kończył po trafieniu, printf dostawał
+# „Broken pipe”, a plik obecny w szablonie trafiał do REMOVE i znikał z projektu (2026-12-19). Cudzysłowy w `case` wyłączają
+# znaki wzorca w ścieżce.
+MANAGED_NL=$'\n'"$(printf '%s\n' "${MANAGED[@]}")"$'\n'
+in_managed() { case "$MANAGED_NL" in *$'\n'"$1"$'\n'*) return 0 ;; esac; return 1; }
 
 declare -a REMOVE=()
 if [[ -f "$MANIFEST_FILE" ]]; then

@@ -380,6 +380,59 @@ test('sync podmieniajacy wlasny skrypt w projekcie konczy sie poprawnie: marker 
   }
 })
 
+// 2026-12-19: pod obciazeniem sync uznawal plik, ktory JEST w szablonie, za usuniety i kasowal go w projekcie. Sprawdzenie
+// `printf | grep -q` przy pipefail: grep konczy po trafieniu, printf dostaje EPIPE i caly potok zwraca blad. Przy malej liscie
+// to wyscig; lista wieksza niz bufor potoku (64 KB) razem z buforem odczytu grepa blokuje printf, wiec blad wychodzi zawsze.
+test('lista plikow szablonu wieksza niz bufor potoku: plik z szablonu nie trafia do USUNIETE', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    // Dluga lista tylko w indeksie gita (skrypt bierze ja z `git ls-files`), stad --dry-run: bez tysiecy plikow na dysku.
+    const pierwszy = '.claude/a-pierwszy.md'
+    for (const korzen of [zrodlo, projekt]) {
+      mkdirSync(join(korzen, '.claude'), { recursive: true })
+      writeFileSync(join(korzen, pierwszy), 'x\n')
+    }
+    git(zrodlo, ['add', '.'])
+    const blob = git(zrodlo, ['hash-object', pierwszy])
+    const wpisy = Array.from({ length: 2000 }, (_, i) => `100644 ${blob}\t.claude/docs/${'d'.repeat(120)}-${i}.md\n`)
+    execFileSync('git', ['-C', zrodlo, 'update-index', '--index-info'], { input: wpisy.join('') })
+    const lista = git(zrodlo, ['ls-files', '.claude'])
+    assert.ok(lista.length > 250_000, `lista ma tylko ${lista.length} znakow — test nie odtworzy bledu`)
+    writeFileSync(join(projekt, '.claude', '.template-manifest'), `${pierwszy}\n`)
+
+    const wyjscie = sync(zrodlo, projekt, ['--dry-run'])
+    assert.match(wyjscie, /COUNTS: nowe=2002 zmienione=0 usuniete=0 bez_zmian=1\n/)
+    assert.doesNotMatch(wyjscie, /USUNIETE/)
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
+test('wycofany plik, ktorego sciezka jest fragmentem innej albo ma znaki wzorca, nadal trafia do USUNIETE', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    mkdirSync(join(zrodlo, '.claude', 'docs', '.claude', 'docs'), { recursive: true })
+    const zostaja = ['.claude/docs/plik.md.txt', '.claude/docs/.claude/docs/koniec.md', '.claude/docs/ab.md']
+    const wycofane = ['.claude/docs/[a]b.md', '.claude/docs/koniec.md', '.claude/docs/plik.md']
+    for (const rel of [...zostaja, ...wycofane]) writeFileSync(join(zrodlo, rel), 'x\n')
+    git(zrodlo, ['add', '.'])
+    git(zrodlo, ['commit', '-q', '-m', 'docs'])
+    sync(zrodlo, projekt)
+    for (const rel of wycofane) rmSync(join(zrodlo, rel))
+    git(zrodlo, ['commit', '-qam', 'wycofane'])
+
+    assert.match(sync(zrodlo, projekt), /COUNTS: nowe=0 zmienione=0 usuniete=3 /)
+    for (const rel of wycofane) assert.ok(!existsSync(join(projekt, rel)), `zostal ${rel}`)
+    for (const rel of zostaja) assert.ok(existsSync(join(projekt, rel)), `sync skasowal ${rel}`)
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
 // --- Repo szablonu z profilu stacku (plan szablonu mobile z rdzenia, IU-3.4) ---
 // Wariant Expo publikuje się do osobnego repo; domyślny adres niesie klucz szablon.repo w .claude/stack/profil.json projektu.
 // Klon idzie przez file://, żeby test nie potrzebował sieci; GIT_ALLOW_PROTOCOL=file blokuje https bez łączenia się.
