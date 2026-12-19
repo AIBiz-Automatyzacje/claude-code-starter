@@ -130,10 +130,15 @@ higiena_projektu() {
 
 # --- Przygotuj źródło (klon albo lokalna ścieżka) ---
 TMP_CLONE=""
+LISTA_PLIKOW=""
 # `return 0` na końcu jest istotne: funkcja biegnie z trapu EXIT, więc jej kod wyjścia
 # NADPISUJE kod wyjścia skryptu. Bez tego przy TEMPLATE_LOCAL_SRC (pusty TMP_CLONE)
 # nieudany test `[[ -n "" ]]` zamieniał udany sync w exit 1.
-cleanup() { [[ -n "$TMP_CLONE" && -d "$TMP_CLONE" ]] && rm -rf "$TMP_CLONE"; return 0; }
+cleanup() {
+  [[ -n "$TMP_CLONE" && -d "$TMP_CLONE" ]] && rm -rf "$TMP_CLONE"
+  [[ -n "$LISTA_PLIKOW" ]] && rm -f "$LISTA_PLIKOW"
+  return 0
+}
 trap cleanup EXIT
 
 if [[ -n "$LOCAL_SRC" ]]; then
@@ -189,12 +194,20 @@ is_excluded() {
 # więc testy zsynchronizowane wcześniej znikają, zamiast zostać jako pliki spoza szablonu.
 is_test_path() { [[ "$1" == */__tests__/* ]]; }
 
+# Lista przez plik, nie przez `< <(git …)`: kodu wyjścia procesu z podstawienia nikt nie sprawdza, więc git przerwany w połowie
+# dawał urwaną listę, a pliki spoza niej trafiały do REMOVE. Bajtów NUL (-z) zmienna basha nie przechowa.
+LISTA_PLIKOW="$(mktemp "${TMPDIR:-/tmp}/sync-template-lista.XXXXXX")"
+if ! git -C "$SRC" ls-files -z "$MANAGED_ROOT" > "$LISTA_PLIKOW"; then
+  echo "BŁĄD: git nie wypisał całej listy plików szablonu — NIE aplikuję zmian, projekt pozostaje nietknięty. Ponów sync; gdy błąd wraca, uszkodzone jest źródło szablonu." >&2
+  exit 6
+fi
+
 declare -a MANAGED=()
 while IFS= read -r -d '' rel; do
   is_excluded "$rel" && continue
   is_test_path "$rel" && continue
   MANAGED+=("$rel")
-done < <(git -C "$SRC" ls-files -z "$MANAGED_ROOT")
+done < "$LISTA_PLIKOW"
 
 if [[ "${#MANAGED[@]}" -eq 0 ]]; then
   echo "BŁĄD: źródło nie ma żadnych trackowanych plików w $MANAGED_ROOT (nieoczekiwane)." >&2
@@ -217,18 +230,23 @@ done
 
 # --- REMOVE: pliki z poprzedniego manifestu, których szablon już nie ma i które
 #     nadal istnieją lokalnie (usunięte upstream — nie lokalne dodatki projektu). ---
-# Bash 3.2 (macOS) nie ma associative arrays — członkostwo sprawdzamy grepem po
-# newline-delimited liście plików zarządzanych.
-MANAGED_NL="$(printf '%s\n' "${MANAGED[@]}")"
-in_managed() { printf '%s\n' "$MANAGED_NL" | grep -qxF -- "$1"; }
+# Bash 3.2 (macOS) nie ma associative arrays — członkostwo sprawdzamy dopasowaniem całego wiersza w newline-delimited liście
+# plików zarządzanych, w samym bashu. Bez potoku: przy `printf | grep -q` i pipefail grep kończył po trafieniu, printf dostawał
+# „Broken pipe”, a plik obecny w szablonie trafiał do REMOVE i znikał z projektu (2026-12-19). Cudzysłowy w `case` wyłączają
+# znaki wzorca w ścieżce.
+MANAGED_NL=$'\n'"$(printf '%s\n' "${MANAGED[@]}")"$'\n'
+in_managed() { case "$MANAGED_NL" in *$'\n'"$1"$'\n'*) return 0 ;; esac; return 1; }
 
-declare -a REMOVE=()
+# WYCOFANE to wszystkie takie ścieżki, także już nieobecne: po przerwanym syncu zostają po nich puste katalogi. `-f`, nie `-e`: gdy
+# szablon zamienił plik na katalog, a sync przerwano po jego utworzeniu, katalog nie jest plikiem do usunięcia.
+declare -a REMOVE=() WYCOFANE=()
 if [[ -f "$MANIFEST_FILE" ]]; then
   while IFS= read -r rel; do
     [[ -z "$rel" ]] && continue
     is_excluded "$rel" && continue
-    if ! in_managed "$rel" && [[ -e "$PROJECT_DIR/$rel" ]]; then
-      REMOVE+=("$rel")
+    if ! in_managed "$rel"; then
+      WYCOFANE+=("$rel")
+      if [[ -f "$PROJECT_DIR/$rel" ]]; then REMOVE+=("$rel"); fi
     fi
   done < "$MANIFEST_FILE"
 fi
@@ -253,9 +271,9 @@ fi
 
 if [[ "${#ADD[@]}" -eq 0 && "${#UPDATE[@]}" -eq 0 && "${#REMOVE[@]}" -eq 0 ]]; then
   # Treść identyczna, różnił się tylko SHA — zaktualizuj marker i wyjdź.
-  printf '%s\n' "$UPSTREAM_SHA" > "$VERSION_FILE"
   printf '%s\n' "${MANAGED[@]}" > "$MANIFEST_FILE"
   zapisz_hashe
+  printf '%s\n' "$UPSTREAM_SHA" > "$VERSION_FILE"
   echo "APPLIED: brak różnic w plikach — zaktualizowano tylko marker wersji."
   runner_testow
   higiena_projektu
@@ -307,16 +325,6 @@ backup_file() {
 for rel in "${UPDATE[@]+"${UPDATE[@]}"}"; do backup_file "$rel"; done
 for rel in "${REMOVE[@]+"${REMOVE[@]}"}"; do backup_file "$rel"; done
 
-# --- Aplikuj ---
-copy_in() {
-  local rel="$1" dest="$PROJECT_DIR/$1"
-  mkdir -p "$(dirname "$dest")"
-  cp -p "$SRC/$rel" "$dest"
-}
-for rel in "${ADD[@]+"${ADD[@]}"}";       do copy_in "$rel"; done
-for rel in "${UPDATE[@]+"${UPDATE[@]}"}"; do copy_in "$rel"; done
-for rel in "${REMOVE[@]+"${REMOVE[@]}"}"; do rm -f "$PROJECT_DIR/$rel"; done
-
 # --- Sprzątnij katalogi opróżnione przez REMOVE (audyt 2026-09-06, N8) ---
 # Usunięcie skilla ze szablonu kasowało jego SKILL.md, ale zostawiało pusty
 # katalog .claude/skills/<nazwa>/ — widmo mylące przy `ls`. Wspinamy się od
@@ -328,12 +336,28 @@ prune_empty_dirs() {
     d="$(dirname "$d")"
   done
 }
-for rel in "${REMOVE[@]+"${REMOVE[@]}"}"; do prune_empty_dirs "$rel"; done
+# Usuwanie przed kopiowaniem: plik z nową pisownią nazwy powstaje wtedy od nowa, pod nazwą z szablonu. Kopie są już w backupie,
+# a przerwanie w tym miejscu nadrabia następny sync (marker wersji jest zapisywany na końcu).
+for rel in "${REMOVE[@]+"${REMOVE[@]}"}"; do rm -f "$PROJECT_DIR/$rel"; done
+for rel in "${WYCOFANE[@]+"${WYCOFANE[@]}"}"; do prune_empty_dirs "$rel"; done
 
-# --- Zaktualizuj marker wersji i manifest ---
-printf '%s\n' "$UPSTREAM_SHA" > "$VERSION_FILE"
+# --- Aplikuj ---
+copy_in() {
+  local rel="$1" dest="$PROJECT_DIR/$1"
+  mkdir -p "$(dirname "$dest")"
+  cp -p "$SRC/$rel" "$dest"
+}
+for rel in "${ADD[@]+"${ADD[@]}"}";       do copy_in "$rel"; done
+for rel in "${UPDATE[@]+"${UPDATE[@]}"}"; do copy_in "$rel"; done
+# Ścieżka z REMOVE bywa tym samym plikiem co ścieżka z szablonu: szablon zmienił tylko wielkość liter w nazwie, a dysk jej nie
+# rozróżnia (macOS, Windows), albo w projekcie jest dowiązanie. Usunięcie zabrało wtedy plik z grupy SAME — wraca z szablonu.
+for rel in "${SAME[@]+"${SAME[@]}"}"; do [[ -e "$PROJECT_DIR/$rel" ]] || copy_in "$rel"; done
+
+# --- Zaktualizuj manifest, odciski i marker wersji ---
+# Marker zawsze ostatni: przy przerwaniu wcześniej następny sync powtarza pracę, zamiast skończyć na UP_TO_DATE z brakami.
 printf '%s\n' "${MANAGED[@]}" > "$MANIFEST_FILE"
 zapisz_hashe
+printf '%s\n' "$UPSTREAM_SHA" > "$VERSION_FILE"
 
 echo "APPLIED: zaaplikowano zmiany."
 if [[ "${#UPDATE[@]}" -gt 0 || "${#REMOVE[@]}" -gt 0 ]]; then
