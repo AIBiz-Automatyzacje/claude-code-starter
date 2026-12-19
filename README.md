@@ -159,7 +159,7 @@ nie da się wykonać w trakcie runu, trafia do Twojej listy ręcznego sprawdzeni
 | `.claude/workflows/` | orkiestratory `-wf` w JS: autopilot, execute, review, compound, complete, PR |
 | `.claude/scripts/` | logika deterministyczna z testami: doctor, bramki, plan, dossier review, E2E, wiedza, telemetria |
 | `.claude/rules/coding-rules.md` | reguły kodu ładowane przy pracy z plikami kodu i SQL |
-| `.claude/hooks/` | m.in. blokada wypisywania wartości z `.env*` i zbieranie telemetrii po runie |
+| `.claude/hooks/` | m.in. blokada wypisywania wartości z `.env*`, ostrzeżenie sesji przy 50%, 65% i 80% zajętego kontekstu i zbieranie telemetrii po runie |
 
 W projekcie pipeline prowadzi `docs/`: `plans/` (plany), `active/` i `completed/` (zadania), `operator/` (listy dla
 człowieka), `solutions/` i `learned-patterns.md` (wiedza), `CONCEPTS.md` (słownik domenowy).
