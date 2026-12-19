@@ -112,7 +112,7 @@ ogląda swojego ekranu. Jedną z przyczyn (48 ekranów) agent budujący zapisał
 | `ILE_KRYTYCZNYCH` | `5` | `.claude/scripts/makieta/usterki.mjs` | IU-4 | IU-4 |
 | `MIN_KRYTYCZNYCH_DO_WYNIKU` | `3` | `.claude/scripts/telemetria/raport-sekcje.mjs` | IU-4 | IU-4 |
 | `SZEROKOSCI_PRZEGLADU` | `320, 375, 390, 768, 1024, 1280, 1440` | `.claude/scripts/e2e/szerokosci.mjs` | IU-6 | IU-6, IU-7 |
-| `PROG_ODSTEPU_PX` | `4` | `.claude/scripts/e2e/szerokosci.mjs` | IU-6 | IU-6 |
+| `PROG_ODSTEPU_PX` | `4` | `.claude/scripts/e2e/szerokosci-ocena.mjs` | IU-6 | IU-6 |
 | `ZRODLO_UWAGI` | `uwaga buildera` | `.claude/workflows/dev-autopilot-wf.js` | IU-10 | IU-10 |
 
 ## Otwarte pytania
@@ -582,7 +582,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `node stacks/testuj-wariant.mjs expo` przechodzi
 - `pnpm typecheck` przechodzi bez błędów
 
-- [ ] **IU-6: Skrypt przeglądu szerokości**
+- [x] **IU-6: Skrypt przeglądu szerokości**
 
 **Cel:** Skrypt otwiera podane trasy w kilku szerokościach okna i zwraca listę usterek układu.
 
@@ -615,6 +615,17 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Każde wywołanie narzędzia przeglądarki ma limit czasu jak `probnyZrzut` w adapterze; przekroczenie limitu dla trasy daje wpis „nie zmierzono” z powodem zamiast trafienia.
 - Ucięty tekst nie wchodzi do etapu 1: odróżnienie celowego skrótu od usterki wymaga oceny obrazu.
 - `stacks/expo/usun.txt`: wpisy obu skryptów i pliku testu z komentarzem (przegląd używa narzędzia przeglądarki web).
+
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po próbach w prawdziwej przeglądarce i dwóch turach niezależnego review):**
+- Odstęp poniżej progu jest usterką, gdy ta sama para ma przy innej szerokości normalny odstęp. Na zdrowych stronach (GitHub, shadcn) menu, zakładki i przyciski segmentowe stykają się zawsze, po kilka par na ekran i na każdej trasie: każda byłaby decyzją operatora. W pionie liczy się tylko para, którą kontener zawija; lista `flex-col md:flex-row md:gap-4` (stopka vibersi) styka się na telefonie celowo. Odstęp za mały na każdej szerokości zostaje ocenie wyglądu.
+- Zamiast `wait --load networkidle` skrypt czeka, aż strona dostanie odpowiedzi na swoje zapytania. Tamto polecenie nie widzi zapytań zaczętych przed jego wywołaniem, więc ekran z danymi dłuższymi niż 1,7 s był mierzony jako szkielet i dawał „bez usterek”. Po limicie trasa idzie do „nie zmierzono”. Tak samo strona z kodem 404 albo 500.
+- Przewijanie w bok wskazuje element, który pierwszy wychodzi poza okno, bez pozycji przewijanych pasków i schowanych menu. Gdy strona blokuje przewijanie (`overflow-x: hidden`), usterką są przyciski poza oknem: opis „treść ucięta o N px”, rodzaj bez zmian. Wykrywane jest też przewijanie wewnątrz panelu z własnym przewijaniem.
+- Nachodzenie: pomijane są linki w ciągu tekstu, elementy niewidoczne i przycięte, pary z różnych warstw przyklejonych i element leżący w całości na drugim (ikona w polu hasła). Zgłaszany jest element zakryty w całości, element leżący na napisie większego i przycisk zasłonięty przyklejonym paskiem na początku albo na końcu strony.
+- Jeden układ to jedno trafienie: pozostałe trasy i szerokości stoją w polu `takze`, a `finding` i `findingNiezmierzonych` to gotowe opisy dla testera. Wspólny nagłówek na ośmiu trasach i siedmiu szerokościach dawałby 56 findingów.
+- Wyjątek dopuszcza trasę `*` i gwiazdkę w miejscu członu (`/oferty/*`), nie patrzy na parametry i porównuje najwyżej sześć tekstów, które widać w opisie. Zły wpis listy wraca w polu `uwaga`.
+- Serwer jest sprawdzany przed otwarciem trasy w przeglądarce, a po przekroczonym limicie skrypt bierze nową własną sesję: trasa bez odpowiedzi blokowała sesję na ok. 150 s i psuła pomiar następnych.
+- Trzy pliki zamiast dwóch: ocena pomiarów stoi w `szerokosci-ocena.mjs`. Dochodzi opcja `--limit-s` i test w prawdziwej przeglądarce, uruchamiany na żądanie po zmianie pomiaru (`TEST_PRZEGLADARKI=1`), bo kodu wykonywanego na stronie nie sprawdzi test bez przeglądarki.
+- Znane ograniczenia: shadow DOM, wnętrze iframe, leniwe obrazy niżej na stronie i przekierowanie opóźnione samym zegarem. Nakładające się awatary, uchwyty suwaka zakresu, widoczny komunikat nad ostatnim przyciskiem i tablica kanban w przewijanym panelu są zgłaszane: kończą jako wyjątek projektu.
 
 **Wzorce do naśladowania:**
 - `.claude/scripts/e2e/adapter.mjs`

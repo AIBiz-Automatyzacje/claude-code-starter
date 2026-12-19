@@ -24,3 +24,9 @@
 .claude/templates/smoke-autopilot/wstaw-pakiet.mjs
 # Wzorce SDK Sentry web; w Expo: resources/react-native-sentry-patterns.md.
 .claude/skills/sentry-integration/resources/react-sentry-patterns.md
+# Przegląd szerokości okna steruje narzędziem przeglądarki web; aplikacja natywna nie ma okna o zmiennej szerokości.
+.claude/scripts/e2e/szerokosci.mjs
+.claude/scripts/e2e/szerokosci-ocena.mjs
+.claude/scripts/e2e/szerokosci-pomiar.mjs
+.claude/scripts/e2e/__tests__/szerokosci.test.mjs
+.claude/scripts/e2e/__tests__/szerokosci-przegladarka.test.mjs
