@@ -20,7 +20,8 @@ const czytaj = (sciezka) => readFileSync(join(KORZEN, sciezka), 'utf8')
 const SKILLE = ['dev-plan', 'dev-docs-complete', 'dev-smoke', 'dev-prep', 'dev-compound', 'weryfikacja-setup']
 // Pliki rdzenia skilli. Poza listą: dev-plan/references/szablon-planu.md — przykładowy plan z ścieżkami web
 // (wyjątek strażnika słów stacku, IU-1.5).
-const PLIKI_RDZENIA = [...SKILLE.map((s) => `.claude/skills/${s}/SKILL.md`), '.claude/skills/dev-plan/references/przygotowanie-operatora.md']
+const PLIKI_RDZENIA = [...SKILLE.map((s) => `.claude/skills/${s}/SKILL.md`), '.claude/skills/dev-plan/references/przygotowanie-operatora.md',
+  '.claude/skills/dev-plan/references/przeglad-i-zadanie.md']
 const SLOWA_STACKU = ['agent-browser', 'Vite', 'vitest run', 'Tailwind', '5173', '5174', 'src/components/', 'src/pages/', 'src/lib/',
   'src/assets/', 'public/', 'VITE_', 'localhost:']
 
