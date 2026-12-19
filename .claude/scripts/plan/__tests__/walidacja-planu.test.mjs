@@ -13,8 +13,9 @@ import assert from 'node:assert/strict'
 
 import { parsujPlan } from '../plan-techniczny.mjs'
 import { liczLinieKodu } from '../budzet-pliku.mjs'
-import { KOMENDY_CLI, PROG_ESLINT, rozmiarIu, sprawdzPlan, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
+import { KOMENDY_CLI, PROG_ESLINT, rozmiarIu, rozmiarZadania, sprawdzPlan, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
 import { zadanieZPlanu } from '../zadanie.mjs'
+import { dopiszFazy, zRozmiaremZadania } from './fixtures/duzy-plan.mjs'
 import { PROFIL } from '../../stack/profil.mjs'
 
 // Katalogi seedow i runnerow E2E z profilu stacku (IU-1.7); fixture niesie sciezki web (e2e/seeds/) — test przechodzi na kazdym
@@ -630,6 +631,57 @@ test('sprawdzPlan: IU z 8 scenariuszami bez pola Rozmiar to blad (wpiecie), z po
   } finally {
     rmSync(korzen, { recursive: true, force: true })
   }
+})
+
+// Znalezisko 69 (vibersi „prawne i poprawki”): 11 faz i 40 IU w jednym zadaniu zapelnily kontekst sesji planowania, a `sprawdz`
+// nie liczyl faz ani jednostek calego planu.
+test('rozmiar zadania: powyzej 6 faz albo 24 IU bez decyzji = blad ze wzorem pola; 6 faz i 24 IU — nic', () => {
+  assert.deepEqual(rozmiarZadania({ fazy: 6, iu: 24, decyzja: null }), { bledy: [], uwagi: [] })
+  for (const [fazy, iu] of [[7, 8], [6, 25], [11, 40]]) {
+    const w = rozmiarZadania({ fazy, iu, decyzja: null })
+    assert.equal(w.bledy.length, 1, `${fazy}/${iu}`)
+    assert.deepEqual(w.uwagi, [])
+    assert.ok(w.bledy[0]?.startsWith(`zadanie: fazy ${fazy}, IU ${iu} (próg: 6 faz i 24 IU) bez decyzji o rozmiarze`), w.bledy[0])
+    assert.ok(w.bledy[0]?.includes(`rozmiar_zadania: "jedno zadanie (${fazy} faz, ${iu} IU) — <powód>"`), w.bledy[0])
+  }
+})
+
+test('rozmiar zadania: decyzja we frontmatterze = uwaga; przyrost ponad jej liczby = druga uwaga; zapis nieczytelny = blad', () => {
+  const zDecyzja = rozmiarZadania({ fazy: 7, iu: 26, decyzja: 'jedno zadanie (7 faz, 26 IU) — wspólna migracja' })
+  assert.deepEqual(zDecyzja.bledy, [])
+  assert.equal(zDecyzja.uwagi.length, 1)
+  assert.match(zDecyzja.uwagi[0] ?? '', /^zadanie: fazy 7, IU 26 .*decyzja „jedno zadanie”/)
+  const uroslo = rozmiarZadania({ fazy: 7, iu: 28, decyzja: 'jedno zadanie (26 IU, 7 faz) — wspólna migracja' })
+  assert.deepEqual(uroslo.bledy, [])
+  assert.match(uroslo.uwagi[1] ?? '', /^zadanie urosło od decyzji o rozmiarze \(fazy 7 → 7, IU 26 → 28\)/)
+  for (const decyzja of ['jedno zadanie', 'jedno zadanie — spójne', 'jedno zadanie (7 faz, 26 IU)', 'jedno zadanie (7 faz) — x', 'dwa zadania (7 faz, 26 IU) — x']) {
+    const w = rozmiarZadania({ fazy: 7, iu: 26, decyzja })
+    assert.equal(w.bledy.length, 1, decyzja)
+    assert.match(w.bledy[0] ?? '', /^frontmatter: rozmiar_zadania „/, decyzja)
+  }
+})
+
+test('rozmiar zadania: zadanie w toku — brak decyzji i zapis nieczytelny to uwagi, nigdy bledy', () => {
+  for (const decyzja of [null, 'jedno zadanie']) {
+    const w = rozmiarZadania({ fazy: 11, iu: 40, decyzja }, { zadanieWToku: true })
+    assert.deepEqual(w.bledy, [])
+    assert.equal(w.uwagi.length, 1)
+  }
+})
+
+test('sprawdzPlan: 7 faz albo 25 IU w 6 fazach to blad (wpiecie), z polem rozmiar_zadania uwaga; 6 faz z 24 IU — czysto', () => {
+  const oZadaniu = (/** @type {string[]} */ lista) => lista.filter((l) => /^zadanie|rozmiar_zadania/.test(l))
+  const siedemFaz = dopiszFazy(FIXTURE, [1, 1, 1, 1, 1])
+  const bez = sprawdz(siedemFaz)
+  assert.equal(bez.bledy.length, 1, bez.bledy.join('\n'))
+  assert.match(bez.bledy[0] ?? '', /^zadanie: fazy 7, IU 8 /)
+  const zPolem = sprawdz(zRozmiaremZadania(siedemFaz, 'jedno zadanie (7 faz, 8 IU) — jedna migracja'))
+  assert.deepEqual(zPolem.bledy, [])
+  assert.equal(oZadaniu(zPolem.uwagi).length, 1)
+  const szescFaz = sprawdz(dopiszFazy(FIXTURE, [5, 5, 6, 5]))
+  assert.deepEqual(szescFaz.bledy, [])
+  assert.deepEqual(oZadaniu(szescFaz.uwagi), [])
+  assert.match(sprawdz(dopiszFazy(FIXTURE, [5, 5, 6, 6])).bledy.join('\n'), /^zadanie: fazy 6, IU 25 /)
 })
 
 test('parser: pole Rozmiar w jednostce — tresc, liczby w dowolnej kolejnosci i powod; brak pola = null', () => {

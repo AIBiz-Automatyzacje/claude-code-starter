@@ -17,6 +17,7 @@ import { PREFIKS_KLUCZA, TYP_KLUCZA } from '../../smoke/otwarte.mjs'
 import { blokeryZadania, gotowosc } from '../gotowosc.mjs'
 import { odciskFazy, odciskPlanu, polaFazy, roznicaPol, SEKCJA_REALIZACJI } from '../spojnosc.mjs'
 import { PROFIL } from '../../stack/profil.mjs'
+import { dopiszFazy, zRozmiaremZadania } from './fixtures/duzy-plan.mjs'
 
 const KATALOG = dirname(fileURLToPath(import.meta.url))
 const CLI = resolve(KATALOG, '../plan.mjs')
@@ -626,4 +627,22 @@ test('decyzje startowe: plan zadania w toku bez pol — gotowosc i odswiez daja 
   const odsw = cli(k, ['odswiez', ZADANIE])
   assert.deepEqual(odsw.json.bledy, [])
   assert.equal(cli(k, ['sprawdz', PLAN]).json.bledy.filter((/** @type {string} */ b) => /^frontmatter: (glebokosc|research_zewnetrzny|dotyka_ui)/.test(b)).length, 3)
+}))
+
+// Znalezisko 69: prog wielkosci zadania zatrzymuje nowy plan, a nie zadanie, ktore juz istnieje.
+test('rozmiar zadania: 7 faz bez pola — generuj odmawia, gotowosc istniejacego zadania daje uwage; pole nie zmienia odciskow faz', () => wRepo((k) => {
+  const duzy = dopiszFazy(FIXTURE, [1, 1, 1, 1, 1])
+  writeFileSync(join(k, PLAN), duzy)
+  const odmowa = cli(k, ['generuj', PLAN, '--zapisz'])
+  assert.equal(odmowa.kod, 1)
+  assert.match(odmowa.json.bledy.join('\n'), /^zadanie: fazy 7, IU 8 /)
+  const zPolem = zRozmiaremZadania(duzy, 'jedno zadanie (7 faz, 8 IU) — jedna migracja')
+  for (const f of ['1', '2', '7']) assert.equal(odciskFazy(zPolem, f), odciskFazy(duzy, f), `faza ${f}`)
+  writeFileSync(join(k, PLAN), zPolem)
+  zadanieNaGalezi(k)
+  writeFileSync(join(k, PLAN), duzy)
+  const narzedzia = { czyIgnorowany: () => true, narzedzieJazdy: () => ({ ok: true, detal: '' }) }
+  const g = gotowosc(k, ZADANIE, { narzedzia }).plan
+  assert.deepEqual(g.bledy, [])
+  assert.equal(g.uwagi.filter((u) => /^zadanie: fazy 7, IU 8 .*bez decyzji o rozmiarze/.test(u)).length, 1)
 }))
