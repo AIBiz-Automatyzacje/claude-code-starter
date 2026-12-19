@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { MIN_KRYTYCZNYCH_DO_WYNIKU, PROG_CTX_START_SKILLA, TYP_POMIARU, anomalie, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from '../raport-sekcje.mjs'
+import { MIN_KRYTYCZNYCH_DO_WYNIKU, TYP_POMIARU, anomalie, czystyStartProjektu, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from '../raport-sekcje.mjs'
 
 /** @param {string} rola @param {string} klasa @param {number} koszt @param {Record<string, unknown>} [inne] */
 const agent = (rola, klasa, koszt, inne = {}) => ({
@@ -146,19 +146,35 @@ test('skille: stary rekord skilla pomocniczego objety zagniezdzone rodzica z tej
 })
 
 // P20 A8: flaga kontekstu odziedziczonego — swieze sesje vibersi 65–71k, /dev-plan po /dev-prep bez /clear 164–237k.
-test('skille z odziedziczonym kontekstem: ctx_start powyzej progu, tylko komenda operatora, bez komend lokalnych, krokow innego epizodu i rekordow bez pola', () => {
+// Znalezisko 70: pusta sesja urosla do 121k, wiec staly prog 120k flagowal kazdy epizod; odniesieniem sa czyste starty projektu.
+const START = { typ: 'skill', skill: 'dev-plan', zrodlo: 'slash', projekt: 'p' }
+
+test('skille z odziedziczonym kontekstem: ponad 30k powyzej czystych startow projektu, tylko komenda operatora, bez komend lokalnych i krokow innego epizodu', () => {
   const s = skilleZOdziedziczonymKontekstem([
-    { typ: 'skill', skill: 'dev-plan', zrodlo: 'slash', start: '2026-10-14T20:17', ctx_start: 233_380 },
-    { typ: 'skill', skill: 'dev-plan', zrodlo: 'slash', start: '2026-10-11T17:34', ctx_start: 67_825 },
-    { typ: 'skill', skill: 'dev-prep', zrodlo: 'slash', start: '2026-10-09T19:53', ctx_start: 236_731 },
-    { typ: 'skill', skill: 'exit', zrodlo: 'slash', start: '2026-10-09T20:00', ctx_start: 500_000 },
-    { typ: 'skill', skill: 'dev-pr', zrodlo: 'slash', start: '2026-10-10T10:00' },
-    { typ: 'skill', skill: 'dev-compound', zrodlo: 'Skill-tool', start: '2026-10-10T11:00', ctx_start: 300_000 },
-    { typ: 'skill', skill: 'figma:figma-use', zrodlo: 'slash', sesja: 's', start: '2026-10-14T20:30', ctx_start: 300_000 },
-    { typ: 'skill', skill: 'dev-plan', zrodlo: 'slash', sesja: 's', start: '2026-10-14T20:20', koniec: '2026-10-14T21:00', zagniezdzone: ['figma:figma-use'], ctx_start: 50_000 },
+    { ...START, start: '2026-10-09T10:00', ctx_start: 65_000, czysty_start: true },
+    { ...START, start: '2026-10-14T20:17', ctx_start: 233_380, czysty_start: false },
+    { ...START, skill: 'dev-prep', start: '2026-10-09T19:53', ctx_start: 236_731, czysty_start: false },
+    { ...START, start: '2026-10-11T17:34', ctx_start: 95_000, czysty_start: false },
+    { ...START, start: '2026-10-11T17:35', ctx_start: 95_001, czysty_start: false },
+    { ...START, skill: 'exit', start: '2026-10-09T20:00', ctx_start: 500_000, czysty_start: false },
+    { ...START, skill: 'dev-pr', start: '2026-10-10T10:00', czysty_start: false },
+    { ...START, skill: 'dev-compound', zrodlo: 'Skill-tool', start: '2026-10-10T11:00', ctx_start: 300_000, czysty_start: false },
+    { ...START, skill: 'figma:figma-use', sesja: 's', start: '2026-10-14T20:30', ctx_start: 300_000, czysty_start: false },
+    { ...START, sesja: 's', start: '2026-10-14T20:20', koniec: '2026-10-14T21:00', zagniezdzone: ['figma:figma-use'], ctx_start: 50_000, czysty_start: false },
   ])
-  assert.deepEqual(s.map((x) => `${x.skill} ${x.ctx_start}`), ['dev-prep 236731', 'dev-plan 233380'])
-  assert.equal(PROG_CTX_START_SKILLA, 120_000)
+  assert.deepEqual(s.map((x) => `${x.rekord.skill} ${x.rekord.ctx_start} ${x.czysty}`), ['dev-prep 236731 65000', 'dev-plan 95001 65000', 'dev-plan 233380 65000'])
+})
+
+test('czysty start projektu: mediana pieciu ostatnich czystych startow do chwili epizodu, per projekt; bez nich i bez pola — bez flagi', () => {
+  const czyste = [65, 67, 77, 107, 112, 119, 121].map((tys, i) => ({ ...START, start: `2026-1${i < 3 ? 0 : 1}-1${i}T10:00`, ctx_start: tys * 1000, czysty_start: true }))
+  assert.equal(czystyStartProjektu(czyste, { projekt: 'p', start: '2026-12-19T10:00' }), 112_000, 'ostatnie piec: 77, 107, 112, 119, 121')
+  assert.equal(czystyStartProjektu(czyste, { projekt: 'p', start: '2026-10-10T23:00' }), 65_000, 'pozniejsze starty sie nie licza')
+  assert.equal(czystyStartProjektu(czyste, { projekt: 'inny', start: '2026-12-19T10:00' }), null)
+  const pozny = { ...START, start: '2026-12-19T10:00', ctx_start: 200_000 }
+  assert.deepEqual(skilleZOdziedziczonymKontekstem([...czyste, { ...pozny, ctx_start: 121_457, czysty_start: true }]), [], 'sama pusta sesja')
+  assert.deepEqual(skilleZOdziedziczonymKontekstem([...czyste, pozny]), [], 'rekord starszej wersji skanu')
+  assert.deepEqual(skilleZOdziedziczonymKontekstem([{ ...pozny, czysty_start: false }]), [], 'projekt bez czystego startu')
+  assert.equal(skilleZOdziedziczonymKontekstem([...czyste, { ...pozny, czysty_start: false }]).length, 1)
 })
 
 test('skille: epizod w sesji zaczetej od /clear (po_clear) nie jest kontynuacja otwartego epizodu sprzed /clear (E5-19)', () => {

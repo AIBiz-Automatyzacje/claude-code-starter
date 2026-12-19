@@ -42,6 +42,7 @@ import { podsumowanieZatrzyman, przyjmijOdpowiedz, pytanieOperatora, scalPytania
  * @property {import('./odczyt-kodu.mjs').OdczytKodu} kod pliki kodu przeczytane w sesji głównej
  * @property {Set<string>} zagniezdzone skille pomocnicze wywolane narzedziem Skill jako krok tego epizodu
  * @property {boolean} poClear w pliku sesji przed startem epizodu byl /clear — epizod nie jest kontynuacja poprzedniej sesji
+ * @property {boolean} czystyStart sesja nie miala przed epizodem zadnej odpowiedzi modelu (od poczatku pliku albo od /clear)
  */
 
 const RE_KOMENDA = /<command-name>\/?([\w:-]+)<\/command-name>/
@@ -104,12 +105,12 @@ function blokiNarzedzi(c) {
 
 /**
  * @param {string} klucz @param {string} skill @param {Epizod['zrodlo']} zrodlo @param {string} sesja @param {string} czas
- * @param {boolean} poClear
+ * @param {boolean} poClear @param {boolean} czystyStart
  * @returns {Epizod & { e0: boolean, e2: boolean }}
  */
-function nowyEpizod(klucz, skill, zrodlo, sesja, czas, poClear) {
+function nowyEpizod(klucz, skill, zrodlo, sesja, czas, poClear, czystyStart) {
   return {
-    klucz, skill, zrodlo, sesja, sesje: new Set([sesja]), start: czas, koniec: czas, zamkniety: false, ctxStart: null, e0: true, e2: true, poClear,
+    klucz, skill, zrodlo, sesja, sesje: new Set([sesja]), start: czas, koniec: czas, zamkniety: false, ctxStart: null, e0: true, e2: true, poClear, czystyStart,
     odpowiedzi: new Map(), pierwszaOdpowiedz: new Map(), operator: new Set(), subagenci: new Set(), typySubagentow: new Map(), pytania: new Map(),
     wywolania: { narzedzia: new Set(), workflow: 0 }, plan: new Map(), zagniezdzone: new Set(), kod: nowyOdczytKodu(),
   }
@@ -126,6 +127,7 @@ export function epizodySesji(wpisy, sesja) {
   /** @type {Array<Epizod & { e0: boolean, e2: boolean }>} */
   let otwarte = []
   let poClear = false
+  let czysta = true
   for (const w of wpisy) {
     const tresc = w.message?.content
     const czas = w.timestamp ?? ''
@@ -138,6 +140,7 @@ export function epizodySesji(wpisy, sesja) {
       const clear = RE_CLEAR.test(t)
       const czlowiek = czyCzlowiek(t)
       poClear ||= clear
+      czysta ||= clear
       for (const e of otwarte) {
         e.e0 = false
         if (krokOdbioru && nazwa) e.zagniezdzone.add(nazwa)
@@ -145,12 +148,12 @@ export function epizodySesji(wpisy, sesja) {
       }
       otwarte = otwarte.filter((e) => e.e2)
       if (skill && w.uuid) {
-        const e = nowyEpizod(w.uuid, skill, 'slash', sesja, czas, poClear)
+        const e = nowyEpizod(w.uuid, skill, 'slash', sesja, czas, poClear, czysta)
         wszystkie.push(e); otwarte.push(e)
       } else if (czlowiek && w.uuid && !otwarte.length && wszystkie.length) {
         // Polecenie operatora po zakonczonym skillu: praca do nastepnego skilla jest osobna pozycja (E5-19). e0 = false —
         // narzedzie Skill w pierwszej odpowiedzi otwiera wlasny epizod (e0 chroni tylko przed echem komendy skilla).
-        const e = { ...nowyEpizod(w.uuid, SESJA_BEZ_SKILLA, 'bez-skilla', sesja, czas, poClear), e0: false }
+        const e = { ...nowyEpizod(w.uuid, SESJA_BEZ_SKILLA, 'bez-skilla', sesja, czas, poClear, czysta), e0: false }
         e.operator.add(w.uuid)
         wszystkie.push(e); otwarte.push(e)
       }
@@ -177,13 +180,14 @@ export function epizodySesji(wpisy, sesja) {
         for (const e of otwarte) e.zagniezdzone.add(nazwa)
       } else {
         for (const e of otwarte) { e.e2 = false; e.zamkniety = true }
-        const e = nowyEpizod(wywolanieSkilla.id, nazwa, 'Skill-tool', sesja, czas, poClear)
+        const e = nowyEpizod(wywolanieSkilla.id, nazwa, 'Skill-tool', sesja, czas, poClear, false)
         wszystkie.push(e)
         otwarte = [e]
       }
     }
     const u = w.message?.usage
     const id = w.message?.id
+    if (u && id && kontekstTury(u) > 0) czysta = false
     for (const e of otwarte) {
       if (u && id) {
         if (e.ctxStart === null) e.ctxStart = kontekstTury(u)
@@ -317,6 +321,7 @@ export function rekordSkilla(e, kosztSubagenta, kodSubagenta = () => null) {
     pierwsza_odpowiedz_jedn: kosztJednostek(suma(e.pierwszaOdpowiedz.values())),
     // Kontekst odziedziczony po poprzedniej pracy sesji (P20 A8): /dev-plan po /dev-prep bez /clear startowal z 215–237k.
     ctx_start: e.ctxStart,
+    czysty_start: e.czystyStart,
     subagenci_n: e.subagenci.size,
     subagenci_jedn: koszty.some((k) => k === null) ? null : koszty.reduce((a, b) => (a ?? 0) + (b ?? 0), 0),
     subagenci_per_typ: subagenciPerTyp(e.typySubagentow, kosztSubagenta),

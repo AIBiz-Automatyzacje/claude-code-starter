@@ -287,6 +287,28 @@ test('/clear zamyka epizod; praca po nim = „sesja glowna bez skilla”; po_cle
   assert.equal(rekordSkilla(epizod('dev-plan'), () => 0).po_clear, false)
 })
 
+test('czysty_start: skill jako pierwsza praca sesji albo po /clear; po odpowiedzi modelu i z narzedzia Skill — nie', () => {
+  const komenda = (/** @type {string} */ n) => `<command-name>/${n}</command-name>`
+  const wpisy = [
+    user('o1', komenda('model')),
+    user('o2', komenda('dev-prep')),
+    asystent('a1', 10),
+    user('o3', komenda('dev-plan')),
+    asystent('a2', 20),
+    user('c1', komenda('clear')),
+    user('o4', komenda('dev-smoke')),
+    asystent('a3', 30),
+    user('o5', 'zapisz wnioski'),
+    asystent('a4', 40, [{ type: 'tool_use', id: 't2', name: 'Skill', input: { skill: 'dev-compound' } }]),
+    asystent('a5', 50),
+  ]
+  const starty = Object.fromEntries(epizodySesji(wpisy, 's').map((e) => [e.skill, rekordSkilla(e, () => 0).czysty_start]))
+  assert.deepEqual(starty, { 'dev-prep': true, 'dev-plan': false, 'dev-smoke': true, 'dev-compound': false })
+  // Rozmowa przed skillem to tez wczesniejsza praca, choc nie ma epizodu.
+  const [poRozmowie] = epizodySesji([user('o1', 'sprawdz mi cos'), asystent('a1', 10), user('o2', komenda('dev-plan')), asystent('a2', 20)], 's')
+  assert.equal(rekordSkilla(poRozmowie, () => 0).czysty_start, false)
+})
+
 // Recenzja S4 (F1): zroastuj-mnie wolany narzedziem prowadzi dialog (Nawykometr 540559b7: 18 odpowiedzi i 7 wiadomosci
 // operatora → 4 i 0 przy regule „kazdy skill spoza dev-* konczy sie z tura”). Z tura koncza sie tylko skille-kroki z listy.
 test('skill dialogowy spoza dev-* wolany narzedziem trwa przez wiadomosci operatora; skill-krok (lista, figma:*) konczy sie z tura', () => {
