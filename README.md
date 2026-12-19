@@ -76,6 +76,8 @@ Wszystko instalujesz **w projekcie**, nie globalnie na koncie, więc inne Twoje 
    ```
    `WYNIK: OK` = można startować. `BRAK` = doinstaluj to, co pokazuje kolumna „Instalacja”, i uruchom ponownie.
    Projekt z vitest/jest nie może zbierać testów z `.claude/**` - doctor poda gotowy wpis `exclude`.
+   Ile pamięci zajmuje start sesji i co ją zajmuje, pokazuje `node .claude/scripts/telemetria/sklad-startu.mjs`
+   (uruchom w katalogu projektu po pierwszej odpowiedzi w nowej sesji).
 5. Otwórz **nową** sesję Claude Code i wpisz `/dev-brainstorm` albo `/dev-plan`.
 
 Aktualizacja szablonu w projekcie: `/sync-template` (zaciąga zmiany z tego repo, nadpisywane pliki trafiają do `.claude/.backups/`).
