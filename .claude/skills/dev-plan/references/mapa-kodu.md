@@ -9,6 +9,7 @@ Mapę zapisujesz narzędziem Write do ścieżki z polecenia (`docs/plans/<featur
 - Pliki, które zmieni każda grupa z polecenia, ich testy i funkcje bazy, z których korzystają. Wzorzec do naśladowania czytasz raz i zapisujesz w `## Wspólne`.
 - Pliki czytasz zakresami (Grep, potem Read z `offset` i `limit`); w całości tylko plik, który grupa zmienia.
 - Inwentarz obecnej wersji z checklisty (pola „Dziś pokazuje”), gdy polecenie podaje jej ścieżkę, jest gotowy: w „Elementach obecnego ekranu” wpisujesz odsyłacz i nie badasz tych ekranów od nowa.
+- Poprzednia mapa, gdy polecenie podaje jej ścieżkę (drugie zadanie po podziale): dla każdej sekcji, której dotyczą twoje grupy, uruchom `git diff --stat <commit z nagłówka mapy>..HEAD -- <ścieżki z sekcji>`. Sekcję bez zmian przepisujesz, zmienioną i brakującą badasz od nowa. Commit nieznany gitowi → badasz wszystko od nowa.
 - Zapisujesz stan repo, nie propozycje rozwiązań. Czego szukałeś i nie ma, zapisujesz jako `nie znaleziono: <czego>`.
 
 ## Format pliku

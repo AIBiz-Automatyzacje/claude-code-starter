@@ -195,6 +195,8 @@ test('frontmatter: brak pol kontekstu designerskiego i nieistniejacy SPEC sa odr
 test('frontmatter: mapa_kodu jest opcjonalna, a podana sciezka musi istniec', () => {
   const pole = 'operator_prep: ./docs/operator/publikacja-ofert-przygotowanie.md'
   assert.deepEqual(sprawdz(zmien(pole, `${pole}\nmapa_kodu: ./docs/plans/publikacja-ofert-figma/SPEC.md`)).bledy, [])
+  // Dwie mapy (dwoch agentow przy szkicu ponad 6 faz): pole wskazuje folder.
+  assert.deepEqual(sprawdz(zmien(pole, `${pole}\nmapa_kodu: ./docs/plans/publikacja-ofert-figma/`)).bledy, [])
   assert.deepEqual(sprawdz(zmien(pole, `${pole}\nmapa_kodu: ./docs/plans/brak-badania/mapa-kodu.md`)).bledy,
     ['frontmatter: mapa_kodu ./docs/plans/brak-badania/mapa-kodu.md — plik mapy kodu nie istnieje'])
 })
