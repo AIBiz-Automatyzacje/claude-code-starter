@@ -112,7 +112,7 @@ ogląda swojego ekranu. Jedną z przyczyn (48 ekranów) agent budujący zapisał
 | `ILE_KRYTYCZNYCH` | `5` | `.claude/scripts/makieta/usterki.mjs` | IU-4 | IU-4 |
 | `MIN_KRYTYCZNYCH_DO_WYNIKU` | `3` | `.claude/scripts/telemetria/raport-sekcje.mjs` | IU-4 | IU-4 |
 | `SZEROKOSCI_PRZEGLADU` | `320, 375, 390, 768, 1024, 1280, 1440` | `.claude/scripts/e2e/szerokosci.mjs` | IU-6 | IU-6, IU-7 |
-| `PROG_ODSTEPU_PX` | `4` | `.claude/scripts/e2e/szerokosci.mjs` | IU-6 | IU-6 |
+| `PROG_ODSTEPU_PX` | `4` | `.claude/scripts/e2e/szerokosci-ocena.mjs` | IU-6 | IU-6 |
 | `ZRODLO_UWAGI` | `uwaga buildera` | `.claude/workflows/dev-autopilot-wf.js` | IU-10 | IU-10 |
 
 ## Otwarte pytania
@@ -508,7 +508,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 **Równolegle z:** Faza 1
 
-- [ ] **IU-5: Bramka tekstów bez polskich znaków**
+- [x] **IU-5: Bramka tekstów bez polskich znaków**
 
 **Cel:** Domknięcie fazy zatrzymuje się na tekście interfejsu zapisanym bez polskich znaków i agent domknięcia poprawia go w tej samej fazie.
 
@@ -547,6 +547,18 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Trafienie obsługuje istniejąca ścieżka: agent domknięcia naprawia i uruchamia bramki ponownie, a po fixie kontrola fixa puszcza te same bramki na plikach fixa.
 - Bramka działa w obu wariantach stacku, bo czyta wzorzec źródeł z profilu.
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po próbie na prawdziwych projektach i niezależnym review):**
+- Teksty z kodu wyjmuje osobny czytnik (`.claude/scripts/bramki/teksty-kodu.mjs`), bo projekt nie gwarantuje parsera o znanym API. Porównany z parserem TypeScriptu na 2,5 tys. plików (96 tys. tekstów); bramka na 11 projektach nie dała ani jednego trafienia na zdrowym kodzie, a w starej wersji aa-exam znalazła 10 prawdziwych usterek, w tym „Powod:” i „(lacznie …)”.
+- Tekst znacznika JSX jest zawsze tekstem dla człowieka, także jedno słowo małymi literami. Reguła „małe litery bez odstępów to identyfikator” dotyczy literałów. Poza ścieżkami i kluczami pomijane są: wartość porównania, `case` i unii typów, argument zapytania do bazy, SQL, lista kolumn, nazwa pliku, atrybuty techniczne (`aria-describedby`, `value`, `path`, `download`), miejsce na wartość w tłumaczeniu (`{powod}`).
+- Słownik to lista poprawnych słów, a zapis bez znaków liczy skrypt. Słowa dobrane z tekstów 14 aplikacji i sprawdzone systemowym korektorem (polski, angielski, niemiecki). Samo „sie” to niemieckie słowo, więc „się” stoi w parach („zaloguj się”).
+- Trzeci rodzaj wyjątku w poleceniu domknięcia, po zdaniu z Tekstów: wartość, którą czyta kod, baza, przeglądarka albo inny system. Poprawienie pisowni trasy albo kolumny zepsułoby aplikację. To samo zdanie ma tura poprawek po kontroli fixa.
+- `decyzjeDomkniecia` wymienia każdy tekst dopisany do listy od bazy fazy, także przez przerwane podejście. Bez tego wyjątek agenta, który padł po dopisaniu, nie docierał do operatora.
+- Trafienie podaje dokładny tekst do przepisania na listę. Nieczytelna lista nie wyłącza bramki: trafienia zostają, a pole `powod` mówi, co poprawić.
+- Monorepo: wzorzec źródeł liczony też od pakietu, a lista wyjątków czytana z korzenia projektu. Odczyt `.claude/projekt.json` ma jedno miejsce (`.claude/scripts/stack/ustawienia-projektu.mjs`), wspólne z trybem recenzji PR.
+- `dev-smoke/SKILL.md`: wiersz `domkniecie:` i skutek odpowiedzi „Popraw” (poprawna pisownia i tekst zdjęty z listy).
+- Poprawione przy okazji w `diff.mjs`, bo bramki tego nie widziały: ostatnia linia nowego pliku bez znaku końca linii, plik z polskimi znakami w nazwie (nieśledzony wywracał całe polecenie) i śledzony plik ze spacją w nazwie.
+- Znane ograniczenia: słowa czeskie, chorwackie i niderlandzkie bywają takie same jak polskie bez znaków („byla”, „blad”). W trybie uprawnień innym niż bez pytań Claude Code pyta o zgodę na zapis w `.claude/projekt.json`, więc przebieg czeka na odpowiedź.
+
 **Teksty (verbatim):**
 - Zdanie w poleceniu domknięcia: „Trafienie bramki polskieZnaki poprawiasz w tekście. Wyjątek: tekst, który plan zadania podaje dosłownie w tej pisowni, albo nazwa własna. Wtedy dopisujesz dokładny tekst do listy `polskieZnakiWyjatki` w `.claude/projekt.json`, commitujesz plik z fazą i zwracasz pozycję w `decyzjeDomkniecia`: plik i linia, tekst, powód wyjątku.”
 
@@ -570,7 +582,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `node stacks/testuj-wariant.mjs expo` przechodzi
 - `pnpm typecheck` przechodzi bez błędów
 
-- [ ] **IU-6: Skrypt przeglądu szerokości**
+- [x] **IU-6: Skrypt przeglądu szerokości**
 
 **Cel:** Skrypt otwiera podane trasy w kilku szerokościach okna i zwraca listę usterek układu.
 
@@ -604,6 +616,17 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Ucięty tekst nie wchodzi do etapu 1: odróżnienie celowego skrótu od usterki wymaga oceny obrazu.
 - `stacks/expo/usun.txt`: wpisy obu skryptów i pliku testu z komentarzem (przegląd używa narzędzia przeglądarki web).
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po próbach w prawdziwej przeglądarce i dwóch turach niezależnego review):**
+- Odstęp poniżej progu jest usterką, gdy ta sama para ma przy innej szerokości normalny odstęp. Na zdrowych stronach (GitHub, shadcn) menu, zakładki i przyciski segmentowe stykają się zawsze, po kilka par na ekran i na każdej trasie: każda byłaby decyzją operatora. W pionie liczy się tylko para, którą kontener zawija; lista `flex-col md:flex-row md:gap-4` (stopka vibersi) styka się na telefonie celowo. Odstęp za mały na każdej szerokości zostaje ocenie wyglądu.
+- Zamiast `wait --load networkidle` skrypt czeka, aż strona dostanie odpowiedzi na swoje zapytania. Tamto polecenie nie widzi zapytań zaczętych przed jego wywołaniem, więc ekran z danymi dłuższymi niż 1,7 s był mierzony jako szkielet i dawał „bez usterek”. Po limicie trasa idzie do „nie zmierzono”. Tak samo strona z kodem 404 albo 500.
+- Przewijanie w bok wskazuje element, który pierwszy wychodzi poza okno, bez pozycji przewijanych pasków i schowanych menu. Gdy strona blokuje przewijanie (`overflow-x: hidden`), usterką są przyciski poza oknem: opis „treść ucięta o N px”, rodzaj bez zmian. Wykrywane jest też przewijanie wewnątrz panelu z własnym przewijaniem.
+- Nachodzenie: pomijane są linki w ciągu tekstu, elementy niewidoczne i przycięte, pary z różnych warstw przyklejonych i element leżący w całości na drugim (ikona w polu hasła). Zgłaszany jest element zakryty w całości, element leżący na napisie większego i przycisk zasłonięty przyklejonym paskiem na początku albo na końcu strony.
+- Jeden układ to jedno trafienie: pozostałe trasy i szerokości stoją w polu `takze`, a `finding` i `findingNiezmierzonych` to gotowe opisy dla testera. Wspólny nagłówek na ośmiu trasach i siedmiu szerokościach dawałby 56 findingów.
+- Wyjątek dopuszcza trasę `*` i gwiazdkę w miejscu członu (`/oferty/*`), nie patrzy na parametry i porównuje najwyżej sześć tekstów, które widać w opisie. Zły wpis listy wraca w polu `uwaga`.
+- Serwer jest sprawdzany przed otwarciem trasy w przeglądarce, a po przekroczonym limicie skrypt bierze nową własną sesję: trasa bez odpowiedzi blokowała sesję na ok. 150 s i psuła pomiar następnych.
+- Trzy pliki zamiast dwóch: ocena pomiarów stoi w `szerokosci-ocena.mjs`. Dochodzi opcja `--limit-s` i test w prawdziwej przeglądarce, uruchamiany na żądanie po zmianie pomiaru (`TEST_PRZEGLADARKI=1`), bo kodu wykonywanego na stronie nie sprawdzi test bez przeglądarki.
+- Znane ograniczenia: shadow DOM, wnętrze iframe, leniwe obrazy niżej na stronie i przekierowanie opóźnione samym zegarem. Nakładające się awatary, uchwyty suwaka zakresu, widoczny komunikat nad ostatnim przyciskiem i tablica kanban w przewijanym panelu są zgłaszane: kończą jako wyjątek projektu.
+
 **Wzorce do naśladowania:**
 - `.claude/scripts/e2e/adapter.mjs`
 - `.claude/scripts/e2e/__tests__/adapter.test.mjs`
@@ -623,7 +646,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `pnpm typecheck` przechodzi bez błędów
 - `pnpm test` przechodzi (strażnik słów zielony)
 
-- [ ] **IU-7: Przegląd szerokości w testerze fazy i w naprawie**
+- [x] **IU-7: Przegląd szerokości w testerze fazy i w naprawie**
 
 **Cel:** Tester fazy uruchamia przegląd szerokości na trasach fazy, a trafienie trafia do naprawy w tej samej fazie i jest sprawdzane ponownie po poprawce.
 
@@ -661,6 +684,15 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Tester wariantu Expo (własny plik w nakładce) zostaje bez zmian; początki nowych linii roli web dochodzą do listy linii tylko-web w `stacks/expo/__tests__/tester.test.mjs`.
 - Testy: asercje o roli testera web stoją w `stacks/web/__tests__/role.test.mjs`; w teście rdzenia zostają blok polecenia naprawy, filtr findingów i parsowanie workflowu (przyjęte przez sesję 2026-12-18).
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po niezależnym review z odegraniem całej drogi od testera do wyjątku):**
+- Opis findingu tester przepisuje z pola `finding` skryptu, więc wzór z Tekstów nie stoi w pliku roli. Dochodzą w nim „treść ucięta o N px, bo strona blokuje przewijanie w bok” i dopisek „; to samo przy … oraz na trasie …”, z którego powstaje wyjątek.
+- Przegląd obejmuje trasy scenariuszy i ekranów fazy, także nieotwarte, a nie tylko odwiedzone. Trasy dla niezalogowanych idą osobnym wywołaniem bez sesji, a po scenariuszu z wylogowaniem tester loguje się ponownie: inaczej zdrowe trasy trafiały do operatora jako niezmierzone.
+- Scenariusze odegrane przez runner nie wykluczają przeglądu: tester ma działającą przeglądarkę, więc loguje się i mierzy trasy fazy, zamiast oddawać je operatorowi. Do powodów „przegląd się nie odbył” dochodzi niesprawne narzędzie przeglądarki (doctor `fail`).
+- `dev-docs-review-wf.js`: dedup semantyczny nie usuwa findingu testera. Połączony z uwagą reviewera kodu znikał, a sceptyk obalał to, co zostało: zmierzona usterka kończyła się zerem findingów.
+- Blok w poleceniu naprawy pojawia się tylko przy findingu przeglądu, więc wariant Expo go nie dostaje. Jedna pozycja dla operatora to ten sam rodzaj i te same teksty; inne teksty to osobna pozycja, bo wyjątek dopasowuje się po tekstach.
+- Slot odbioru: trasa i teksty wyjątku pochodzą z wiersza `known-issues.md`, każda trasa dostaje osobny wpis, a `*` tylko wspólny nagłówek, menu i stopka. `.claude/projekt.json` doszedł do plików commitowanych na koniec sesji (`dev-smoke/SKILL.md`).
+- Usterka na ekranie sprzed zadania, który faza tylko odwiedza, też idzie do naprawy w tej fazie (zgodnie z R1). W istniejącym projekcie pierwsze zadanie po wdrożeniu może więc poprawiać układ starych ekranów.
+- Znane ograniczenie: gdy tester fazy padnie dwa razy albo środowisko przerwie jego porcje, scenariusze idą na ręczne z powodem, a brak przeglądu nie ma osobnego śladu.
 **Teksty (verbatim):**
 - Prefiks opisu findingu: „przegląd szerokości:”
 - Wzór opisu: „przegląd szerokości: `<trasa>` przy <szerokość> px — <przewijanie w bok o N px (wystaje: A) | nachodzenie: A na B | odstęp N px między A i B>”

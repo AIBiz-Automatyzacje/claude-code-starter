@@ -84,7 +84,7 @@ const BUILD_RESULT = {
 }
 
 // Bramki domkniecia (PLAN-POPRAWY P6): kolejnosc i nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs.
-const NAZWY_BRAMEK = ['typecheck', 'eslint', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
+const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
 const STATUS_BRAMKI = { type: 'string', enum: ['ok', 'porazka', 'brak', 'blad', 'pominieta'] }
 const WYNIK_BRAMKI = {
   type: 'object',
@@ -205,6 +205,7 @@ const EXECUTE_RESULT = {
         required: ['plik', 'nazwa', 'uzasadnienie'],
       },
     },
+    decyzjeDomkniecia: { type: 'array', items: { type: 'string' }, description: 'wyjatki dopisane przez domkniecie do polskieZnakiWyjatki, po polsku: "<plik:linia> — tekst „…” zostaje bez polskich znaków, bo …; cofniecie: popraw tekst i usun go z listy polskieZnakiWyjatki w .claude/projekt.json"; bez wyjatkow pusta lista' },
     dossier: DOSSIER,
     stanZapisany: { type: ['boolean', 'null'], description: 'true po zapisie pliku stanu i odczycie z wynikiem JSON-OK' },
   },
@@ -359,6 +360,7 @@ function decyzjeBuilderow(buildResults, tylkoUkonczone) {
 // zwracalo null — autopilot zostawial stan z baza: null (swiezy run liczylby review od galezi glownej), a decyzje autopilota
 // przepadaly. Bez wyniku: obiekt zgodny z EXECUTE_RESULT, status partial — autopilot zapisuje baze i robi STOP jak przy kazdym
 // execute bez „completed”.
+// Wyjatki bramki polskieZnaki domkniecie zglasza w decyzjeDomkniecia; ida za decyzjami builderow ta sama droga do operatora.
 function wynikDomkniecia(wynik, faza, buildResults, baza, decyzjeAutopilota) {
   if (!wynik) {
     return {
@@ -374,7 +376,8 @@ function wynikDomkniecia(wynik, faza, buildResults, baza, decyzjeAutopilota) {
       decyzjeAutopilota,
     }
   }
-  return { ...wynik, baza, decyzjeAutopilota }
+  const wlasne = (Array.isArray(wynik.decyzjeDomkniecia) ? wynik.decyzjeDomkniecia : []).map((d) => String(d).trim()).filter(Boolean)
+  return { ...wynik, baza, decyzjeAutopilota: [...decyzjeAutopilota, ...wlasne.map((d) => `domkniecie: ${d}`)] }
 }
 
 // Wynik execute przerwanego przed domknieciem: baza fazy zawsze (bez niej commit resztek z drzewa gubi poczatek fazy),
@@ -560,6 +563,13 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      Nie uruchamiaj ESLint, tsc ani knipa osobno i nie szukaj innych uwag lintera. Nie wylaczasz reguly (eslint-disable,
      zmiana konfiguracji narzedzia) — poprawiasz kod. Trafienie bramki migracje albo migracjeSuma: przywroc plik
      (\`git checkout ${baza} -- <plik>\`), a zmiane schematu zapisz NOWA migracja.
+   - Trafienie bramki polskieZnaki poprawiasz w tekście. Wyjątek: tekst, który plan zadania podaje dosłownie w tej pisowni, albo
+     nazwa własna. Wtedy dopisujesz dokładny tekst do listy \`polskieZnakiWyjatki\` w \`.claude/projekt.json\`, commitujesz plik
+     z fazą i zwracasz pozycję w \`decyzjeDomkniecia\`: plik i linia, tekst, powód wyjątku.
+     Tak samo postepujesz z wartoscia, ktora czyta kod, baza, przegladarka albo inny system (trasa, kolumna, status w bazie,
+     identyfikator, nazwa pliku): zmiana pisowni by ja zepsula, wiec zostaje bez zmian i idzie na liste.
+     W \`decyzjeDomkniecia\` wymieniasz kazdy tekst dopisany do tej listy od bazy fazy (\`git diff ${baza} -- .claude/projekt.json\`,
+     takze przez poprzednie, przerwane podejscie), ktorego nie ma w sekcji decyzji pliku ${sciezka}/known-issues.md.
    - Po naprawie uruchom bramki jeszcze raz ta sama komenda. Porazka w drugim przebiegu: status=partial, w problem nazwa bramki i trafienia.
    - blad: narzedzie padlo — powod do odchylen, narzedzia nie naprawiasz. brak, pominieta: nic nie robisz.
    - Pole bramki: dla kazdej bramki z PIERWSZEGO przebiegu {status, sekundy, trafienia: liczba trafien}, poNaprawie =

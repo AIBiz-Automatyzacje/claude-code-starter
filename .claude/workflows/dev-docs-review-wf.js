@@ -1085,6 +1085,25 @@ if (bezKsiegowaniaE2e) {
   log(`AWARIA SRODOWISKA E2E (${blokerSrodowiska.klasa}) — SKIP-y srodowiska ida na [Manual]; orkiestrator puszcza faze bez przegladarki, nastepna zaczyna od restartu serwera`)
 }
 const RANGA = { P1: 0, P2: 1, P3: 2 }
+const zE2eTestera = (f) => f.typ === 'E2E' && f._zrodlo === 'e2e'
+
+// Indeksy do usuniecia po dedupie semantycznym: w grupie zostaje najwyzsza waga, a przy rownej finding testera. Findingu testera nie
+// usuwa zaden inny: ma za soba przebieg w przegladarce, a reprezentant z lektury kodu idzie do sceptyka, ktory moze go obalic. Usterka
+// przegladu szerokosci nie ma linii [E2E], wiec po obaleniu nie zostalby po niej zaden slad. Pytania do operatora (DECYZJA) finding
+// testera nie zastepuje: fix naprawilby wtedy cos, o czym mial zdecydowac operator.
+function zbedneDuplikaty(findingi, grupy) {
+  const zbedne = new Set()
+  const waga = (i) => RANGA[findingi[i].severity] * 2 + (zE2eTestera(findingi[i]) ? 0 : 1)
+  for (const grupa of grupy) {
+    const poprawne = [...new Set(grupa)].filter((i) => Number.isInteger(i) && i >= 0 && i < findingi.length)
+    if (poprawne.length < 2) continue
+    const reprezentant = poprawne.reduce((a, b) => (waga(a) <= waga(b) ? a : b))
+    const zostaje = (i) => i === reprezentant || zE2eTestera(findingi[i]) || (findingi[i].typ === 'DECYZJA' && zE2eTestera(findingi[reprezentant]))
+    for (const i of poprawne) if (!zostaje(i)) zbedne.add(i)
+  }
+  return zbedne
+}
+
 const poKluczu = new Map()
 for (const f of wszystkie) {
   // Findingi testera (typ E2E, zrodlo e2e) zaczynaja opis od "checkbox: Test: [E2E] `<flow>` …" — dwie
@@ -1127,14 +1146,7 @@ ${lista}`,
     { schema: DEDUP_GRUPY, agentType: 'klasa-mechaniczny-odczyt', label: 'dedup:semantyczny', phase: 'Review' }
   )
   if (grupy && Array.isArray(grupy.duplikaty)) {
-    const doUsuniecia = new Set()
-    for (const grupa of grupy.duplikaty) {
-      const poprawne = [...new Set(grupa)].filter((i) => Number.isInteger(i) && i >= 0 && i < dedup.length)
-      if (poprawne.length < 2) continue
-      // Reprezentant grupy = najwyzsze severity (najnizsza RANGA); reszta odpada.
-      const reprezentant = poprawne.reduce((a, b) => (RANGA[dedup[a].severity] <= RANGA[dedup[b].severity] ? a : b))
-      for (const i of poprawne) if (i !== reprezentant) doUsuniecia.add(i)
-    }
+    const doUsuniecia = zbedneDuplikaty(dedup, grupy.duplikaty)
     if (doUsuniecia.size) {
       log(`Dedup semantyczny: scalono ${doUsuniecia.size} duplikatow (z ${dedup.length} findingow)`)
       dedup = dedup.filter((_, i) => !doUsuniecia.has(i))
@@ -1151,7 +1163,6 @@ phase('Verify')
 // Typ OPERATOR tez nie jest do obalania kodem (warunek srodowiskowy) — idzie wprost do potwierdzonych.
 // Ominiecie dotyczy WYLACZNIE zrodla 'e2e' (tester ma za soba przebieg); reviewer kodu, ktory sklasyfikowal finding
 // jako typ E2E z lektury kodu, nadal przechodzi przez sceptykow.
-const zE2eTestera = (f) => f.typ === 'E2E' && f._zrodlo === 'e2e'
 // DECYZJA jak OPERATOR: sceptyk obala defekt kodem, a o zakresie planu rozstrzyga operator.
 const doWeryfikacji = dedup.filter((f) => (f.severity === 'P1' || f.severity === 'P2') && f.typ !== 'OPERATOR' && f.typ !== 'DECYZJA' && !zE2eTestera(f))
 const e2eBezVerify = dedup.filter((f) => (f.severity === 'P1' || f.severity === 'P2') && zE2eTestera(f))

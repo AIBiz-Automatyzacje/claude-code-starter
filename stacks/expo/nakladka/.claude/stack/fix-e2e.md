@@ -14,3 +14,7 @@ adaptera i podaje zmienne konta e2e. PASS to status `ok` z przejściem asercji f
 
 Poprawkę sprawdzasz w aplikacji bez zrzutu: `maestro hierarchy --compact` (elementy, teksty, położenie). Kolorów ta komenda nie pokazuje:
 przy poprawce koloru dopisujesz `takeScreenshot` we flow i oglądasz plik z pola `zrzuty` wyniku `expo-flow.mjs`.
+
+## Przegląd szerokości po poprawce
+
+Przegląd szerokości okna nie dotyczy aplikacji natywnej: tester tego wariantu go nie uruchamia i nie zgłasza takich findingów.

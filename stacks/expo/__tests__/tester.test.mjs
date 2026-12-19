@@ -29,6 +29,9 @@ const ZASTAPIONE = [
   '- Własnego serwera nie stawiasz', '- Ustaw viewport', '- Prowadź scenariusz pętlą', '- Oczekiwany stan sprawdź', '- Zrzut zapisujesz', '- Każdy zrzut robisz', '  1. Zamknij sesję', '  2. Próbny zrzut przerwany',
   '  3. Próbny zrzut zapisany', '  4. Próbny zrzut zapisany', '  5. Porównanie z makietą', '  Zrzutu nie obchodzisz', '- PASS: oczekiwany stan', '- SKIP z przyczyną `srodowisko`', '- Plik zadań i kod zostają',
   '- Dla każdego ekranu fazy odczytaj', '- (próbny zrzut przerwany', '- Po `wait --load networkidle`', '- Każda para dostaje', '- W trybie `bez-interakcji` zrzutu',
+  // Przegląd szerokości okna (IU-7 planu krótszego odbioru): aplikacja natywna nie ma okna o zmiennej szerokości.
+  '### Przegląd szerokości', '- (tryb `interaktywny`, doctor bez `fail`) Po ostatnim', '- Każda pozycja `trafienia`', '- Pole `plik` takiego findingu', '- Niepuste pole `findingNiezmierzonych`',
+  '- Przegląd się nie odbył',
 ]
 
 test('rola: każda linia web jest w Expo dosłownie albo na liście linii narzędzia jazdy', () => {

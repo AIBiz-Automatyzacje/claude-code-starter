@@ -721,6 +721,26 @@ Plik zadan czytaja kolejne fazy, a pelna tresc findingow jest w raporcie review 
 }
 
 function fixPrompt(sciezka, numerFazy, otwarteFindingi, srodowiskoE2E) {
+  // Usterka szerokosci okna (przeglad w testerze E2E) nie ma scenariusza [E2E], wiec ma wlasne reguly sprawdzenia i zamkniecia. Blok
+  // tylko przy takim findingu: wariant stacku bez przegladu go nie dostaje.
+  const PREFIKS_PRZEGLADU = 'przegląd szerokości:'
+  const przegladSzerokosci = !(otwarteFindingi || []).some((f) => String(f && f.opis).includes(PREFIKS_PRZEGLADU)) ? '' : `PRZEGLAD SZEROKOSCI (opis findingu zawiera "${PREFIKS_PRZEGLADU}"): usterka ukladu strony w podanych szerokosciach okna, bez scenariusza.
+Regul o linii zrodlowej [E2E], suffixach (takze w KNOWN-ISSUES nizej) i e2e.mjs manual do niej nie stosujesz. Jej pozycje w "Do poprawy"
+odznaczasz po poprawce, po zamknieciu wczesniejsza decyzja i po wpisaniu do nienaprawione[] z prefiksem "OPERATOR: ".
+1. Najpierw sekcja "## Decyzje operatora" w ${sciezka}/known-issues.md (gdy jest): wiersz o tym samym rodzaju i elementach z wczesniejszej
+   fazy (trasa ta sama albo to wspolny naglowek lub stopka) znaczy, ze uklad czeka na decyzje operatora — zamykasz finding bez zmiany
+   kodu i bez nowego wiersza.
+2. Uklad wyglada na celowy (przyciski segmentowe, nakladajace sie awatary): kod zostaje, a do nienaprawione[] wpisujesz
+   "OPERATOR: <plik:linia> — <pelny opis findingu z prefiksem> — <dlaczego uklad wyglada na celowy>" i nie liczysz go
+   w nierozwiazaneP2. Opisu nie skracasz, bo sesja odbioru zapisuje z niego wyjatek. Ten sam rodzaj i te same teksty na roznych trasach
+   albo szerokosciach to jedna pozycja ze wszystkimi trasami; inne teksty to osobna pozycja, bo wyjatek dopasowuje sie po tekstach.
+3. W pozostalych przypadkach popraw uklad i uruchom przeglad ponownie wg .claude/stack/fix-e2e.md,
+   sekcja „Przegląd szerokości po poprawce” (wlasna sesja przegladarki zalogowana kontem testowym srodowiska E2E). Zamykasz finding,
+   gdy usterki nie ma w wyniku.
+4. Przegladu nie da sie powtorzyc (serwer nie odpowiada, logowanie sie nie udalo, srodowisko E2E niedostepne): poprawka zostaje, a finding
+   liczysz w nierozwiazaneP2 z powodem w known-issues ("poprawione, niesprawdzone: <powod>").
+
+`
   return `Jestes czescia pipeline'u dev-autopilot. Naprawiasz problemy z review fazy ${numerFazy}.
 WAZNE: to JEDYNY przebieg fix tej fazy — po nim NIE ma ponownego review. Twoj raport jest
 OSTATECZNYM zrodlem prawdy o stanie findingow, wiec klasyfikuj uczciwie czego nie zamknales.
@@ -794,7 +814,7 @@ podajesz w raporcie tylko jako sciezke i nie otwierasz ich narzedziem Read: obra
 (rzad 1–3 tys. tokenow na obraz), a opis ekranu ma te same wymiary i teksty. Poprawke sprawdzasz w aplikacji bez zrzutu
 wg .claude/stack/fix-e2e.md, sekcja „Sprawdzenie poprawki wizualnej” (elementy, teksty, wymiary, kolory).
 
-ZAKAZ TEST-WEAKENINGU (twardy): NIE oslabiaj asercji zachowania, zeby test przeszedl — napraw IMPLEMENTACJE. Mozesz testy
+${przegladSzerokosci}ZAKAZ TEST-WEAKENINGU (twardy): NIE oslabiaj asercji zachowania, zeby test przeszedl — napraw IMPLEMENTACJE. Mozesz testy
 DODAWAC. Oslabienie/usuniecie asercji = niedopuszczalne; walidacja koncowa audytuje git diff testow fixa i zglosi kazda taka zmiane.
 Dozwolone, z uzasadnieniem w commicie: atrape odtwarzajaca sekwencje wywolan przepisujesz, gdy finding wymaga zmiany tej sekwencji
 (aa-exam: P2 zostal nienaprawiony, bo atrapa znala dokladne 4 zapytania); test opisujacy zachowanie, ktore finding kaze zmienic.
@@ -1049,6 +1069,9 @@ Zasady wg pola zrodlo:
 - K-7: cofnij zmiane w pliku, ktorego nie wskazuje zaden finding (\`git diff <najstarszy commit fixa>^ -- <plik>\`).
 - bramki: napraw trafienie w kodzie wg reguly; edycja wypchnietej migracji = przywroc plik z rodzica najstarszego
   commita fixa, a zmiane schematu zapisz nowa migracja. Reguly nie wylaczasz (eslint-disable, zmiana konfiguracji).
+  Trafienie polskieZnaki poprawiasz w tekscie. Gdy tekst plan podaje doslownie w tej pisowni, jest nazwa wlasna albo czyta go kod,
+  baza lub przegladarka (trasa, kolumna, identyfikator, nazwa pliku): zostawiasz go, dopisujesz dokladny tekst do listy
+  \`polskieZnakiWyjatki\` w \`.claude/projekt.json\` i zwracasz w nienaprawione[] z prefiksem "OPERATOR: " i powodem wyjatku.
 Testow sprzed fixa nie oslabiasz i nie zmieniasz, zeby przeszly (reguly kodu, sekcja Testowanie).
 Pozycja, ktorej zamkniecie zmienia zachowanie dla uzytkownika spoza planu albo przekracza „Granice zakresu”, zostaje niezrobiona: wpis w nienaprawione[]
 z prefiksem "OPERATOR: " (piszemy_wirale T1: odpinanie Facebooka weszlo tu bez decyzji, w konflikcie z R11).

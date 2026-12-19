@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { parsujDiffU0, zakresy, zmianyFazy } from '../diff.mjs'
-import { commit, noweRepo, usun, zapisz } from './repo-testowe.mjs'
+import { commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
 test('parsujDiffU0: linie dodane po stronie nowej, plik usuniety bez wpisu', () => {
   const diff = [
@@ -78,6 +78,17 @@ test('zmianyFazy w podkatalogu repo: sciezki wzgledem pakietu, zmiany spoza paki
     assert.deepEqual(z.dodaneLinie, { 'src/a.ts': [2], 'src/nowy.ts': [1] })
     assert.match(z.diffU0, /^\+\+\+ b\/src\/a\.ts$/m)
     assert.doesNotMatch(z.diffU0, /korzen/)
+  } finally {
+    usun(repo)
+  }
+})
+
+test('zmianyFazy: ostatnia linia nowego pliku bez znaku konca linii jest linia fazy', () => {
+  const repo = noweRepo()
+  try {
+    const baza = git(repo, ['rev-parse', 'HEAD'])
+    zapisz(repo, { 'src/bez-konca.ts': 'a\nb', 'src/z-koncem.ts': 'a\nb\n', 'src/pusty.ts': '' })
+    assert.deepEqual(zmianyFazy(repo, baza).dodaneLinie, { 'src/bez-konca.ts': [1, 2], 'src/z-koncem.ts': [1, 2], 'src/pusty.ts': [1] })
   } finally {
     usun(repo)
   }

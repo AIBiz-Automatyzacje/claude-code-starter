@@ -12,32 +12,18 @@
 //   tryb-recenzji.mjs --ustaw bot
 // Wynik: JSON w jednej linii. Kod wyjscia: 0 = ok, 1 = plik ustawien nieczytelny, 2 = zle argumenty.
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-export const PLIK_USTAWIEN = '.claude/projekt.json'
+import { PLIK_USTAWIEN, ustawieniaProjektu } from '../stack/ustawienia-projektu.mjs'
+
+export { PLIK_USTAWIEN }
 export const TRYBY_RECENZJI = /** @type {const} */ (['bot', 'bez-bota'])
 const PLIK_KONFIGU_BOTA = '.coderabbit.yaml'
 
 /** @typedef {{ recenzjaPr: 'bot' | 'bez-bota', plik: boolean, konfigBota: boolean, blad: string | null }} TrybRecenzji */
-
-/**
- * @param {string} projekt
- * @returns {{ dane: Record<string, unknown>, plik: boolean, blad: string | null }} zawartosc pliku ustawien projektu
- */
-function odczyt(projekt) {
-  const sciezka = join(projekt, PLIK_USTAWIEN)
-  if (!existsSync(sciezka)) return { dane: {}, plik: false, blad: null }
-  try {
-    const dane = JSON.parse(readFileSync(sciezka, 'utf8'))
-    if (!dane || typeof dane !== 'object' || Array.isArray(dane)) return { dane: {}, plik: true, blad: `${PLIK_USTAWIEN}: oczekiwany obiekt JSON` }
-    return { dane, plik: true, blad: null }
-  } catch (e) {
-    return { dane: {}, plik: true, blad: `${PLIK_USTAWIEN}: ${e instanceof Error ? e.message : String(e)}` }
-  }
-}
 
 /**
  * Brak pliku, brak pola i plik nieczytelny daja „bot”: bramki recenzji bota zostaja, dopoki operator jawnie ich nie zdejmie.
@@ -45,7 +31,7 @@ function odczyt(projekt) {
  * @returns {TrybRecenzji}
  */
 export function trybRecenzji(projekt) {
-  const { dane, plik, blad } = odczyt(projekt)
+  const { dane, plik, blad } = ustawieniaProjektu(projekt)
   const konfigBota = existsSync(join(projekt, PLIK_KONFIGU_BOTA))
   const wartosc = dane.recenzjaPr
   if (blad) return { recenzjaPr: 'bot', plik, konfigBota, blad }
@@ -67,7 +53,7 @@ export function projektBezBota(projekt) {
  * @returns {TrybRecenzji} stan po zapisie; plik nieczytelny nie jest nadpisywany (blad)
  */
 export function ustawTrybRecenzji(projekt, tryb) {
-  const { dane, blad } = odczyt(projekt)
+  const { dane, blad } = ustawieniaProjektu(projekt)
   if (blad) return { ...trybRecenzji(projekt), blad: `${blad} — popraw plik ręcznie, nie nadpisuję go` }
   const sciezka = join(projekt, PLIK_USTAWIEN)
   mkdirSync(dirname(sciezka), { recursive: true })

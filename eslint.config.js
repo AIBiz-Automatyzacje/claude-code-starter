@@ -58,6 +58,11 @@ export default [
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: globals.node },
   },
   {
+    // Pomiar ukladu strony: kod modulu Node wykonywany jako tekst w przegladarce.
+    files: ['.claude/scripts/e2e/szerokosci-pomiar.mjs'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     // Strona narzedzia makiet (P24 IU-7) dziala w przegladarce, nie w Node.
     files: ['.claude/scripts/makieta/strona/*.mjs'],
     languageOptions: { globals: globals.browser },

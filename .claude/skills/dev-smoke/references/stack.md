@@ -15,6 +15,14 @@ sesji, decyzje i wyjątki dla człowieka są w SKILL.md.
   z przeglądarki wbudowanej nie da się go zapisać.
 - Logowanie hasłem robi operator w tym samym oknie przeglądarki; potem Ty klikasz dalej.
 - Odczyt strony: tekst i drzewo dostępności przed zrzutem ekranu; zrzut tylko jako dowód usterki.
+- Decyzja „Zostaw jak jest” przy wierszu z „przegląd szerokości:” dopisuje wpis do listy `szerokosciWyjatki` w `.claude/projekt.json`,
+  żeby ta sama usterka nie wracała w kolejnych zadaniach: `{ "trasa": "/oferty", "rodzaj": "nachodzenie", "elementy": ["Zapisz", "Usuń"] }`.
+  Trasę i teksty bierzesz z wiersza w `known-issues.md`, bo lista odbioru może go skracać. Rodzaj to `przewijanie` (także „treść
+  ucięta”), `nachodzenie` albo `odstęp`. Elementy to teksty w cudzysłowach: z nawiasu „wystaje” albo „cały układ”, a bez nawiasu
+  oba z opisu; liczby „i N innych” nie wpisujesz. Każda trasa z opisu dostaje osobny wpis; `"*"` zamiast trasy wpisujesz tylko dla
+  wspólnego nagłówka, menu i stopki, bo taki wyjątek ucisza tę parę na każdym ekranie. Człon z identyfikatorem to gwiazdka
+  (`/oferty/*`). Znak `\` z selektora zapisujesz podwójnie i po zapisie sprawdzasz plik (`JSON.parse`), bo błąd w nim wyłącza
+  wszystkie ustawienia projektu. Usterka opisana bez tekstów w cudzysłowach wyjątku nie dostanie: powiedz operatorowi, że wróci.
 
 ## Punkty wizualne
 
