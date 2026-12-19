@@ -6,7 +6,7 @@ Plan ma frontmatter i sekcje poniżej. Sekcje opcjonalne pomijasz, gdy nic nie w
 
 | Sekcja | Zawartość | Kiedy |
 |---|---|---|
-| frontmatter | `title`, `type`, `status: active`, `date`, `origin`, `design_md`, `figma_spec`, `figma_screens`, `operator_prep`, `glebokosc`, `research_zewnetrzny`, `dotyka_ui` | zawsze; `design_md`…`operator_prep` jako ścieżka albo `null` / `{}`; trzy decyzje startowe zawsze wypełnione (opis niżej) |
+| frontmatter | `title`, `type`, `status: active`, `date`, `origin`, `design_md`, `figma_spec`, `figma_screens`, `operator_prep`, `glebokosc`, `research_zewnetrzny`, `dotyka_ui`, `mapa_kodu` | zawsze; `design_md`…`operator_prep` jako ścieżka albo `null` / `{}`; `mapa_kodu` ze ścieżką mapy z 1.1, bez mapy pole pomijasz; trzy decyzje startowe zawsze wypełnione (opis niżej) |
 | `## Przegląd` | co się zmienia i dlaczego; pierwszy akapit trafia do celu zadania | zawsze |
 | `## Ujęcie problemu` | problem użytkownika lub biznesu, odwołanie do źródła | zawsze |
 | `## Śledzenie wymagań` | lista `- R1. …` | zawsze |

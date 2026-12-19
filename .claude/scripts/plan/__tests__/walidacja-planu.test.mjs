@@ -191,6 +191,13 @@ test('frontmatter: brak pol kontekstu designerskiego i nieistniejacy SPEC sa odr
     ['frontmatter: figma_spec ./docs/plans/brak/SPEC.md — plik nie istnieje'])
 })
 
+test('frontmatter: mapa_kodu jest opcjonalna, a podana sciezka musi istniec', () => {
+  const pole = 'operator_prep: ./docs/operator/publikacja-ofert-przygotowanie.md'
+  assert.deepEqual(sprawdz(zmien(pole, `${pole}\nmapa_kodu: ./docs/plans/publikacja-ofert-figma/SPEC.md`)).bledy, [])
+  assert.deepEqual(sprawdz(zmien(pole, `${pole}\nmapa_kodu: ./docs/plans/brak-badania/mapa-kodu.md`)).bledy,
+    ['frontmatter: mapa_kodu ./docs/plans/brak-badania/mapa-kodu.md — plik mapy kodu nie istnieje'])
+})
+
 test('plan z [E2E] bez .env.e2e i bez checklisty przygotowania jest odrzucony', () => {
   const md = zmien('operator_prep: ./docs/operator/publikacja-ofert-przygotowanie.md', 'operator_prep: null')
   const korzen = projekt()

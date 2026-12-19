@@ -24,6 +24,7 @@ const KLASY_MECHANICZNE = ['klasa-mechaniczny', 'klasa-mechaniczny-odczyt', 'kla
 // Klasy, ktore z zalozenia nie zmieniaja plikow (ogrodnik: pomiar i ocena, „zero zmian w kodzie bez decyzji operatora”).
 const KLASY_BEZ_EDYCJI = ['klasa-mechaniczny-odczyt', 'klasa-mechaniczny-pomiar', 'klasa-sceptyk']
 // Badacze (wolani ze skilli planowania): jedna allowlista w szesciu plikach, bez narzedzi zapisu.
+const ZAPIS_MAPY = 'repo-research-analyst'
 const BADACZE = ['best-practices-researcher', 'framework-docs-researcher', 'learnings-researcher', 'repo-research-analyst',
   'spec-flow-analyzer', 'web-research-specialist']
 const NARZEDZIA_ZAPISU = ['Edit', 'Write']
@@ -92,7 +93,8 @@ function naruszeniaMcp(korzen) {
 }
 
 /**
- * Badacze maja identyczna allowliste bez Edit/Write.
+ * Badacze maja identyczna allowliste bez Edit/Write. Wyjatek: agent z ZAPIS_MAPY ma ponadto Write, bo mape kodu zapisuje do pliku
+ * (dev-plan 1.1); zakres zapisu ogranicza tresc jego pliku.
  * @param {string} korzen
  * @returns {string[]}
  */
@@ -102,7 +104,8 @@ function naruszeniaBadaczy(korzen) {
   /** @type {string[]} */
   const wyniki = []
   for (const nazwa of BADACZE) {
-    const lista = narzedzia(wszyscy.get(nazwa))
+    const pelna = narzedzia(wszyscy.get(nazwa))
+    const lista = nazwa === ZAPIS_MAPY ? pelna.filter((x) => x !== 'Write') : pelna
     if (!lista.length) wyniki.push(`${nazwa}: brak tools:`)
     else if (lista.join(', ') !== wzorzec) wyniki.push(`${nazwa}: tools: inne niz u ${BADACZE[0]}`)
     for (const n of lista.filter((x) => NARZEDZIA_ZAPISU.includes(x))) wyniki.push(`${nazwa}: narzedzie zapisu ${n}`)
@@ -190,8 +193,11 @@ test('badacze: podlozony brak tools:, inna lista i Write sa zglaszane', () => {
   ])
 })
 
-test('badacze: repo szablonu ma jedna allowliste bez Edit/Write w szesciu plikach', () => {
+test('badacze: repo szablonu ma jedna allowliste bez Edit/Write w szesciu plikach, Write tylko u agenta mapy kodu', () => {
   assert.deepEqual(naruszeniaBadaczy(REPO), [])
+  const tresc = readFileSync(join(REPO, AGENCI, `${ZAPIS_MAPY}.md`), 'utf8')
+  assert.match(tresc, /^tools: .*\bWrite\b/m)
+  assert.match(tresc, /When the task gives a path under `docs\/plans\/<feature-slug>-badania\/`[^\n]*This is the only place you write to\. Without such a path you change no files/)
 })
 
 // Zmiana kontraktu (P11): wyjatek dla plikow spoza pipeline'u znika razem z nimi (kieran, code-simplicity usuniete) —
