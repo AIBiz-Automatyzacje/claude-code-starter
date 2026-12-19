@@ -400,3 +400,11 @@ test('0.2: długi dokument źródłowy czytany przez nagłówki; wymagania i che
   const krok = SKILL_MD.slice(SKILL_MD.indexOf('#### 0.2'), SKILL_MD.indexOf('#### 0.3'))
   assert.match(krok, /Wymagania i checklistę \(0\.3\) czytasz w całości\. Każdy inny dokument dłuższy niż 20 tys\. znaków/)
 })
+
+test('Figma: sesja planowania nie woła narzędzi Figmy, link do sekcji rozwiązuje agent przed krokiem E', () => {
+  const kroki = readFileSync(join(SKILL, 'references/kontekst-designerski.md'), 'utf8')
+  assert.match(kroki, /Sesja planowania nie woła narzędzi Figmy w żadnym kroku/)
+  assert.ok(kroki.indexOf('## Krok D2') < kroki.indexOf('## Krok E'))
+  const prep = readFileSync(join(REPO, '.claude/skills/dev-prep/SKILL.md'), 'utf8')
+  assert.match(prep, /- \*\*`URL Figma:`\*\*[^\n]*link do ekranu[^\n]*nie do sekcji ani strony/)
+})

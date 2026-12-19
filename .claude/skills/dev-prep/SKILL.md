@@ -188,7 +188,7 @@ Dla każdego ekranu/komponentu z etapu:
 - **Stany do zaprojektowania** — te, które etap implikuje: pusty, ładowanie, błąd, brak uprawnień, po sukcesie, walidacja formularza. Brakujący stan pustej listy to najczęstsza dziura, która wychodzi dopiero u buildera.
 - **Wymiary ekranu** (nazwa pola wg `references/stack.md`, sekcja „Makiety”) — zgodnie z etapem; gdy etap milczy, wpisz „do potwierdzenia" i dodaj pozycję do 2.1.
 - **Wymagania z etapu**, które ekran realizuje (`R1`, `#etap-17`) — traceability, którą `/dev-plan` przenosi dalej.
-- **`URL Figma:`** — puste pole do wklejenia po zaprojektowaniu.
+- **`URL Figma:`** — puste pole do wklejenia po zaprojektowaniu: link do ekranu (w Figmie zaznacz ramkę tego ekranu → Copy link to selection), nie do sekcji ani strony. Każdy ekran ma własny link.
 
 Nie projektuj. Nie opisuj układu, kolorów ani komponentów — zamawiasz makietę, nie zastępujesz projektanta.
 
@@ -247,7 +247,7 @@ Po zaprojektowaniu wklej URL-e — `/dev-plan` weźmie je stąd zamiast pytać.
   - Stany: pusty · ładowanie · błąd · <inne z etapu>
   - <pole wymiarów ekranu>: <wartość>
   - Wymagania: R3, R7
-  - URL Figma: _(wklej po zaprojektowaniu)_
+  - URL Figma: _(wklej po zaprojektowaniu: zaznacz ramkę tego ekranu → Copy link to selection; nie sekcja ani strona)_
 
 ## Gdzie to ląduje
 
