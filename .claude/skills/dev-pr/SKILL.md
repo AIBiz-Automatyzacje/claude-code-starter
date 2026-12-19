@@ -87,6 +87,21 @@ Ustal `zadanie` (nazwa folderu w `docs/completed/` lub `docs/active/` — z argu
 `bezMerge`, `czesc` (liczba z `--czesc`; brak = zadanie jednym PR) i odpowiedź o review (`--review` albo `--bez-review`; brak = wg trybu, krok 1).
 `--claude-md <zadanie>` → od razu krok „Uzgodnienie CLAUDE.md” z punktu 6, bez kroków 1–5.
 
+Każde zatrzymanie na operatorze zadajesz narzędziem `AskUserQuestion` z nagłówkiem (`header`) z listy: Decyzja, Wygląd, Urządzenie,
+Poczta, Hasło, Konsola, Produkcja, Płatność, PR, Inne. Prośbę o wykonanie kroku ręcznego też zadajesz tym narzędziem,
+z odpowiedziami „Zrobione”, „Nie udało się” i „Odłóż”; opis tego, co widać, operator wpisuje przez „Other”. Z nagłówka i znaczników
+czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człowieka.
+W tym skillu pytania o wysłanie, review, tury i merge mają nagłówek PR, a pytanie o to, co zrobić z konkretnym wątkiem, Decyzja.
+„Odłóż” przy kroku ręcznym znaczy tyle co „Jeszcze nie”: kończysz raportem.
+
+**Celowe usterki.** Na starcie uruchom `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` i przeczytaj pole `usterki`.
+Niepuste oznacza, że pomiar pominięć zostawił w plikach projektu celowo wprowadzone usterki: wykonaj polecenie z pola
+`usterki.cofnij`, zanim zrobisz cokolwiek innego, i powiedz o tym operatorowi jednym zdaniem. Plików z pola `usterki.pliki`
+nie commitujesz przed cofnięciem. Potem czytasz pole jeszcze raz, aż będzie `null`: `komunikat` z polecenia mówi, co zostało
+(zacommitować cofnięcie, poprawić inną gałąź), a `blad`, które linie cofnąć ręcznie. Opcję `--zamknij` dodajesz tylko po decyzji
+operatora. Dopóki pole nie jest `null`, niczego nie wysyłasz. Pole `usterkiBlad` pokaż operatorowi i zapytaj, czy wysyłać: strażnik
+nie mógł sprawdzić.
+
 **Wznowienie.** Gdy PR gałęzi już istnieje (`gh pr view --json number`), przed krokiem 1 wołasz etap `stan` i pokazujesz jego wynik: tury,
 wątki otwarte, rozstrzygnięte i czekające na bota, recenzję czubka. `tura` = `tury` + 1. `sufit: true` → od razu krok 6, bez nowej tury
 napraw. Przy tabeli części bierzesz `--czesc`, którego PR jest otwarty. Gdy kontekst sesji się kończy, kończysz raportem z gotowym

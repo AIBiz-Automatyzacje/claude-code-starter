@@ -8,9 +8,13 @@
 // Skill pipeline'u (dev-*) wywolany narzedziem zaczyna wlasny epizod — to zwykle nowa prosba operatora.
 // /dev-plan konczy sie na wywolaniu Workflow (P20 A8): plan oddaje zadanie autopilotowi, a praca sesji po runie (odczyt, poprawki)
 // nie jest planowaniem — vibersi etap-2-poprawki: telemetria 2,91 M, do Workflow 0,78 M.
+// W otwartym epizodzie /dev-smoke narzędzie makiet jest krokiem bez względu na to, kto je uruchomił (operator komendą albo sesja
+// narzędziem) i jak otwarto odbiór: pytanie o próbę kontrolną i czas czekania na operatora należą do odbioru. Krokiem odbioru
+// otwartego narzędziem jest też skill z listy SKILLE_KROKI (slot odbioru sięga po skill przeglądarki).
 
 import { kosztJednostek } from './cennik.mjs'
 import { artefaktyPlanu, poleceniePlanu, wynikJson } from './planowanie.mjs'
+import { podsumowanieZatrzyman, przyjmijOdpowiedz, pytanieOperatora, scalPytania, zatrzymaniaOperatora } from './zatrzymania.mjs'
 
 /** @typedef {import('./transkrypt.mjs').WpisTranskryptu & { uuid?: string, isMeta?: boolean }} WpisSesji */
 /** @typedef {import('./transkrypt.mjs').Uzycie} Uzycie */
@@ -21,6 +25,7 @@ import { artefaktyPlanu, poleceniePlanu, wynikJson } from './planowanie.mjs'
  * @property {string} skill
  * @property {'slash' | 'Skill-tool' | 'bez-skilla'} zrodlo bez-skilla = praca sesji po zakonczonym skillu (SESJA_BEZ_SKILLA)
  * @property {string} sesja
+ * @property {Set<string>} sesje pliki sesji, w których są wpisy epizodu (wznowiona sesja to nowy plik z własnymi podagentami)
  * @property {string} start
  * @property {string} koniec
  * @property {boolean} zamkniety true = zamknal go nastepny skill albo (dev-plan) wywolanie Workflow; false = trwal do konca pliku
@@ -29,6 +34,8 @@ import { artefaktyPlanu, poleceniePlanu, wynikJson } from './planowanie.mjs'
  * @property {Map<string, Uzycie>} pierwszaOdpowiedz odpowiedzi do pierwszej wiadomosci typu user
  * @property {Set<string>} operator uuid wiadomosci operatora (tekst czlowieka)
  * @property {Set<string>} subagenci id wywolan narzedzia Agent
+ * @property {Map<string, string>} typySubagentow id wywołania narzędzia Agent → typ podagenta
+ * @property {Map<string, import('./zatrzymania.mjs').Pytanie>} pytania wywołania AskUserQuestion (id tool_use → nagłówek i znaczniki)
  * @property {{ narzedzia: Set<string>, workflow: number }} wywolania
  * @property {Map<string, import('./planowanie.mjs').WywolaniePlanu>} plan wywolania plan.mjs (id tool_use → polecenie i wynik)
  * @property {Set<string>} zagniezdzone skille pomocnicze wywolane narzedziem Skill jako krok tego epizodu
@@ -43,8 +50,13 @@ export const KOMENDY_LOKALNE = new Set(['model', 'clear', 'compact', 'context', 
   'rename', 'login', 'permissions', 'hooks', 'memory', 'agents', 'ide', 'doctor', 'help', 'add-dir', 'export', 'release-notes', 'usage',
   'plugin', 'reload-plugins', 'skills', 'statusline', 'output-style', 'terminal-setup', 'vim', 'init', 'exit', 'quit', 'rewind', 'logout',
   'upgrade', 'feedback', 'bug', 'todos', 'bashes', 'tasks', 'privacy-settings', 'theme', 'sandbox', 'copy'])
-/** @param {string} nazwa @param {Array<{ zrodlo: string }>} otwarte @returns {boolean} krok skilla operatora, nie nowy epizod */
-const czyKrokSkilla = (nazwa, otwarte) => !nazwa.startsWith('dev-') && otwarte.some((e) => e.zrodlo === 'slash')
+const ODBIOR = 'dev-smoke'
+const NARZEDZIE_ODBIORU = 'makieta'
+/** @param {string} nazwa @param {Array<{ zrodlo: string, skill: string }>} otwarte @returns {boolean} krok skilla operatora, nie nowy epizod */
+const czyKrokSkilla = (nazwa, otwarte) => !nazwa.startsWith('dev-')
+  && otwarte.some((e) => e.zrodlo === 'slash' || (e.skill === ODBIOR && (nazwa === NARZEDZIE_ODBIORU || SKILLE_KROKI.has(nazwa))))
+/** @param {string} nazwa @param {Array<{ skill: string }>} otwarte @returns {boolean} komenda operatora, która jest krokiem odbioru */
+const czyKomendaOdbioru = (nazwa, otwarte) => nazwa === NARZEDZIE_ODBIORU && otwarte.some((e) => e.skill === ODBIOR)
 // Skille, ktorych epizod konczy wywolanie Workflow (oddanie pracy autopilotowi). /dev-pr woła dev-pr-wf w kazdym etapie — nie tu.
 const KONIEC_NA_WORKFLOW = new Set(['dev-plan'])
 // Skill-krok wywolany narzedziem konczy sie z tura (E5-19: sync-template jako punkt 1 polecenia operatora, potem smoke).
@@ -73,6 +85,15 @@ const czyLokalna = (t) => t.startsWith('<local-command') || RE_LOKALNA.test(t)
 /** @param {string} t */
 const czyCzlowiek = (t) => !(t.trimStart().startsWith('<task-notification>') || t.startsWith('[Request interrupted') || czyLokalna(t))
 
+// Narzędzie Agent bez parametru typu uruchamia tego podagenta.
+const DOMYSLNY_TYP_SUBAGENTA = 'general-purpose'
+/** @param {Record<string, unknown>} blok tool_use narzędzia Agent @returns {string} */
+function typSubagenta(blok) {
+  const wejscie = blok.input
+  const typ = wejscie && typeof wejscie === 'object' && 'subagent_type' in wejscie ? wejscie.subagent_type : null
+  return typeof typ === 'string' && typ ? typ : DOMYSLNY_TYP_SUBAGENTA
+}
+
 /** @param {unknown} c @returns {Array<Record<string, unknown>>} */
 function blokiNarzedzi(c) {
   if (!Array.isArray(c)) return []
@@ -86,8 +107,8 @@ function blokiNarzedzi(c) {
  */
 function nowyEpizod(klucz, skill, zrodlo, sesja, czas, poClear) {
   return {
-    klucz, skill, zrodlo, sesja, start: czas, koniec: czas, zamkniety: false, ctxStart: null, e0: true, e2: true, poClear,
-    odpowiedzi: new Map(), pierwszaOdpowiedz: new Map(), operator: new Set(), subagenci: new Set(),
+    klucz, skill, zrodlo, sesja, sesje: new Set([sesja]), start: czas, koniec: czas, zamkniety: false, ctxStart: null, e0: true, e2: true, poClear,
+    odpowiedzi: new Map(), pierwszaOdpowiedz: new Map(), operator: new Set(), subagenci: new Set(), typySubagentow: new Map(), pytania: new Map(),
     wywolania: { narzedzia: new Set(), workflow: 0 }, plan: new Map(), zagniezdzone: new Set(),
   }
 }
@@ -109,12 +130,15 @@ export function epizodySesji(wpisy, sesja) {
     if (w.type === 'user' && !w.isMeta && !czyToolResult(tresc)) {
       const t = tekst(tresc)
       const komenda = t.match(RE_KOMENDA)
-      const skill = komenda && !czyLokalna(t) ? komenda[1] : null
+      const nazwa = komenda && !czyLokalna(t) ? komenda[1] : null
+      const krokOdbioru = nazwa !== null && czyKomendaOdbioru(nazwa, otwarte)
+      const skill = krokOdbioru ? null : nazwa
       const clear = RE_CLEAR.test(t)
       const czlowiek = czyCzlowiek(t)
       poClear ||= clear
       for (const e of otwarte) {
         e.e0 = false
+        if (krokOdbioru && nazwa) e.zagniezdzone.add(nazwa)
         if (skill || clear || (czlowiek && konczySieZTura(e))) { e.e2 = false; e.zamkniety = true } else if (czlowiek && w.uuid) e.operator.add(w.uuid)
       }
       otwarte = otwarte.filter((e) => e.e2)
@@ -136,6 +160,7 @@ export function epizodySesji(wpisy, sesja) {
         for (const e of otwarte) {
           const p = e.plan.get(String(b.tool_use_id))
           if (p) p.wynik = wynikJson(b.content)
+          przyjmijOdpowiedz(e.pytania, b, czas)
         }
       }
     }
@@ -166,7 +191,9 @@ export function epizodySesji(wpisy, sesja) {
       for (const b of narzedzia) {
         if (typeof b.id !== 'string') continue
         e.wywolania.narzedzia.add(b.id)
-        if (b.name === 'Agent') e.subagenci.add(b.id)
+        if (b.name === 'Agent') { e.subagenci.add(b.id); e.typySubagentow.set(b.id, typSubagenta(b)) }
+        const pytanie = pytanieOperatora(b, czas)
+        if (pytanie) e.pytania.set(b.id, pytanie)
         if (b.name === 'Workflow') e.wywolania.workflow++
         if (b.name === 'Workflow' && KONIEC_NA_WORKFLOW.has(e.skill)) { e.e2 = false; e.zamkniety = true }
         const polecenie = poleceniePlanu(b)
@@ -189,9 +216,9 @@ export function scalEpizody(epizody) {
   for (const e of [...epizody].sort((a, b) => a.start.localeCompare(b.start))) {
     const s = scalone.get(e.klucz)
     if (!s) {
-      scalone.set(e.klucz, { ...e, odpowiedzi: new Map(e.odpowiedzi), pierwszaOdpowiedz: new Map(e.pierwszaOdpowiedz),
+      scalone.set(e.klucz, { ...e, sesje: new Set(e.sesje), odpowiedzi: new Map(e.odpowiedzi), pierwszaOdpowiedz: new Map(e.pierwszaOdpowiedz),
         operator: new Set(e.operator), subagenci: new Set(e.subagenci), wywolania: { narzedzia: new Set(e.wywolania.narzedzia), workflow: e.wywolania.workflow },
-        plan: new Map(e.plan), zagniezdzone: new Set(e.zagniezdzone) })
+        plan: new Map(e.plan), zagniezdzone: new Set(e.zagniezdzone), typySubagentow: new Map(e.typySubagentow), pytania: new Map(e.pytania) })
       continue
     }
     for (const [id, u] of e.odpowiedzi) s.odpowiedzi.set(id, u)
@@ -203,6 +230,9 @@ export function scalEpizody(epizody) {
     s.ctxStart ??= e.ctxStart
     for (const [id, p] of e.plan) if (!s.plan.get(id)?.wynik) s.plan.set(id, p)
     for (const x of e.zagniezdzone) s.zagniezdzone.add(x)
+    for (const x of e.sesje) s.sesje.add(x)
+    for (const [id, typ] of e.typySubagentow) s.typySubagentow.set(id, typ)
+    scalPytania(s.pytania, e.pytania)
     if (e.koniec > s.koniec) s.koniec = e.koniec
     s.zamkniety = s.zamkniety || e.zamkniety
   }
@@ -224,6 +254,23 @@ function suma(uzycia) {
     ctxMax = Math.max(ctxMax, tura.in + tura.cache_w + tura.cache_r)
   }
   return { ...s, ctx_max: ctxMax }
+}
+
+/**
+ * Liczba wywołań i koszt podagentów per typ. Koszt null = któryś z podagentów tego typu nie ma transkryptu (jak `subagenci_jedn`).
+ * @param {Map<string, string>} typy @param {(toolUseId: string) => number | null} kosztSubagenta
+ * @returns {Record<string, { n: number, jedn: number | null }>}
+ */
+function subagenciPerTyp(typy, kosztSubagenta) {
+  /** @type {Record<string, { n: number, jedn: number | null }>} */
+  const wynik = {}
+  for (const [id, typ] of typy) {
+    const t = (wynik[typ] ??= { n: 0, jedn: 0 })
+    const koszt = kosztSubagenta(id)
+    t.n++
+    t.jedn = t.jedn === null || koszt === null ? null : t.jedn + koszt
+  }
+  return wynik
 }
 
 const MS_NA_GODZINE = 3_600_000
@@ -252,7 +299,10 @@ export function rekordSkilla(e, kosztSubagenta) {
     ctx_start: e.ctxStart,
     subagenci_n: e.subagenci.size,
     subagenci_jedn: koszty.some((k) => k === null) ? null : koszty.reduce((a, b) => (a ?? 0) + (b ?? 0), 0),
+    subagenci_per_typ: subagenciPerTyp(e.typySubagentow, kosztSubagenta),
     wiadomosci_operatora: e.operator.size,
+    // Zatrzymania na operatorze (plan odbioru, IU-3): ile razy sesja zapytała, o co i jak długo czekała.
+    zatrzymania: podsumowanieZatrzyman(zatrzymaniaOperatora(e.pytania.values())),
     okno_h: Number.isFinite(okno) ? Math.round((okno / MS_NA_GODZINE) * 100) / 100 : null,
     tool_calls: e.wywolania.narzedzia.size,
     agent_calls: e.subagenci.size,

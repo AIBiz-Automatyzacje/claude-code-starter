@@ -265,10 +265,14 @@ test('SKILL.md 3.4b: [Manual] bez podziału na człowieka i agenta, wyjątki jak
   const e2e = SKILL_MD.slice(SKILL_MD.indexOf('#### 3.4b Scenariusze E2E i seedy'), SKILL_MD.indexOf('#### 3.5'))
   assert.match(e2e, /`\[Manual\]` zapisujesz bez podziału na kroki człowieka i agenta: sesja smoke'u \(`\/dev-smoke`\) wykonuje każdą pozycję sama/)
   const smokeSkill = readFileSync(join(REPO, '.claude/skills/dev-smoke/SKILL.md'), 'utf8')
-  for (const w of ['produkcja i deploy', 'zewnętrzne konsole', 'fizyczne urządzenie', 'prawdziwa skrzynka pocztowa', 'płatność prawdziwą kartą', 'wpisanie hasła', 'ocena punktów wizualnych']) {
+  for (const w of ['produkcja i deploy', 'zewnętrzne konsole', 'fizyczne urządzenie', 'prawdziwa skrzynka pocztowa', 'płatność prawdziwą kartą', 'wpisanie hasła']) {
     assert.ok(e2e.includes(w), `3.4b: wyjatek „${w}”`)
     assert.ok(smokeSkill.includes(w), `dev-smoke: wyjatek „${w}”`)
   }
+  // Ta sama lista w obu skillach; punkty wizualne ocenia sesja odbioru wedlug slotu stacku, wiec ich na niej nie ma.
+  const zPlanu = /człowiekowi oddaje tylko wyjątki \(([^)]*)\)/.exec(e2e)?.[1].split(', ') ?? []
+  const sekcja4 = smokeSkill.slice(smokeSkill.indexOf('## 4. Wyjątki dla człowieka'), smokeSkill.indexOf('## 5. Koniec'))
+  assert.deepEqual([...sekcja4.matchAll(/^- ([^(;.\n]+)/gm)].map((m) => m[1].trim()), zPlanu)
   const smoke = readFileSync(join(REPO, '.claude/workflows/dev-docs-complete-wf.js'), 'utf8')
   assert.doesNotMatch(`${SKILL_MD}\n${smoke}`, /\[Manual\] agent:|\[Manual agent\]/)
   const pierwszy = przykladPlanu().match(/^- \[Unit\] [^\n]+$/m)?.[0] ?? ''

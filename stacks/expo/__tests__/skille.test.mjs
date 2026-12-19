@@ -80,6 +80,14 @@ test('usunięcia: skille i skrypty web znikają, skille Expo są', () => {
   assert.equal(jest('.claude/skills/expo-overview'), false, 'hub bez kolizji z expo:expo-overview')
 })
 
+// Ocena wizualna przez agenta (plan „krótszy odbiór — etap 1”) jest tylko w webie: rola jeździ przeglądarką i skryptami makiety.
+test('punkty wizualne w Expo ocenia operator: slot /dev-smoke bez zmian, bez roli oceniacza i z wpisem w usun.txt', () => {
+  const slot = czytaj('.claude/skills/dev-smoke/references/stack.md')
+  assert.match(slot.slice(slot.indexOf('## Punkty wizualne')), /ocenia operator ręcznie/)
+  assert.equal(jest('.claude/agents/oceniacz-wizualny.md'), false)
+  assert.match(readFileSync(join(KORZEN, 'stacks/expo/usun.txt'), 'utf8'), /^\.claude\/agents\/oceniacz-wizualny\.md$/m)
+})
+
 test('skill Uniwind: przypięta kopia z licencją i źródłem', () => {
   assert.match(czytaj('.claude/skills/uniwind/ZRODLO.md'), /66bac01484630822d5f8515bbd0aa82fb80ec832/)
   assert.match(czytaj('.claude/skills/uniwind/LICENSE'), /MIT License/)
@@ -120,13 +128,13 @@ test('mobile-e2e-maestro: bez zakazu dev-clienta i bez permissions all allow; ko
 // Pliki rdzenia, które wciąż odsyłają do usuniętego skilla, bo ich wariant Expo robi dalsze IU. Lista kurczy się razem z nimi.
 /** @type {string[]} */
 const ZALEGLE_ODESLANIA = []
-// Nazwy skilli w telemetrii opisują przebiegi wszystkich wariantów; `doctor.sh` sprawdza skrypt coolify warunkowo; fraza w
-// `zapobieganie.mjs` to prefiks, który pasuje też do `ux-ui-guidelines-mobile` w builderach Expo (IU-2.1).
-const STALE_ODESLANIA = ['.claude/scripts/telemetria/skill.mjs', '.claude/scripts/doctor/doctor.sh', '.claude/scripts/wiedza/zapobieganie.mjs']
+// Nazwy skilli i ról w telemetrii opisują przebiegi wszystkich wariantów z jednej maszyny; `doctor.sh` sprawdza skrypt coolify
+// warunkowo; fraza w `zapobieganie.mjs` to prefiks, który pasuje też do `ux-ui-guidelines-mobile` w builderach Expo (IU-2.1).
+const STALE_ODESLANIA = ['.claude/scripts/telemetria/skill.mjs', '.claude/scripts/telemetria/raport-sekcje.mjs', '.claude/scripts/doctor/doctor.sh', '.claude/scripts/wiedza/zapobieganie.mjs']
 
 // Odesłanie = ścieżka, komenda albo nazwa skilla. Samo słowo „makieta” to zwykły rzeczownik, a `agent-browser` poza ścieżką
 // pilnuje strażnik słów stacku.
-const ODESLANIE = /skills\/(?:agent-browser|tailwind-react-guidelines|ux-ui-guidelines|coolify-manager|makieta)(?![\w-])|scripts\/makieta|(?<![\w/.-])\/makieta(?![\w-])|makieta\.mjs|(?<![\w/-])(?:ux-ui-guidelines|tailwind-react-guidelines|coolify-manager)(?![\w-])/
+const ODESLANIE = /skills\/(?:agent-browser|tailwind-react-guidelines|ux-ui-guidelines|coolify-manager|makieta)(?![\w-])|scripts\/makieta|(?<![\w/.-])\/makieta(?![\w-])|makieta\.mjs|oceniacz-wizualny|(?<![\w/-])(?:ux-ui-guidelines|tailwind-react-guidelines|coolify-manager)(?![\w-])/
 
 test('rdzeń wariantu nie odsyła do plików z usun.txt (poza listą zaległych)', () => {
   const trafione = pliki('.claude').filter((p) => {

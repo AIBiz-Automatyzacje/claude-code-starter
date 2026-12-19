@@ -6,6 +6,9 @@
 // linie, `api/zakoncz` oddaje sesji wszystkie otwarte zgloszenia naraz; „od-razu” — kazde zgloszenie trafia do kolejki od razu.
 // Zrzut operatora (P27 S3): `api/zrzut` zapisuje PNG w `visual-diff/zgloszenia/<punkt>-<n>.png` katalogu zadania (sesja
 // commituje go z artefaktami — nie zostaje nieśledzony plik poza zadaniem), decyzja „blad” niesie jego sciezke.
+// Tylko otwarte (proba kontrolna): strona dostaje punkty otwarte przy starcie i otwarte pozniej (dogrywka, „poprawione”). Punkt
+// zamkniety w trakcie przegladu zostaje na liscie — bez niego strona pokazalaby makiete nastepnego ekranu przy ramkach na starej
+// trasie, a podsumowanie konca przegladu nie liczyloby decyzji operatora.
 //
 // Ochrona: nasluch tylko na 127.0.0.1 (robi go CLI), naglowek Host musi byc originem narzedzia (DNS rebinding), API wymaga
 // tokenu z linku startowego (`x-makieta-token`, SSE — w query), POST z obcym `Origin` = 403. Odpowiedzi API: { data, error }.
@@ -46,7 +49,7 @@ const NAGLOWKI_NARZEDZIA = {
  * @typedef {import('node:http').ServerResponse} Odpowiedz
  * @typedef {'na-koniec' | 'od-razu'} TrybZgloszen
  * @typedef {{ projekt: string, smoke: string, aplikacja: URL, token: string, katalogStanu: string, katalogStrony?: string, zgloszenia?: TrybZgloszen,
- *   log?: (linia: string) => void }} OpcjeSerwera
+ *   tylkoOtwarte?: boolean, log?: (linia: string) => void }} OpcjeSerwera
  */
 
 /** @param {Odpowiedz} res @param {number} status @param {{ data?: unknown, error?: { code: string, message: string } }} koperta */
@@ -166,7 +169,7 @@ function cialoDecyzji(c) {
  * @param {OpcjeSerwera} o
  * @returns {{ serwer: import('node:http').Server, przeladuj: () => void, zamknij: () => Promise<void> }}
  */
-export function utworzSerwer({ projekt, smoke, aplikacja, token, katalogStanu, katalogStrony = join(KATALOG, 'strona'), zgloszenia = 'na-koniec', log = () => {} }) {
+export function utworzSerwer({ projekt, smoke, aplikacja, token, katalogStanu, katalogStrony = join(KATALOG, 'strona'), zgloszenia = 'na-koniec', tylkoOtwarte = false, log = () => {} }) {
   // Pusty albo krotki token otwieralby API kazdej stronie, ktora zgadnie port.
   if (token.length < MIN_DLUGOSC_TOKENU) throw new Error(`token narzędzia krótszy niż ${MIN_DLUGOSC_TOKENU} znaków`)
   const plikSmoke = isAbsolute(smoke) ? smoke : join(projekt, smoke)
@@ -193,13 +196,23 @@ export function utworzSerwer({ projekt, smoke, aplikacja, token, katalogStanu, k
   /** @param {Zadanie} req @returns {boolean} Host = origin narzedzia (127.0.0.1 i port nasluchu) */
   const hostZgodny = (req) => req.headers.host === `127.0.0.1:${req.socket.localPort}`
 
+  /** @type {Set<string>} identyfikatory punktow, ktore strona w trybie „tylko otwarte” juz dostala */
+  const pokazane = new Set()
+  /** @param {import('./punkty.mjs').Punkt[]} lista @returns {import('./punkty.mjs').Punkt[]} */
+  function dlaStrony(lista) {
+    if (!tylkoOtwarte) return lista
+    for (const p of lista) if (p.checkbox === ' ') pokazane.add(p.id)
+    return lista.filter((p) => pokazane.has(p.id))
+  }
+
   /** @param {Odpowiedz} res */
   function punkty(res) {
-    const { punkty: lista, zrodla } = stan()
+    const { punkty: wszystkie, zrodla } = stan()
+    const lista = dlaStrony(wszystkie)
     json(res, 200, { data: {
       smoke: zrodla.smoke, zadanie: zrodla.zadanie, aplikacja: aplikacja.origin, pominiete: zrodla.pominiete, ostrzezenia: zrodla.ostrzezenia, zgloszenia,
       punkty: lista.map(({ adnotacje, checkbox, ...p }) => p),
-      ekrany: zrodla.ekrany.map((e) => ({ ...e, url: e.makieta ? `${PREFIKS_NARZEDZIA}makieta/${encodeURIComponent(e.ekran)}.png` : null })),
+      ekrany: zrodla.ekrany.filter((e) => lista.some((p) => p.id === e.punkt)).map((e) => ({ ...e, url: e.makieta ? `${PREFIKS_NARZEDZIA}makieta/${encodeURIComponent(e.ekran)}.png` : null })),
     } })
   }
 
@@ -266,7 +279,7 @@ export function utworzSerwer({ projekt, smoke, aplikacja, token, katalogStanu, k
     const { punkty: lista, zrodla } = stan()
     const otwarte = opisOtwartych(lista, zrodla)
     try {
-      dopiszPrzeglad(katalogStanu, { smoke: zrodla.smoke, zgloszenia: otwarte, podsumowanie: podsumowanie(lista) })
+      dopiszPrzeglad(katalogStanu, { smoke: zrodla.smoke, zgloszenia: otwarte, podsumowanie: podsumowanie(dlaStrony(lista)) })
     } catch (b) {
       // Zgloszenia sa w checkliście — sesja odczyta je droga awaryjna `makieta.mjs zgloszenia`.
       log(`kolejka: ${b instanceof Error ? b.message : String(b)}`)

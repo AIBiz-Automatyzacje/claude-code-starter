@@ -87,6 +87,57 @@ test('uwagi bota bez wagi: raport pisze „bez klasyfikacji”, nie „0 P1/P2�
   }
 })
 
+test('sekcja skilli: wiersz zatrzymań /dev-smoke także spoza pierwszej piętnastki; skill innego rodzaju bez wiersza; koszt oceny', () => {
+  const k = mkdtempSync(join(tmpdir(), 'telemetria-raport-'))
+  const start = '2026-12-10T10:00:00.000Z'
+  /** @param {string} skill @param {number} koszt @param {number} n @param {Record<string, unknown>} [typy] */
+  const epizod = (skill, koszt, n, typy = {}) => ({ typ: 'skill', klucz: `skill|${skill}`, skill, projekt: 'p', start, koniec: start, sesja: skill, otwarty: false,
+    koszt_jedn: koszt, subagenci_jedn: 0, wiadomosci_operatora: 1, subagenci_per_typ: typy,
+    zatrzymania: { n, bez_odpowiedzi: 0, kategorie: { 'Wygląd': n }, czekanie_s: n * 6000, czekanie_obciete_s: n * 600 } })
+  const rekordy = [
+    ...Array.from({ length: 15 }, (_, i) => epizod(`drogi-${i}`, 1_000_000 + i, 5)),
+    epizod('dev-smoke', 10, 3, { 'oceniacz-wizualny': { n: 6, jedn: 240_000 } }),
+  ]
+  try {
+    const plik = join(k, 'pipeline.jsonl')
+    writeFileSync(plik, rekordy.map((r) => JSON.stringify(r)).join('\n') + '\n')
+    const w = spawnSync(process.execPath, [CLI, '--od', '2026-12-01', '--do', '2026-12-31', '--bez-skanu', '--plik', plik, '--wyj', k], { encoding: 'utf8' })
+    assert.equal(w.status, 0, w.stderr)
+    const txt = readFileSync(join(k, 'raport-2026-12-01_2026-12-31.txt'), 'utf8')
+    assert.doesNotMatch(txt, /dev-smoke\s+n=/, 'dev-smoke jest poza pierwszą piętnastką')
+    assert.match(txt, /dev-smoke — zatrzymania operatora na epizod p50 3, czekanie p50 30 min \(najwyżej 15 min na pytanie; bez tego limitu 300 min; epizodów 1, zatrzymań 3\); najczęściej: Wygląd 3/)
+    assert.equal(txt.match(/zatrzymania operatora/g)?.length, 1)
+    assert.match(txt, /dev-smoke — oceniacz-wizualny na epizod: wywołania p50 6, koszt p50 240k \(epizodów z oceną 1, ze znanym kosztem 1\)/)
+  } finally {
+    rmSync(k, { recursive: true, force: true })
+  }
+})
+
+test('sekcja pomiaru pominięć: liczniki z okresu, „pomiar nie rozstrzyga” przy dwóch krytycznych, „brak” bez pomiarów', () => {
+  const k = mkdtempSync(join(tmpdir(), 'telemetria-raport-'))
+  /** @param {string} zadanie @param {string} start @param {number} krytyczne */
+  const pomiar = (zadanie, start, krytyczne) => ({ typ: 'pomiar-pominiec', klucz: `pomiar-pominiec|${zadanie}`, projekt: 'p', zadanie, start,
+    krytyczne: { podlozone: 5, potwierdzone: krytyczne, wykryte: krytyczne }, drobne: { podlozone: 5, potwierdzone: 5, wykryte: 3 }, pominiete: [{ numer: 7, rodzaj: 'odstęp', waga: 'drobna' }] })
+  try {
+    const plik = join(k, 'pipeline.jsonl')
+    writeFileSync(plik, [pomiar('sklep', '2026-12-18T10:00:00.000Z', 5), pomiar('blog', '2026-12-19T10:00:00.000Z', 2), pomiar('dawny', '2026-11-01T10:00:00.000Z', 5)].map((r) => JSON.stringify(r)).join('\n') + '\n')
+    /** @param {string} od @param {string} do_ */
+    const raport = (od, do_) => {
+      const w = spawnSync(process.execPath, [CLI, '--od', od, '--do', do_, '--bez-skanu', '--plik', plik, '--wyj', k], { encoding: 'utf8' })
+      assert.equal(w.status, 0, w.stderr)
+      const txt = readFileSync(w.stdout.trim(), 'utf8')
+      return txt.slice(txt.indexOf('\n9. ')).trim().split('\n').slice(1)
+    }
+    assert.deepEqual(raport('2026-12-01', '2026-12-31'), [
+      '   2026-12-18 p sklep: krytyczne 5/5, drobne 3/5; pominięte: odstęp (drobna)',
+      '   2026-12-19 p blog: krytyczne 2/2, drobne 3/5 — pomiar nie rozstrzyga (potrzeba 3 potwierdzonych krytycznych); pominięte: odstęp (drobna)',
+    ])
+    assert.deepEqual(raport('2026-10-01', '2026-10-31'), ['   brak'])
+  } finally {
+    rmSync(k, { recursive: true, force: true })
+  }
+})
+
 test('brak --od/--do: blad uzycia', () => {
   const w = spawnSync(process.execPath, [CLI, '--bez-skanu'], { encoding: 'utf8' })
   assert.equal(w.status, 2)

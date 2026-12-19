@@ -113,24 +113,30 @@ function planTechnicznyZadania(projekt, katalogZadania) {
   return { wskaznik, plan: planMd ? parsujPlan(planMd) : null }
 }
 
+/** Celowe usterki pomiaru są dla gita niewidoczne, a autopilot budowałby na zepsutych ekranach. @param {Pick<ReturnType<typeof otwarte>, 'usterki'>} sprawy */
+const opisUsterek = ({ usterki }) => (usterki ? `celowe usterki pomiaru w: ${usterki.pliki.join(', ')} — nie commituj ich, uruchom: ${usterki.cofnij}` : null)
+
 /**
  * Nieodhaczone blokery checklisty zadania z faza, ktora wstrzymuja (P25 A1): bootstrap autopilota przepisuje je 1:1, a STOP
  * przed faza liczy orkiestrator. Pozycje startu (`planowanie`, `faza 1`, marker bez numeru) wstrzymuja faze 1.
  * `spojnosc` (weryfikacja partii, punkt 53): autopilot nie wolal ani `spojnosc`, ani `gotowosc`, wiec plan bez aktualnego
  * przegladu spojnosci szedl do runu; stan przegladu liczony jak w bramce gotowosci, decyzje (STOP albo uwaga) liczy orkiestrator.
- * @param {string} projekt @param {string} katalogZadania
+ * Niecofnięte celowe usterki to bloker fazy 1 z linią 0: nie ma go w checkliście, a treść niesie polecenie.
+ * @param {string} projekt @param {string} katalogZadania @param {{ telemetria?: string }} [opcje] telemetria: katalog kluczy usterek (testy)
  * @returns {{ checklista: string | null, blokery: { faza: number, linia: number, tresc: string }[], spojnosc: { ok: boolean, powod: string } }}
  */
-export function blokeryZadania(projekt, katalogZadania) {
+export function blokeryZadania(projekt, katalogZadania, { telemetria } = {}) {
+  const usterki = opisUsterek(otwarte(projekt, { telemetria }))
+  const poza = usterki ? [{ faza: 1, linia: 0, tresc: usterki }] : []
   const { wskaznik, plan } = planTechnicznyZadania(projekt, katalogZadania)
   const przeglad = stanPrzegladu(projekt, wskaznik, plan ? plan.fazy.map((f) => f.oznaczenie) : [])
   const spojnosc = { ok: przeglad.ok, powod: przeglad.powod }
   const prep = plan ? przygotowanie(projekt, poleTekstowe(plan, 'operator_prep')) : null
-  if (!prep) return { checklista: null, blokery: [], spojnosc }
+  if (!prep) return { checklista: null, blokery: poza, spojnosc }
   const blokery = [...prep.blokujace, ...prep.odroczone]
     .map(({ faza, linia, tresc }) => ({ faza: faza ?? 1, linia, tresc }))
     .sort((a, b) => a.linia - b.linia)
-  return { checklista: prep.sciezka, blokery, spojnosc }
+  return { checklista: prep.sciezka, blokery: [...poza, ...blokery], spojnosc }
 }
 
 /** @param {string} projekt @returns {Gotowosc['testy']} */
@@ -142,11 +148,11 @@ function testyProjektu(projekt) {
 /**
  * @param {string} projekt katalog projektu
  * @param {string} katalogZadania docs/active/<zadanie> wzgledem projektu
- * @param {{ narzedzia?: import('../e2e/srodowisko.mjs').Narzedzia, srodowisko?: Record<string, string | undefined> }} [opcje] narzedzia:
- *   atrapy git check-ignore i narzedzia jazdy (testy); srodowisko: zmienne procesu dla tokenu advisors
+ * @param {{ narzedzia?: import('../e2e/srodowisko.mjs').Narzedzia, srodowisko?: Record<string, string | undefined>, telemetria?: string }} [opcje] narzedzia:
+ *   atrapy git check-ignore i narzedzia jazdy (testy); srodowisko: zmienne procesu dla tokenu advisors; telemetria: katalog kluczy usterek (testy)
  * @returns {Gotowosc}
  */
-export function gotowosc(projekt, katalogZadania, { narzedzia = NARZEDZIA, srodowisko = process.env } = {}) {
+export function gotowosc(projekt, katalogZadania, { narzedzia = NARZEDZIA, srodowisko = process.env, telemetria } = {}) {
   const zadanie = basename(katalogZadania)
   const zadania = plikZadania(join(projekt, katalogZadania), '-zadania.md')?.tresc ?? ''
   const { wskaznik, plan } = planTechnicznyZadania(projekt, katalogZadania)
@@ -159,13 +165,14 @@ export function gotowosc(projekt, katalogZadania, { narzedzia = NARZEDZIA, srodo
 
   const wymagana = `feature/${zadanie}`
   const galaz = git(projekt, ['branch', '--show-current'])
-  const brudne = git(projekt, ['status', '--porcelain']).split('\n').filter(Boolean)
+  const sprawy = otwarte(projekt, { telemetria })
+  const usterki = opisUsterek(sprawy)
+  const brudne = [...git(projekt, ['status', '--porcelain']).split('\n').filter(Boolean), ...(usterki ? [usterki] : [])]
 
   const e2e = srodowiskoE2e(projekt, katalogZadania, narzedzia)
   // Zadanie z migracjami (P17): advisors bez tokenu albo bazy e2e nie pobiegnie — uwaga, nie bloker (security sprawdzi recznie).
   const advisors = zadania.includes('supabase/migrations/') ? gotowoscAdvisors(projekt, srodowisko) : null
   if (advisors && !advisors.gotowe && !advisors.nieDotyczy) e2e.uwagi.push(advisors.uwaga)
-  const sprawy = otwarte(projekt)
   const wynik = {
     plan: { ok: !walidacja.bledy.length, bledy: walidacja.bledy, uwagi: walidacja.uwagi },
     e2e,

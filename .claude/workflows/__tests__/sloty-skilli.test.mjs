@@ -69,6 +69,21 @@ test('każda sekcja slotu, do której odsyła skill, jest nagłówkiem ## w wari
   assert.ok(liczba >= 10, `za mało odesłań do sekcji (${liczba}) — wzorzec testu wymaga aktualizacji`)
 })
 
+// Plan „krótszy odbiór — etap 1”: kto ocenia punkty wizualne, mówi slot stacku (web: agent, Expo: operator), nie rdzeń.
+test('dev-smoke: punkty wizualne procedurą ze slotu przed resztą listy, bez pozycji w wyjątkach dla człowieka i bez nazw narzędzi', () => {
+  const smoke = czytaj('.claude/skills/dev-smoke/SKILL.md')
+  const lista = smoke.slice(smoke.indexOf('## 3. Lista'), smoke.indexOf('## 4. Wyjątki dla człowieka'))
+  const wyjatki = smoke.slice(smoke.indexOf('## 4. Wyjątki dla człowieka'), smoke.indexOf('## 5. Koniec'))
+  assert.match(lista.replace(/\n/g, ' '), /\*\*Punkty wizualne najpierw\.\*\* .*procedurą z `references\/stack\.md`, sekcja „Punkty wizualne”/)
+  assert.ok(lista.indexOf('Punkty wizualne najpierw') < lista.indexOf('1. Wykonaj czynność'))
+  assert.match(lista.replace(/\n/g, ' '), /Po ostatniej pozycji wróć do slotu, sekcja „Punkty wizualne”: zanim przejdziesz do sekcji 5, wykonaj kroki przewidziane po reszcie listy \(nie w trybie po wdrożeniu\)\./)
+  assert.match(smoke.slice(0, smoke.indexOf('## 1.')), /Stan punktów wizualnych, także odhaczonych, czytasz według slotu `references\/stack\.md`, sekcja „Punkty wizualne”\./)
+  assert.match(smoke.slice(smoke.indexOf('## 5. Koniec')), /-makiety-ustalenia\.md`\s+i zrzuty z `docs\/completed\/<zadanie>\/visual-diff\/` \(`ocena\/`, `zgloszenia\/`\)/)
+  assert.match(czytaj('.claude/skills/dev-docs-complete/SKILL.md'), /\*\*Punkty wizualne\*\* przechodzi sesja odbioru \(`\/dev-smoke`\) według slotu stacku/)
+  assert.doesNotMatch(wyjatki, /wizualn/)
+  assert.doesNotMatch(smoke, /agent-browser|\/makieta\b|makieta\.mjs|oceniacz-wizualny/)
+})
+
 test('dev-plan: tabela builderów, ścieżki warstw i scenariusze E2E ze slotów współdzielonych', () => {
   const plan = czytaj('.claude/skills/dev-plan/SKILL.md')
   const cele = odeslania(plan).map((o) => `${o.slot}#${o.sekcja}`)

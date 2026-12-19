@@ -86,6 +86,27 @@ test('epizody skilli: sesja bez cwd przed sesja z cwd — projekt z drugiej sesj
   })
 })
 
+// Odbiór wznowiony w nowej sesji: podagenci uruchomieni po wznowieniu leżą w katalogu nowej sesji, nie pierwszej.
+test('epizod wznowionej sesji: koszt podagentów z katalogów wszystkich jej plików; zatrzymania i typy w rekordzie', () => {
+  zFixture(({ projekty, plik, bledy }) => {
+    const katalog = join(projekty, '-Users-u-Kodowanie-projekt')
+    const wpisy = (/** @type {string} */ n) => readFileSync(join(katalog, n), 'utf8').trim().split('\n').slice(0, 2)
+    const drugi = { type: 'assistant', timestamp: '2026-09-20T10:20:00.000Z', message: { id: 'g9', content: [{ type: 'tool_use', id: 'toolu-drugi', name: 'Agent', input: {} }], usage: { input_tokens: 0, cache_creation_input_tokens: 8, cache_read_input_tokens: 0, output_tokens: 0 } } }
+    writeFileSync(join(katalog, 'sesja-2.jsonl'), [...wpisy('sesja-1.jsonl'), JSON.stringify(drugi)].join('\n') + '\n')
+    const subagenci = join(katalog, 'sesja-2', 'subagents')
+    mkdirSync(subagenci, { recursive: true })
+    writeFileSync(join(subagenci, 'agent-r2.meta.json'), JSON.stringify({ agentType: 'general-purpose', toolUseId: 'toolu-drugi' }))
+    writeFileSync(join(subagenci, 'agent-r2.jsonl'), readFileSync(join(katalog, 'sesja-1', 'subagents', 'agent-r1.jsonl')))
+    zbierzWszystko({ projekty, plik, bledy, terazMs: TERAZ, szybko: false, sesjeWToku: new Set(), pominSesje: new Set() })
+    const r = odczytajRekordy(plik).ostatnie.get('skill|u1')
+    assert.equal(r?.sesja, 'sesja-1')
+    assert.equal(r?.subagenci_jedn, 252)
+    assert.deepEqual(r?.subagenci_per_typ, { 'general-purpose': { n: 2, jedn: 252 } })
+    assert.deepEqual(r?.zatrzymania, { n: 0, bez_odpowiedzi: 0, kategorie: {}, czekanie_s: 0, czekanie_obciete_s: 0 })
+    assert.ok(WERSJA_REKORDU >= 10, 'nowe pola rekordu skilla wymagają podbicia wersji, inaczej stare epizody zostają bez nich')
+  })
+})
+
 // P22 F1: vibersi etap 4 — cwd pierwszego agenta runu autopilota = docs/active/<zadanie> (agent zrobil cd), rekordy dostaly
 // projekt „etap-4-dodawanie-i-moderacja”, a `raport.mjs --projekt vibersi` dawal 0 runow. Projekt = katalog repo (z .git).
 test('projekt = katalog repo nad cwd agenta (podkatalog zadania, takze juz usuniety); pole repo; bez repo — cwd sesji', () => {

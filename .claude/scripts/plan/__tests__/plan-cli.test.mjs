@@ -4,7 +4,7 @@
 // Uruchomienie:  node --test .claude/scripts/plan/__tests__/plan-cli.test.mjs
 
 import { spawnSync, execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +13,8 @@ import assert from 'node:assert/strict'
 
 import { liczE2e as liczScenariuszeE2e } from '../../dossier/dokumenty.mjs'
 import { NARZEDZIE_JAZDY } from '../../e2e/adapter.mjs'
-import { gotowosc } from '../gotowosc.mjs'
+import { PREFIKS_KLUCZA, TYP_KLUCZA } from '../../smoke/otwarte.mjs'
+import { blokeryZadania, gotowosc } from '../gotowosc.mjs'
 import { odciskFazy, odciskPlanu, polaFazy, roznicaPol, SEKCJA_REALIZACJI } from '../spojnosc.mjs'
 import { PROFIL } from '../../stack/profil.mjs'
 
@@ -184,6 +185,24 @@ test('gotowosc: STOP na E2E bez .env.e2e, blokerze startu, cudzej galezi i brudn
     assert.deepEqual(gotowosc(k, ZADANIE).git.brudne, ['?? src/nowy.ts'])
   })
 })
+
+// Pomiar pominięć ukrywa podłożone usterki przed gitem, więc samo „drzewo czyste” wpuściłoby autopilota na zepsute ekrany.
+test('gotowosc: niecofnięte celowe usterki = STOP pozycji git z poleceniem cofnięcia, choć git status jest pusty', () => wRepo((k) => {
+  zadanieNaGalezi(k)
+  const telemetria = mkdtempSync(join(tmpdir(), 'klucze-'))
+  try {
+    assert.equal(gotowosc(k, ZADANIE, { telemetria }).git.ok, true)
+    const repo = realpathSync(k)
+    writeFileSync(join(telemetria, `${PREFIKS_KLUCZA}a.json`), JSON.stringify({ typ: TYP_KLUCZA, repo, korzen: repo, cofnij: 'node usterki cofnij', pliki: [{ plik: 'src/a.tsx' }], cofniete: null }))
+    const w = gotowosc(k, ZADANIE, { telemetria })
+    assert.deepEqual([w.ok, w.git.ok, w.git.brudne], [false, false, ['celowe usterki pomiaru w: src/a.tsx — nie commituj ich, uruchom: node usterki cofnij']])
+    const { blokery } = blokeryZadania(k, ZADANIE, { telemetria })
+    assert.deepEqual(blokery.filter((b) => b.linia === 0), [{ faza: 1, linia: 0, tresc: w.git.brudne[0] }], 'start autopilota czyta blokery, nie bramkę')
+    assert.equal(blokeryZadania(k, ZADANIE, { telemetria: join(telemetria, 'pusty') }).blokery.some((b) => b.linia === 0), false)
+  } finally {
+    rmSync(telemetria, { recursive: true, force: true })
+  }
+}))
 
 // Pilot Nawykometr W21 (run 2): bramka byla zielona, a autopilot stanal na starcie na `claude_md: do-uzgodnienia` w pliku
 // decyzji poprzedniego zadania na main. Bramka czyta galaz glowna, nie galaz zadania — tak jak bootstrap.

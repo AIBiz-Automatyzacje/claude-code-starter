@@ -185,6 +185,30 @@ const PRZERWA_KONTYNUACJI_MS = 30 * 60_000
 /** @param {unknown} czas @returns {number} */
 const ms = (czas) => Date.parse(String(czas ?? ''))
 
+/** @param {unknown} a @param {unknown} b @returns {Record<string, number>} */
+function sumaPol(a, b) {
+  /** @type {Record<string, number>} */
+  const suma = {}
+  for (const [k, v] of [...Object.entries(obiekt(a)), ...Object.entries(obiekt(b))]) {
+    const n = liczba(v)
+    if (n !== null) suma[k] = (suma[k] ?? 0) + n
+  }
+  return suma
+}
+
+/** Zatrzymania dwóch części epizodu; część ze starej wersji rekordu (bez pola) = brak danych dla całości. @param {unknown} a @param {unknown} b */
+const polaczZatrzymania = (a, b) => (a && b ? { ...sumaPol(a, b), kategorie: sumaPol(obiekt(a).kategorie, obiekt(b).kategorie) } : null)
+
+/** Podagenci dwóch części epizodu; nieznany koszt (null) jednej części = nieznany koszt typu. @param {unknown} a @param {unknown} b */
+function polaczTypy(a, b) {
+  if (!a || !b) return null
+  return Object.fromEntries([...new Set([...Object.keys(obiekt(a)), ...Object.keys(obiekt(b))])].map((typ) => {
+    const czesci = [obiekt(a)[typ], obiekt(b)[typ]].filter((x) => x !== undefined).map(obiekt)
+    const koszty = czesci.map((c) => liczba(c.jedn))
+    return [typ, { n: czesci.reduce((s, c) => s + (liczba(c.n) ?? 0), 0), jedn: koszty.includes(null) ? null : koszty.reduce((x, y) => (x ?? 0) + (y ?? 0), 0) }]
+  }))
+}
+
 /** @param {Rekord[]} lista epizody jednego projektu i skilla albo wielu — laczone tylko w obrebie skilla i projektu @returns {Rekord[]} */
 function polaczKontynuacje(lista) {
   /** @type {Rekord[]} */
@@ -194,6 +218,8 @@ function polaczKontynuacje(lista) {
     if (p && p.otwarty === true && p.sesja !== s.sesja && s.po_clear !== true && ms(s.start) - ms(p.koniec) < PRZERWA_KONTYNUACJI_MS) {
       const sub = [p.subagenci_jedn, s.subagenci_jedn]
       Object.assign(p, {
+        zatrzymania: polaczZatrzymania(p.zatrzymania, s.zatrzymania),
+        subagenci_per_typ: polaczTypy(p.subagenci_per_typ, s.subagenci_per_typ),
         koszt_jedn: (liczba(p.koszt_jedn) ?? 0) + (liczba(s.koszt_jedn) ?? 0),
         subagenci_jedn: sub.some((x) => x === null) ? null : sub.reduce((a, b) => (liczba(a) ?? 0) + (liczba(b) ?? 0), 0),
         wiadomosci_operatora: (liczba(p.wiadomosci_operatora) ?? 0) + (liczba(s.wiadomosci_operatora) ?? 0),
@@ -209,20 +235,90 @@ function polaczKontynuacje(lista) {
 /**
  * Rekord skilla pomocniczego zapisany przed P17 jako osobny epizod, a dzis krok innego epizodu (`zagniezdzone` rodzica z tej
  * samej sesji obejmuje jego start) — w raporcie liczylby sie dwa razy (vibersi: „epizod Figmy” 1,25 M obok /dev-plan).
+ * Rekord starszej wersji skanu bywa zapisany pod nazwą wznowionej sesji, a nowy pod pierwszą — wtedy wystarcza ten sam projekt.
  * @param {Rekord} r @param {Rekord[]} wszystkie
  */
-const krokInnegoEpizodu = (r, wszystkie) => wszystkie.some((p) => p !== r && p.sesja === r.sesja && Array.isArray(p.zagniezdzone)
+const krokInnegoEpizodu = (r, wszystkie) => wszystkie.some((p) => p !== r && Array.isArray(p.zagniezdzone)
+  && (p.sesja === r.sesja || (p.projekt === r.projekt && (liczba(r.v) ?? 0) < (liczba(p.v) ?? 0)))
   && p.zagniezdzone.includes(r.skill) && String(p.start) <= String(r.start) && String(r.start) <= String(p.koniec))
 
-/** @param {Rekord[]} skille @param {number} [terazMs] chwila raportu — epizod otwarty bez ruchu od CISZA_MS liczy sie jako zakonczony */
-export function skillePerNazwa(skille, terazMs = Date.now()) {
+/**
+ * Zakonczone epizody skilli z polaczonymi kontynuacjami.
+ * @param {Rekord[]} skille @param {number} terazMs chwila raportu — epizod otwarty bez ruchu od CISZA_MS liczy sie jako zakonczony
+ * @returns {Rekord[]}
+ */
+function zakonczoneEpizody(skille, terazMs) {
   const skillePipeline = skille.filter((s, _i, wszystkie) => !KOMENDY_LOKALNE.has(String(s.skill)) && !krokInnegoEpizodu(s, wszystkie))
-  const zamkniete = polaczKontynuacje(skillePipeline).filter((s) => s.otwarty !== true || ms(s.koniec) < terazMs - CISZA_MS)
-  return [...Map.groupBy(zamkniete, (s) => String(s.skill))].map(([skill, lista]) => ({
+  return polaczKontynuacje(skillePipeline).filter((s) => s.otwarty !== true || ms(s.koniec) < terazMs - CISZA_MS)
+}
+
+/** @param {Rekord[]} skille @param {number} [terazMs] chwila raportu */
+export function skillePerNazwa(skille, terazMs = Date.now()) {
+  return [...Map.groupBy(zakonczoneEpizody(skille, terazMs), (s) => String(s.skill))].map(([skill, lista]) => ({
     skill, n: lista.length,
     pelny_p50: kwantyl(lista.map((s) => (liczba(s.koszt_jedn) ?? 0) + (liczba(s.subagenci_jedn) ?? 0)), 0.5),
     wiadomosci_p50: kwantyl(lista.map((s) => liczba(s.wiadomosci_operatora)), 0.5),
   })).sort((a, b) => (b.pelny_p50 ?? 0) - (a.pelny_p50 ?? 0))
+}
+
+// Skille, w których operator jest częścią procedury — tylko dla nich raport pokazuje zatrzymania (plan odbioru, IU-3).
+const SKILLE_Z_OPERATOREM = ['dev-smoke', 'dev-pr']
+const ILE_KATEGORII = 3
+
+/**
+ * Zatrzymania operatora na epizod. Epizod bez zatrzymań liczy się jako zero, a epizod ze starej wersji rekordu (bez pola) jest
+ * pomijany. Skill bez żadnego zatrzymania w okresie nie ma wiersza.
+ * @param {Rekord[]} skille @param {number} [terazMs] chwila raportu
+ */
+export function zatrzymaniaPerSkill(skille, terazMs = Date.now()) {
+  const epizody = zakonczoneEpizody(skille, terazMs).filter((s) => s.zatrzymania)
+  return SKILLE_Z_OPERATOREM.map((skill) => {
+    const lista = epizody.filter((s) => s.skill === skill).map((s) => obiekt(s.zatrzymania))
+    const kategorie = lista.reduce((/** @type {Record<string, number>} */ suma, z) => sumaPol(suma, z.kategorie), {})
+    return {
+      skill, n: lista.length, razem: lista.reduce((s, z) => s + (liczba(z.n) ?? 0), 0),
+      zatrzymania_p50: kwantyl(lista.map((z) => liczba(z.n)), 0.5),
+      czekanie_p50_s: kwantyl(lista.map((z) => liczba(z.czekanie_obciete_s)), 0.5),
+      czekanie_surowe_p50_s: kwantyl(lista.map((z) => liczba(z.czekanie_s)), 0.5),
+      kategorie: Object.entries(kategorie).sort((a, b) => b[1] - a[1]).slice(0, ILE_KATEGORII),
+    }
+  }).filter((w) => w.razem > 0)
+}
+
+export const OCENIACZ = 'oceniacz-wizualny'
+
+/**
+ * Koszt oceny punktów wizualnych na odbiór. Mediana z epizodów /dev-smoke, w których ocena biegła: odbiór zadania bez makiet
+ * zaniżałby ją do zera.
+ * @param {Rekord[]} skille @param {number} [terazMs] chwila raportu
+ * @returns {{ n: number, z_kosztem: number, wywolania_p50: number | null, koszt_p50: number | null } | null} null = brak takich wywołań
+ *   w okresie; z_kosztem = odbiory, w których koszt każdego wywołania jest znany (z nich pochodzi mediana kosztu)
+ */
+export function kosztOceniacza(skille, terazMs = Date.now()) {
+  const lista = zakonczoneEpizody(skille, terazMs).filter((s) => s.skill === 'dev-smoke')
+    .map((s) => obiekt(obiekt(s.subagenci_per_typ)[OCENIACZ])).filter((t) => (liczba(t.n) ?? 0) > 0)
+  if (!lista.length) return null
+  const koszty = lista.map((t) => liczba(t.jedn))
+  return { n: lista.length, z_kosztem: koszty.filter((x) => x !== null).length, wywolania_p50: kwantyl(lista.map((t) => liczba(t.n)), 0.5), koszt_p50: kwantyl(koszty, 0.5) }
+}
+
+// Pomiar pominięć oceny wyglądu (plan odbioru, IU-4): rekord zapisuje skrypt usterek wariantu web, a raport czyta go w każdym.
+export const TYP_POMIARU = 'pomiar-pominiec'
+// Przy mniejszej liczbie potwierdzonych usterek krytycznych wynik nic nie mówi o ocenie.
+export const MIN_KRYTYCZNYCH_DO_WYNIKU = 3
+
+/**
+ * Pomiary w kolejności czasu. Mianownik to usterki potwierdzone na stronie.
+ * @param {Rekord[]} pomiary
+ * @returns {Array<{ projekt: string, zadanie: string, data: string, krytyczne: string, drobne: string, rozstrzyga: boolean, pominiete: string[] }>}
+ */
+export function pomiaryPominiec(pomiary) {
+  const ulamek = (/** @type {unknown} */ x) => `${liczba(obiekt(x).wykryte) ?? 0}/${liczba(obiekt(x).potwierdzone) ?? 0}`
+  return [...pomiary].sort((a, b) => String(a.start).localeCompare(String(b.start))).map((p) => ({
+    projekt: String(p.projekt), zadanie: String(p.zadanie), data: String(p.start).slice(0, 10), krytyczne: ulamek(p.krytyczne), drobne: ulamek(p.drobne),
+    rozstrzyga: (liczba(obiekt(p.krytyczne).potwierdzone) ?? 0) >= MIN_KRYTYCZNYCH_DO_WYNIKU,
+    pominiete: (Array.isArray(p.pominiete) ? p.pominiete : []).map((m) => `${obiekt(m).rodzaj} (${obiekt(m).waga})`),
+  }))
 }
 
 // Kontekst na starcie epizodu skilla (P20 A8): swieza sesja vibersi 65–71k, /dev-plan po /dev-prep bez /clear 164–237k

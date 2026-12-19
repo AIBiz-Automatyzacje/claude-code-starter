@@ -4,20 +4,28 @@
 // przez `czekaj` w Monitorze (jedna linia JSON = jedno zdarzenie). Stan procesu i kolejki poza repo (proces.mjs).
 //
 // Uzycie (z katalogu projektu albo z --projekt <katalog>):
-//   makieta.mjs start --smoke <plik> [--aplikacja <url>] [--port <n>] [--zgloszenia na-koniec|od-razu]
-//                                               serwer w tle, wynik z linkiem dla operatora; zgloszenia domyslnie na koniec przegladu
+//   makieta.mjs start --smoke <plik> [--aplikacja <url>] [--port <n>] [--zgloszenia na-koniec|od-razu] [--tylko-otwarte]
+//                                               serwer w tle, wynik z linkiem dla operatora; zgloszenia domyslnie na koniec przegladu;
+//                                               --tylko-otwarte: na stronie tylko punkty otwarte (proba kontrolna)
 //   makieta.mjs stop | stan
 //   makieta.mjs czekaj [--limit-min N]          zdarzenia zgloszen i konca przegladu do limitu (N <= 25, domyslnie 25), na koncu `limit`
 //   makieta.mjs zgloszenia [--smoke <plik>]     otwarte zgloszenia z checklisty (droga awaryjna)
 //   makieta.mjs poprawione --punkt <id> --commit <sha> [--smoke <plik>]   adnotacja „poprawione”, przeladowanie ramek
 //   makieta.mjs sprawdz --smoke <plik> [--pola]  kontrola formatu punktow wizualnych (dev-docs-complete; --pola: trzy pola po „→”)
+//   makieta.mjs werdykty --smoke <plik> …       ocena wizualna agenta w liniach punktow (werdykty.mjs):
+//     --lista [--punkty <id,…>] | --podsumowanie   punkty z opisem i ocena, katalog stanu poza repo | liczby oceny i proby kontrolnej
+//     (bez flagi)                               werdykty z wejscia standardowego: [{ punkt, wynik, grupa?, notatka? }]; punkt
+//                                               z roznicami w kilku grupach = kilka pozycji, razem komplet jego roznic
+//     --decyzja zostaw|odloz (--grupa G<n> | --punkty <id,…> [--grupa G<n>]) [--etykieta <etap>]   decyzja operatora zamyka punkty;
+//                                               --punkty z --grupa: takze zgloszenie operatora wpisane do tabeli grup pod tym numerem
+//     --proba [--ziarno <tekst>] | --proba --punkty <id,…>                          proba losowa | dogrywka wskazanych punktow
 //   makieta.mjs serwer …                        wewnetrzne: proces serwera (uruchamia go start)
 // Wynik: JSON w jednej linii. Kod wyjscia: 0 = ok, 1 = problem (format, konflikt, port zajety, brak zadania), 2 = zle argumenty,
 // 3 = wyjatek. Stdout bez wartosci env i bez tokenu poza polem `link` startu.
 
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -28,7 +36,8 @@ import { DOMYSLNA_APLIKACJA, DOMYSLNY_PORT, czasStartu, czekajNaOdpowiedz, katal
 import { BladProxy, PREFIKS_NARZEDZIA, celLokalny } from './proxy.mjs'
 import { punktyWizualne, sprawdzFormat } from './punkty.mjs'
 import { NAGLOWEK_TOKENU, utworzSerwer } from './serwer.mjs'
-import { BladZapisu, skrotSha1, zapiszDecyzje } from './zapis-linii.mjs'
+import { BladWejscia, DECYZJE_PUNKTOW, dogrywka, listaPunktow, losujProbe, parsujWerdykty, podsumowanieOceny, punktyGrupy, zamknijPunkty, zapiszWerdykty } from './werdykty.mjs'
+import { BladZapisu, GRUPA, skrotSha1, zapiszDecyzje } from './zapis-linii.mjs'
 import { BladZrodel, zrodlaMakiet } from './zrodla.mjs'
 
 const KOD_PROBLEMU = 1
@@ -39,12 +48,18 @@ const LIMIT_APLIKACJI_MS = 60_000
 const USTAWIENIA = /** @type {const} */ ({
   projekt: { type: 'string' }, smoke: { type: 'string' }, aplikacja: { type: 'string' }, port: { type: 'string' },
   'limit-min': { type: 'string' }, punkt: { type: 'string' }, commit: { type: 'string' }, zgloszenia: { type: 'string' }, pola: { type: 'boolean' },
+  'tylko-otwarte': { type: 'boolean' }, lista: { type: 'boolean' }, podsumowanie: { type: 'boolean' }, proba: { type: 'boolean' }, decyzja: { type: 'string' },
+  grupa: { type: 'string' }, punkty: { type: 'string' }, etykieta: { type: 'string' }, ziarno: { type: 'string' },
 })
 const TRYBY_ZGLOSZEN = /** @type {const} */ (['na-koniec', 'od-razu'])
+// Tryb polecenia `werdykty` i flagi, ktore przyjmuje; bez flagi trybu polecenie czyta werdykty z wejscia standardowego.
+const TRYBY_WERDYKTOW = /** @type {const} */ ({ lista: ['punkty'], podsumowanie: [], proba: ['punkty', 'ziarno'], decyzja: ['grupa', 'punkty', 'etykieta'], zapis: [] })
+const FLAGI_WERDYKTOW = /** @type {const} */ (['grupa', 'punkty', 'etykieta', 'ziarno'])
 
 class BladArgumentow extends Error {}
 
-/** @typedef {{ projekt?: string, smoke?: string, aplikacja?: string, port?: string, 'limit-min'?: string, punkt?: string, commit?: string, zgloszenia?: string, pola?: boolean }} Opcje */
+/** @typedef {{ projekt?: string, smoke?: string, aplikacja?: string, port?: string, 'limit-min'?: string, punkt?: string, commit?: string, zgloszenia?: string, pola?: boolean,
+ *   'tylko-otwarte'?: boolean, lista?: boolean, podsumowanie?: boolean, proba?: boolean, decyzja?: string, grupa?: string, punkty?: string, etykieta?: string, ziarno?: string }} Opcje */
 
 /**
  * Wynik polecenia i koniec procesu po oproznieniu stdout (na macOS zapis do potoku jest asynchroniczny — exit zaraz po write
@@ -107,7 +122,9 @@ async function start(projekt, o) {
   const zgloszenia = trybZgloszen(o.zgloszenia)
   // Cel na porcie narzedzia to proxy do samego siebie — kazde zadanie zagniezdzaloby sie do wyczerpania deskryptorow.
   if (Number(aplikacja.port || 80) === p) throw new BladArgumentow(`--aplikacja ${aplikacja.origin} wskazuje port narzędzia ${p} — podaj adres aplikacji (domyślnie ${DOMYSLNA_APLIKACJA})`)
-  const { punkty, zrodla } = stanSmoke(projekt, smoke)
+  const { punkty: wszystkie, zrodla } = stanSmoke(projekt, smoke)
+  const punkty = wszystkie.filter((p) => !o['tylko-otwarte'] || p.checkbox === ' ')
+  const ekrany = zrodla.ekrany.filter((e) => punkty.some((p) => p.id === e.punkt))
   const stan = katalogStanu(projekt)
   if (zyjeNasz(zapisSerwera(stan))) await zatrzymaj(stan)
   const obcy = procesNaPorcie(p)
@@ -121,7 +138,7 @@ async function start(projekt, o) {
   // a otwarte zgloszenia zwraca `zgloszenia`.
   for (const f of ['kolejka.jsonl', 'dostarczone.jsonl']) rmSync(join(stan, f), { force: true })
   const log = openSync(join(stan, 'serwer.log'), 'w')
-  const dziecko = spawn(process.execPath, [fileURLToPath(import.meta.url), 'serwer', '--projekt', projekt, '--smoke', smoke, '--aplikacja', aplikacja.origin, '--port', String(p), '--zgloszenia', zgloszenia], {
+  const dziecko = spawn(process.execPath, [fileURLToPath(import.meta.url), 'serwer', '--projekt', projekt, '--smoke', smoke, '--aplikacja', aplikacja.origin, '--port', String(p), '--zgloszenia', zgloszenia, ...(o['tylko-otwarte'] ? ['--tylko-otwarte'] : [])], {
     detached: true, windowsHide: true, stdio: ['ignore', log, log], env: { ...process.env, MAKIETA_TOKEN: token },
   })
   closeSync(log)
@@ -139,8 +156,8 @@ async function start(projekt, o) {
     return wynik({ blad: `serwer narzędzia nie wystartował${wyjscie !== null ? ` (zakończył się: ${wyjscie})` : ` po ${LIMIT_STARTU_MS / 1000} s`} — log ${join(stan, 'serwer.log')}` }, KOD_WYJATKU)
   }
   return wynik({
-    link: `http://127.0.0.1:${p}${PREFIKS_NARZEDZIA}?t=${token}`, punkty: punkty.length, ekrany: zrodla.ekrany.length,
-    bezMakiety: [...new Set(zrodla.ekrany.filter((e) => !e.makieta).map((e) => e.ekran))], pominiete: zrodla.pominiete, ostrzezenia: zrodla.ostrzezenia,
+    link: `http://127.0.0.1:${p}${PREFIKS_NARZEDZIA}?t=${token}`, punkty: punkty.length, ekrany: ekrany.length,
+    bezMakiety: [...new Set(ekrany.filter((e) => !e.makieta).map((e) => e.ekran))], pominiete: zrodla.pominiete, ostrzezenia: zrodla.ostrzezenia,
     hosty: hostyDoDopisania(projekt, p),
     aplikacja: aplikacja.origin, aplikacjaOdpowiada: await odpowiada(`${aplikacja.origin}/`), zgloszenia, pid: dziecko.pid,
   })
@@ -150,7 +167,7 @@ async function start(projekt, o) {
 async function serwer(projekt, o) {
   const token = wymagane(process.env.MAKIETA_TOKEN, 'MAKIETA_TOKEN w środowisku')
   const s = utworzSerwer({ projekt, smoke: wymagane(o.smoke, 'smoke'), aplikacja: celLokalny(wymagane(o.aplikacja, 'aplikacja')), token,
-    katalogStanu: katalogStanu(projekt), zgloszenia: trybZgloszen(o.zgloszenia), log: (l) => process.stdout.write(`${new Date().toISOString()} ${l}\n`) })
+    katalogStanu: katalogStanu(projekt), zgloszenia: trybZgloszen(o.zgloszenia), tylkoOtwarte: o['tylko-otwarte'], log: (l) => process.stdout.write(`${new Date().toISOString()} ${l}\n`) })
   s.serwer.on('error', (b) => {
     process.stdout.write(`${new Date().toISOString()} serwer: ${b.message}\n`, () => process.exit(1))
   })
@@ -234,7 +251,70 @@ function sprawdz(projekt, o) {
   return wynik({ punkty: punkty.length, problemy: problemy.sort((a, b) => a.linia - b.linia) }, problemy.length ? KOD_PROBLEMU : 0)
 }
 
-const POLECENIA = { start, serwer, stop: async (/** @type {string} */ p) => await wynik(await zatrzymaj(katalogStanu(p))), stan, czekaj: czekajNaZgloszenia, zgloszenia, poprawione, sprawdz }
+/** @param {Opcje} o @returns {keyof typeof TRYBY_WERDYKTOW} */
+function trybWerdyktow(o) {
+  const tryby = /** @type {const} */ (['lista', 'podsumowanie', 'proba', 'decyzja']).filter((t) => o[t] !== undefined)
+  if (tryby.length > 1) throw new BladArgumentow(`--${tryby.join(' i --')} wykluczają się`)
+  /** @type {keyof typeof TRYBY_WERDYKTOW} */
+  const tryb = tryby.length ? tryby[0] : 'zapis'
+  const obca = FLAGI_WERDYKTOW.find((f) => o[f] !== undefined && !TRYBY_WERDYKTOW[tryb].some((d) => d === f))
+  if (obca) throw new BladArgumentow(`--${obca} nie pasuje do ${tryb === 'zapis' ? 'zapisu werdyktów z wejścia standardowego' : `--${tryb}`}`)
+  return tryb
+}
+
+/** @param {string} v @returns {string[]} */
+function idPunktow(v) {
+  const id = v.split(',').map((x) => x.trim()).filter(Boolean)
+  if (!id.length) throw new BladArgumentow('--punkty: pusta lista identyfikatorów')
+  return id
+}
+
+/** @returns {Promise<string>} */
+async function wejscieStandardowe() {
+  if (process.stdin.isTTY) throw new BladArgumentow('werdykty bez flagi czyta tablicę JSON z wejścia standardowego')
+  let tekst = ''
+  for await (const czesc of process.stdin.setEncoding('utf8')) tekst += czesc
+  return tekst
+}
+
+/** @param {import('./werdykty.mjs').Cel} cel @param {Opcje} o */
+async function decyzjaPunktow(cel, { grupa, punkty, decyzja: nazwa, etykieta }) {
+  const decyzja = DECYZJE_PUNKTOW.find((d) => d === nazwa)
+  if (!decyzja) throw new BladArgumentow(`--decyzja ${nazwa}: ${DECYZJE_PUNKTOW.join(' albo ')}`)
+  if (grupa === undefined && punkty === undefined) throw new BladArgumentow('--decyzja wymaga --grupa albo --punkty')
+  if (grupa !== undefined && !GRUPA.test(grupa)) throw new BladArgumentow(`--grupa ${grupa}: oczekiwane G1, G2, …`)
+  if (etykieta !== undefined && decyzja !== 'odloz') throw new BladArgumentow('--etykieta tylko z --decyzja odloz')
+  const id = punkty !== undefined ? idPunktow(punkty) : punktyGrupy(cel, grupa ?? '')
+  if (!id.length) return wynik({ blad: `brak otwartych punktów z różnicą w grupie ${grupa}` }, KOD_PROBLEMU)
+  const w = await zamknijPunkty(cel, { idPunktow: id, grupa, decyzja, etykieta })
+  return wynik(w, w.konflikty.length ? KOD_PROBLEMU : 0)
+}
+
+/** @param {string} projekt @param {Opcje} o */
+async function werdykty(projekt, o) {
+  const smoke = wymagane(o.smoke, 'smoke')
+  const tryb = trybWerdyktow(o)
+  const cel = { plik: sciezkaSmoke(projekt, smoke), katalogStanu: katalogStanu(projekt) }
+  const md = czytajSmoke(projekt, smoke)
+  if (tryb === 'podsumowanie') return wynik(podsumowanieOceny(punktyWizualne(md, skrotSha1)))
+  if (tryb === 'lista') {
+    const { punkty, zrodla } = stanSmoke(projekt, smoke)
+    const wybrane = o.punkty === undefined ? null : idPunktow(o.punkty)
+    const brak = wybrane?.filter((id) => !punkty.some((p) => p.id === id)) ?? []
+    if (brak.length) return wynik({ blad: `brak punktów ${brak.join(', ')} w ${smoke}` }, KOD_PROBLEMU)
+    // Sesja trzyma tam zrzuty oceny i zapisane logowanie — katalog tylko dla uzytkownika, takze zalozony wczesniej bez trybu.
+    mkdirSync(cel.katalogStanu, { recursive: true, mode: 0o700 })
+    chmodSync(cel.katalogStanu, 0o700)
+    return wynik({ katalogStanu: cel.katalogStanu, punkty: listaPunktow(punkty.filter((p) => !wybrane || wybrane.includes(p.id)), zrodla) })
+  }
+  if (tryb === 'decyzja') return decyzjaPunktow(cel, o)
+  if (o.punkty !== undefined && o.ziarno !== undefined) throw new BladArgumentow('--ziarno losuje próbę, a --punkty wskazuje dogrywkę — podaj jedno')
+  const w = tryb === 'zapis' ? await zapiszWerdykty(cel, parsujWerdykty(await wejscieStandardowe()))
+    : o.punkty === undefined ? await losujProbe(cel, { ziarno: o.ziarno }) : await dogrywka(cel, idPunktow(o.punkty))
+  return wynik(w, w.konflikty.length ? KOD_PROBLEMU : 0)
+}
+
+const POLECENIA = { start, serwer, stop: async (/** @type {string} */ p) => await wynik(await zatrzymaj(katalogStanu(p))), stan, czekaj: czekajNaZgloszenia, zgloszenia, poprawione, sprawdz, werdykty }
 
 // realpath: sciezka ze spacja albo polskimi znakami (import.meta.url jest zakodowany procentowo) i wywolanie przez dowiazanie.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -247,8 +327,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     await POLECENIA[/** @type {keyof typeof POLECENIA} */ (polecenie)](projekt, values)
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : String(blad)
-    if (blad instanceof BladArgumentow || blad instanceof BladProxy || (blad instanceof TypeError && 'code' in blad && String(blad.code).startsWith('ERR_PARSE_ARGS'))) {
-      process.stderr.write(`makieta: ${komunikat}\nUzycie: makieta.mjs start --smoke <plik> [--aplikacja <url>] [--port <n>] [--zgloszenia na-koniec|od-razu] | stop | stan | czekaj [--limit-min N] | zgloszenia | poprawione --punkt <id> --commit <sha> | sprawdz --smoke <plik> [--pola]\n`)
+    if (blad instanceof BladArgumentow || blad instanceof BladWejscia || blad instanceof BladProxy || (blad instanceof TypeError && 'code' in blad && String(blad.code).startsWith('ERR_PARSE_ARGS'))) {
+      process.stderr.write(`makieta: ${komunikat}\nUzycie: makieta.mjs start --smoke <plik> [--aplikacja <url>] [--port <n>] [--zgloszenia na-koniec|od-razu] [--tylko-otwarte] | stop | stan | czekaj [--limit-min N] | zgloszenia | poprawione --punkt <id> --commit <sha> | sprawdz --smoke <plik> [--pola] | werdykty --smoke <plik> [--lista [--punkty <id,…>] | --podsumowanie | --proba [--ziarno <tekst> | --punkty <id,…>] | --decyzja zostaw|odloz (--grupa G<n> | --punkty <id,…> [--grupa G<n>]) [--etykieta <etap>]]\n`)
       process.exit(KOD_ZLYCH_ARGUMENTOW)
     }
     if (blad instanceof BladZrodel || blad instanceof BladZapisu) await wynik({ blad: komunikat, kod: blad.kod }, KOD_PROBLEMU)
