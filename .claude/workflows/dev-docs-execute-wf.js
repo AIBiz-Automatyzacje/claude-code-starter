@@ -76,7 +76,8 @@ const BUILD_RESULT = {
     status: { type: 'string', enum: ['completed', 'partial', 'blocked'] },
     pliki: { type: 'array', items: { type: 'string' } },
     odchylenia: { type: 'array', items: { type: 'string' } },
-    nastepneKroki: { type: ['string', 'null'] },
+    nastepneKroki: { type: ['array', 'string', 'null'], items: { type: 'string' }, description: 'praca spoza jednostki: lista, jedna sprawa na pozycje; bez spraw null' },
+    doPodjecia: { type: 'array', items: { type: 'string' }, description: 'sprawdzenia, ktorych builder nie wykonal, i znane usterki, ktorych nie naprawil, po polsku: "<plik> — <jedno zdanie, co zostalo>"; recenzent rozlicza kazda pozycje po fazie' },
     pytanie: { type: ['string', 'null'], description: 'wypelnione gdy status=blocked; po polsku, prostym jezykiem: co blokuje i gdzie, opcje ze skutkiem, rekomendacja (blok PYTANIE BLOKERA)' },
     decyzje: { type: 'array', items: { type: 'string' }, description: 'sprzecznosci zrodel rozstrzygniete wg blok HIERARCHIA ZRODEL, po polsku: "<plik:linia> — <zrodlo A> mowi …, <zrodlo B> mowi … → wybrano …; cofniecie: …"' },
   },
@@ -298,9 +299,19 @@ function planCzesciowegoDomkniecia(plan, buildResults) {
   return {
     mozna: true,
     powod: null,
-    ukonczone: ukonczone.map((b) => ({ id: b.id, pliki: b.pliki })),
+    ukonczone: ukonczone.map((b) => ({ id: b.id, pliki: b.pliki, raport: raportJednostki(b) })),
     nieukonczone: [...przerwane.map((b) => `${b.id} (${b.status})`), ...bezWyniku.map((id) => `${id} (${zabite.includes(id) ? 'bez wyniku' : 'nie zaczeta'})`)],
   }
+}
+
+// Raport buildera w poleceniu domkniecia. Domkniecie czesciowe tez go dostaje: jednostki ukonczonej przed przerwaniem swiezy run
+// nie buduje, wiec pozniej nikt nie przepisalby jej odchylen do dziennika.
+function raportJednostki(b) {
+  const pole = (nazwa, wartosc) => {
+    const lista = [].concat(wartosc ?? []).filter(Boolean)
+    return lista.length ? ` (${nazwa}: ${lista.join('; ')})` : ''
+  }
+  return `${pole('odchylenia', b.odchylenia)}${pole('doPodjecia', b.doPodjecia)}${pole('nastepne kroki', b.nastepneKroki)}`
 }
 
 function nazwaSchowka(sciezka, faza) {
@@ -316,7 +327,7 @@ Folder zadania: ${sciezka}
 Faza: ${faza}
 
 Jednostki ukonczone i ich pliki:
-${czesc.ukonczone.map((u) => `- ${u.id}: ${u.pliki.join(', ')}`).join('\n')}
+${czesc.ukonczone.map((u) => `- ${u.id}: ${u.pliki.join(', ')}${u.raport || ''}`).join('\n')}
 Jednostki nieukonczone: ${czesc.nieukonczone.join(', ')}
 
 1. \`git status --porcelain --untracked-files=all\`. Zmienione pliki dzielisz na trzy grupy: (a) pliki jednostek ukonczonych
@@ -334,7 +345,8 @@ Jednostki nieukonczone: ${czesc.nieukonczone.join(', ')}
 ${BLOK_DLUGIE_KOMENDY}
 4. Zielona walidacja: w ${sciezka}/*-zadania.md oznacz [x] checkboxy implementacyjne jednostek ukonczonych (nie ruszaj
    "Weryfikacja:", "Operator:" ani checkboxow z markerem [E2E]/[Manual]). W ${sciezka}/*-kontekst.md dopisz do \`## Dziennik\`
-   jedna linie: faza ${faza} przerwana, jednostki ukonczone i zapisane, jednostki nieukonczone, nazwa schowka (gdy powstal).
+   jedna linie: faza ${faza} przerwana, jednostki ukonczone i zapisane, jednostki nieukonczone, nazwa schowka (gdy powstal), a pod nia
+   linie na jednostke z jej odchyleniami, nastepnymi krokami i pozycjami doPodjecia z listy wyzej (te z dopiskiem „do podjęcia”).
 5. Commit: \`git add\` wylacznie pliki (a) i dwa pliki z punktu 4 (nie git add .), potem
    \`git commit -m "feat(<nazwa zadania>): faza ${faza}, jednostki <lista ukonczonych> (execute przerwany)"\`.
 5a. Commit odrzucony mimo zielonej walidacji (np. hook): niczego nie poprawiasz; \`git stash pop\` (gdy schowek powstal) i
@@ -356,12 +368,51 @@ function decyzjeBuilderow(buildResults, tylkoUkonczone) {
     .flatMap((b) => (Array.isArray(b.decyzje) ? b.decyzje : []).map((d) => String(d).trim()).filter(Boolean).map((d) => `${b.id}: ${d}`))
 }
 
+// Uwagi builderow (plan krotszego odbioru, IU-8): `doPodjecia` i `nastepneKroki` z identyfikatorem U<faza>.<n>, po ktorym review
+// i autopilot rozliczaja kazda osobno. Numeracja rusza od pierwszego wolnego numeru w stanie fazy, wiec drugie podejscie do execute
+// nie powtarza identyfikatorow. Ktore buildery sie licza: jak przy decyzjach wyzej.
+// Kazda sprawa jest osobna uwaga, inaczej rozliczenie jednej zamykaloby pozostale. W 606 wynikach z dawnych runow pole tekstowe
+// `nastepneKroki` bylo prawie zawsze wypelnione, a nowsze modele wpisywaly do niego tablice JSON — stad lista w schemacie i odczyt obu.
+const PUSTA_UWAGA = /^(brak( uwag)?|nic|none|null|nie dotyczy|n\/[ad]|[-–—.…]*)\.?$/i
+function pozycjeKrokow(kroki) {
+  if (Array.isArray(kroki)) return kroki
+  const tekst = String(kroki ?? '').trim()
+  if (!tekst.startsWith('[') && !tekst.startsWith('"')) return [tekst]
+  try {
+    const wartosc = JSON.parse(tekst)
+    return Array.isArray(wartosc) ? wartosc : [wartosc]
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e
+    return [tekst]
+  }
+}
+
+// Pola uwag w wyniku execute. `iuZbudowane` liczy JS (lista `iu` domkniecia pochodzi od agenta i miesza jednostki z poprzedniego
+// podejscia): po niej autopilot zdejmuje stare uwagi jednostki zbudowanej od nowa, takze gdy nowych nie ma. Numer jednostki ma
+// jedna postac, bo builder pisze „IU-1” albo „1”.
+function poleUwag(buildResults, faza, tylkoUkonczone, odNumeru) {
+  const liczone = buildResults.filter((b) => (tylkoUkonczone ? b.status === 'completed' : b.status !== 'blocked'))
+  return { uwagiBuilderow: uwagiBuilderow(buildResults, faza, tylkoUkonczone, odNumeru), iuZbudowane: liczone.map((b) => `IU-${kluczIu(b.id)}`) }
+}
+
+function uwagiBuilderow(buildResults, faza, tylkoUkonczone, odNumeru) {
+  const pierwszy = Number.isInteger(odNumeru) && odNumeru > 0 ? odNumeru : 1
+  return buildResults.filter((b) => (tylkoUkonczone ? b.status === 'completed' : b.status !== 'blocked'))
+    .flatMap((b) => [
+      ...(Array.isArray(b.doPodjecia) ? b.doPodjecia : []).map((tresc) => ({ iu: `IU-${kluczIu(b.id)}`, rodzaj: 'do-podjecia', tresc })),
+      ...pozycjeKrokow(b.nastepneKroki).map((tresc) => ({ iu: `IU-${kluczIu(b.id)}`, rodzaj: 'nastepny-krok', tresc })),
+    ])
+    .map((u) => ({ ...u, tresc: (typeof u.tresc === 'string' ? u.tresc : JSON.stringify(u.tresc) ?? '').trim() }))
+    .filter((u) => !PUSTA_UWAGA.test(u.tresc))
+    .map((u, i) => ({ id: `U${faza}.${pierwszy + i}`, ...u }))
+}
+
 // Wynik execute po domknieciu. Weryfikacja partii 26–45, punkt 54: domkniecie bez wyniku (agent padl albo zostal przerwany)
 // zwracalo null — autopilot zostawial stan z baza: null (swiezy run liczylby review od galezi glownej), a decyzje autopilota
 // przepadaly. Bez wyniku: obiekt zgodny z EXECUTE_RESULT, status partial — autopilot zapisuje baze i robi STOP jak przy kazdym
 // execute bez „completed”.
 // Wyjatki bramki polskieZnaki domkniecie zglasza w decyzjeDomkniecia; ida za decyzjami builderow ta sama droga do operatora.
-function wynikDomkniecia(wynik, faza, buildResults, baza, decyzjeAutopilota) {
+function wynikDomkniecia(wynik, faza, buildResults, baza, decyzjeAutopilota, uwagi) {
   if (!wynik) {
     return {
       fazaNumer: faza,
@@ -374,10 +425,11 @@ function wynikDomkniecia(wynik, faza, buildResults, baza, decyzjeAutopilota) {
       brakOdpowiedzi: true,
       baza,
       decyzjeAutopilota,
+      ...uwagi,
     }
   }
   const wlasne = (Array.isArray(wynik.decyzjeDomkniecia) ? wynik.decyzjeDomkniecia : []).map((d) => String(d).trim()).filter(Boolean)
-  return { ...wynik, baza, decyzjeAutopilota: [...decyzjeAutopilota, ...wlasne.map((d) => `domkniecie: ${d}`)] }
+  return { ...wynik, baza, decyzjeAutopilota: [...decyzjeAutopilota, ...wlasne.map((d) => `domkniecie: ${d}`)], ...uwagi }
 }
 
 // Wynik execute przerwanego przed domknieciem: baza fazy zawsze (bez niej commit resztek z drzewa gubi poczatek fazy),
@@ -486,12 +538,23 @@ function bazaFazy(plan) {
   return /^[0-9a-f]{7,40}$/.test(plan.baza || '') ? plan.baza : 'HEAD'
 }
 
+// Kopia z dev-autopilot-wf.js: limit konta tuz po domknieciu zostawial na dysku faze „execute done” bez jej uwag.
+function uwagiPoExecute(uwagi, exec) {
+  const nowe = exec && Array.isArray(exec.uwagiBuilderow) ? exec.uwagiBuilderow : []
+  const zbudowane = new Set(exec && Array.isArray(exec.iuZbudowane) ? exec.iuZbudowane : [])
+  return [...(uwagi || []).filter((u) => u.status !== 'otwarta' || !zbudowane.has(u.iu)), ...nowe.map((u) => ({ ...u, status: 'otwarta' }))]
+}
+
 // Stan zadania po execute (P7): autopilot podaje go w args.stanPoExecute, JS wstawia baze fazy, domkniecie zapisuje plik.
 // Baza w stanie pozwala odtworzyc dossier fazy po STOP-ie miedzy execute a review (args.baza review-wf).
-function stanZBaza(tresc, faza, baza) {
+function stanZBaza(tresc, faza, baza, poleUwagExecute) {
   const stan = JSON.parse(tresc)
   const sha = /^[0-9a-f]{7,40}$/.test(baza) ? baza : null
-  return JSON.stringify({ ...stan, fazy: stan.fazy.map((f) => (f.numer === faza ? { ...f, baza: sha } : f)) }, null, 2)
+  return JSON.stringify({ ...stan, fazy: stan.fazy.map((f) => {
+    if (f.numer !== faza) return f
+    const uwagi = uwagiPoExecute(f.uwagi, poleUwagExecute)
+    return { ...f, baza: sha, ...(uwagi.length || f.uwagi ? { uwagi } : {}) }
+  }) }, null, 2)
 }
 
 // Kopia blokZapisuStanu z dev-autopilot-wf.js (workflow nie importuje modulow; zgodnosc pilnuje stan-fazy.test.mjs).
@@ -510,10 +573,10 @@ ${tresc}
 --- KONIEC STANU ---`
 }
 
-function punktZapisuStanu(sciezka, faza, baza, stanPoExecute) {
+function punktZapisuStanu(sciezka, faza, baza, stanPoExecute, poleUwagExecute) {
   if (!stanPoExecute) return ''
   return `\n\nZAPIS STANU (po punkcie 6), gdy zwracasz status=completed; przy innym statusie pomin go i zwroc stanZapisany=false.
-${blokZapisuStanu(sciezka, stanZBaza(stanPoExecute, faza, baza))}`
+${blokZapisuStanu(sciezka, stanZBaza(stanPoExecute, faza, baza, poleUwagExecute))}`
 }
 
 // Wynik bramek w pliku artefaktow fazy (wzor nazwy jak w .claude/scripts/dossier/sciezki.mjs): kazdy przebieg bramek go
@@ -538,7 +601,7 @@ albo zachowania nie jest powodem statusu partial. Tresci pozycji w pliku zadan i
 
 function domknieciePrompt(sciezka, faza, buildResults, baza, plikBramek, wczesniej = [], decyzje = []) {
   const podsumowanieIU = buildResults
-    .map((b) => `- ${b.id}: ${b.status}${b.odchylenia && b.odchylenia.length ? ` (odchylenia: ${b.odchylenia.join('; ')})` : ''}${b.nastepneKroki ? ` (nastepne kroki: ${b.nastepneKroki})` : ''}`)
+    .map((b) => `- ${b.id}: ${b.status}${raportJednostki(b)}`)
     .join('\n')
   return `Jestes domknieciem fazy implementacji. Buildery skonczyly — zwaliduj i utrwal.
 
@@ -593,7 +656,7 @@ ${BLOK_DLUGIE_KOMENDY}
    napisanie; odznacza go scribe review po PASS testera E2E. Napisany seed *-seed.sql odhaczasz WYLACZNIE
    w checkboxie implementacyjnym "Stwórz (e2e seed):").
 3. Aktualizuj ${sciezka}/*-kontekst.md: zmiany i decyzje tej fazy dopisz do sekcji \`## Dziennik\`
-   (jedna sekcja, chronologicznie) plus "Ostatnia aktualizacja". Odchylenia i nastepne kroki builderow z listy raportow dopisz do \`## Dziennik\` (linia na IU), bo to jedyny zapis pracy, ktora builder zostawil poza jednostka. NIE zakladaj w tym pliku sekcji
+   (jedna sekcja, chronologicznie) plus "Ostatnia aktualizacja". Odchylenia i nastepne kroki builderow z listy raportow dopisz do \`## Dziennik\` (linia na IU), bo to jedyny zapis pracy, ktora builder zostawil poza jednostka. Pozycje \`doPodjecia\` przepisz do dziennika zadania pod jednostką, z dopiskiem „do podjęcia”. NIE zakladaj w tym pliku sekcji
    "Decyzje techniczne", "Kluczowe pliki", "Odroczone do implementacji" ani "Wzorce do nasladowania" —
    te tresci zyja w planie technicznym, a kopia w pliku kontekstu rozjezdza sie z nim. Decyzja korygujaca plan idzie
    do sekcji \`## Decyzje z realizacji\` planu technicznego w docs/plans/ (punkt 4), a w Dzienniku zostaje jedno zdanie i wskaznik.
@@ -679,6 +742,8 @@ async function zapiszUkonczone() {
   const czesciowe = await agent(domkniecieCzesciowePrompt(sciezka, faza, czesc, bazaFazy(plan)), { schema: CZESCIOWE_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `domkniecie-czesciowe:faza-${faza}` })
   return { czesc, czesciowe }
 }
+// Uwagi jednostek ukonczonych dla przerwanego execute; pierwszy wolny numer uwagi w fazie podaje autopilot.
+const uwagiUkonczonych = poleUwag(buildResults, faza, true, args.uwagaOdNumeru)
 // Decyzje autopilota z builderow (HIERARCHIA ZRODEL) liczone w JS; autopilot zapisuje je w known-issues jak decyzje fixa. Takze
 // przy zatrzymaniu: jednostki ukonczone przed blokerem zapisuje domkniecie czesciowe. Builder zablokowany nie daje decyzji
 // (jego pliki ida do schowka gita).
@@ -690,6 +755,7 @@ if (zablokowany) {
   return wynikPrzerwanego({
     fazaNumer: faza,
     decyzjeAutopilota: decyzjeUkonczonych,
+    ...uwagiUkonczonych,
     status: 'blocked',
     iu: buildResults.map((b) => ({ id: b.id, status: b.status })),
     problem: zablokowany.pytanie || `IU ${zablokowany.id} zablokowany`,
@@ -703,6 +769,7 @@ if (buildResults.length !== plan.iu.length) {
   return wynikPrzerwanego({
     fazaNumer: faza,
     decyzjeAutopilota: decyzjeUkonczonych,
+    ...uwagiUkonczonych,
     status: 'partial',
     iu: plan.iu.map((iu) => ({ id: iu.id, nazwa: iu.nazwa, status: zwrocone.has(iu.id) ? 'completed' : 'brak wyniku (kill/blad)' })),
     problem: `builder(y) bez wyniku: ${brakujace.join(', ')} — IU niewykonane lub niezweryfikowane`,
@@ -711,7 +778,8 @@ if (buildResults.length !== plan.iu.length) {
 }
 
 phase('Domkniecie')
-const wynik = await agent(domknieciePrompt(sciezka, faza, buildResults, bazaFazy(plan), plikBramek(sciezka, faza), ukonczoneWczesniej, decyzjeAutopilota) + punktZapisuStanu(sciezka, faza, bazaFazy(plan), args.stanPoExecute), { schema: EXECUTE_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `domkniecie:faza-${faza}` })
+const uwagiExecute = poleUwag(buildResults, faza, false, args.uwagaOdNumeru)
+const wynik = await agent(domknieciePrompt(sciezka, faza, buildResults, bazaFazy(plan), plikBramek(sciezka, faza), ukonczoneWczesniej, decyzjeAutopilota) + punktZapisuStanu(sciezka, faza, bazaFazy(plan), args.stanPoExecute, uwagiExecute), { schema: EXECUTE_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `domkniecie:faza-${faza}` })
 // Baza fazy z JS (P7): autopilot utrwala ja w stanie i podaje review-wf jako args.baza.
 const bazaWyniku = bazaFazy(plan) === 'HEAD' ? null : bazaFazy(plan)
-return wynikDomkniecia(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota)
+return wynikDomkniecia(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, uwagiExecute)

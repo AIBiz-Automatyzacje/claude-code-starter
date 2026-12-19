@@ -722,7 +722,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 **Zależy od:** Faza 3
 
-- [ ] **IU-8: Pole uwag do podjęcia i lista uwag z wykonania fazy**
+- [x] **IU-8: Pole uwag do podjęcia i lista uwag z wykonania fazy**
 
 **Cel:** Agent budujący oddziela uwagi do podjęcia od opisu odchyleń, a wykonanie fazy zwraca autopilotowi ponumerowaną listę uwag.
 
@@ -764,6 +764,15 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Wynik wykonania fazy niesie pole `uwagiBuilderow` w trzech drogach: po domknięciu, przy domknięciu bez wyniku i przy przerwaniu (wtedy tylko uwagi jednostek ukończonych, jak decyzje).
 - Polecenie domknięcia fazy dostaje pozycje `doPodjecia` obok odchyleń i następnych kroków i przenosi je do dziennika zadania osobnym zdaniem; test domknięcia, który przypina brzmienie o dzienniku, dostaje to zdanie.
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po odczycie 606 wyników agentów budujących z dawnych przebiegów i niezależnym review):**
+- `nastepneKroki` jest listą, jedna sprawa na pozycję (tekst i `null` nadal przechodzą). Pole było wypełnione prawie zawsze, a w jednym tekście stało po kilka spraw: jako jedna uwaga rozliczenie pierwszej zamykałoby pozostałe. Tablicę JSON zapisaną jako tekst kod rozbija sam; wpisy „brak” i puste odpadają.
+- Linia roli o `doPodjecia` ma dwa zdania więcej. Pierwsze wyłącza scenariusze, porównanie z makietą, budowanie, pełny zestaw testów i bramki: to praca testera, odbioru i domknięcia, a stanowiła 22% niewykonanych sprawdzeń w dawnych wynikach. Drugie mówi, że jedna sprawa stoi w jednym polu.
+- Błąd, który zostaje po samosprawdzeniu poza plikami jednostki, idzie do `doPodjecia` zamiast do `odchylenia`. Plan zostawiał tę linię bez zmian, ale wtedy znana usterka omijałaby śledzenie.
+- Wynik wykonania ma też pole `iuZbudowane`, liczone w kodzie: po nim autopilot zdejmie stare uwagi jednostki zbudowanej od nowa, także gdy nowych nie ma. Numer jednostki ma jedną postać („IU-7”).
+- Domknięcie częściowe dostaje raport jednostek ukończonych i przepisuje go do dziennika. Dotąd ich odchylenia ginęły, bo świeży przebieg tych jednostek nie buduje.
+- Test uruchamia całe wykonanie fazy na atrapach agentów, więc sprawdza wynik, który dostaje autopilot, a nie tekst źródła. Zmienione testy: pięć asercji, które przypinały wywołanie `wynikDomkniecia`, i kształt planu domknięcia częściowego.
+- Znane ograniczenie: sprawy ponumerowane wewnątrz jednego tekstu zostają jedną uwagą, bo numeracja bywa też wyliczeniem w jednej sprawie.
+
 **Teksty (verbatim):**
 - Zdanie w plikach ról: „W `doPodjecia` wpisujesz każde sprawdzenie, którego nie wykonałeś, i każdą znaną usterkę, której nie naprawiłeś: plik i jedno zdanie, co zostało. Po fazie recenzent rozlicza każdą taką pozycję: naprawa, pozycja na liście odbioru albo decyzja operatora.”
 - Zdanie w poleceniu domknięcia: „Pozycje `doPodjecia` przepisz do dziennika zadania pod jednostką, z dopiskiem „do podjęcia”.”
@@ -786,7 +795,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - `node stacks/testuj-wariant.mjs expo` przechodzi
 - `pnpm test` przechodzi
 
-- [ ] **IU-9: Uwagi w stanie autopilota i w review fazy**
+- [x] **IU-9: Uwagi w stanie autopilota i w review fazy**
 
 **Cel:** Autopilot pamięta uwagi między fazami i wznowieniami, a recenzent zgodności z planem rozlicza otwarte uwagi w review każdej fazy.
 
@@ -825,6 +834,18 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Faza bez review albo review bez recenzenta zgodności zostawia uwagi otwarte.
 - Decyzje i pozycje operatora z uwag nie zmieniają bramki fazy w raporcie przebiegu.
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po niezależnym review z odegraniem 3000 losowych zadań na atrapach agentów):**
+- Recenzent zgodności może zamknąć uwagę wpisem `uwagiZamkniete` z powodem (osobny schemat tego recenzenta, schemat findingów bez zmian). W dawnych przebiegach jedno zadanie dawało do 85 następnych kroków, w większości informacyjnych: bez zamknięcia wracałyby w review każdej fazy i na końcu jako decyzje operatora. Powód i treść zamkniętej uwagi stoją w raporcie `review-faza-N.md`, a gdy review fazy się powtórzy, w historii gita.
+- Treść rozliczonej uwagi znika ze stanu. Agent przepisuje ten plik około 20 razy na przebieg, a same następne kroki miały do 34 tys. znaków.
+- Statusy liczy kod review z potwierdzonych findingów (pole `uwagi` wyniku), a nie autopilot z opisów przepisanych przez agenta raportu. Początek opisu zapisany inaczej („**uwaga U2.1:**”, „U2.1 —”, „uwaga U2.1, U2.3:”) kod sprowadza do jednej postaci. Wcześniej zgubiony początek dawał operatorowi tę samą pozycję po każdej fazie. Gdy zgubi go agent raportu, kod oddaje go temu samemu findingowi (plik, typ i początek treści).
+- Finding z uwagi usunięty jako duplikat oddaje identyfikator temu, który został. Nie dotyczy to findingu testera ani przejścia ze sprawdzenia operatora na finding do naprawy: wtedy uwaga zostaje otwarta. Usterka scalona z pytaniem do operatora czeka na jego odpowiedź.
+- Po naprawie uwaga jest zamknięta tylko wtedy, gdy nic nie wskazuje inaczej. Wpis operatora z jej numerem daje decyzję, a każda inna wzmianka w pozycjach nienaprawionych, nierozwiązane P2 bez wskazania uwagi i nieudany zapis decyzji zostawiają ją otwartą.
+- Uwagi trafiają do stanu już w zapisie domknięcia fazy. Wcześniej limit konta tuż po wykonaniu zostawiał na dysku fazę „wykonaną” bez jej uwag.
+- Walidacja fixa, której nie dało się uruchomić, zapisuje decyzje fixa przed zatrzymaniem; dotąd przepadały.
+- Agent raportu zostawia na liście operatora pozycje z uwag, gdy review fazy się powtarza, bo rozliczonej uwagi nikt drugi raz nie zgłosi. Pozycje uwag, które to review ocenia od nowa, usuwa, gdy nie ma ich w findingach.
+- Reguły roli: waga P1 przy danych, uprawnieniach i płatnościach; czynność człowieka (konto, zakup, sekret) jak sprawdzenie operatora; trzy rodzaje uwag zostają otwarte, w tym sprawa zapisana już jako nierozwiązane P2, żeby naprawa nie biegła w każdej fazie. Sprawdzenie zamyka tylko linia odhaczona albo taka, która trafia do operatora. W dzienniku recenzent pomija pozycje „do podjęcia” i następne kroki, bo rozlicza je blok uwag. Gdy migracje są wgrane na bazę e2e, recenzent wie o tym z polecenia.
+- Testy cyklu życia uwagi stoją w `uwagi-autopilot.test.mjs` (cały autopilot i całe review na atrapach, wspólny pomocnik `atrapy-workflowow.mjs`), więc `reviewer-prompt.test.mjs` i `fix-p1-p2.test.mjs` zostały bez zmian.
+
 **Teksty (verbatim):**
 - Prefiks opisu findingu z uwagi: „uwaga U<faza>.<n>:”
 - Prefiks opisu findingu z dziennika: „dziennik IU-<n>:”
@@ -848,10 +869,10 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - [Unit] oba workflowy parsują się po zmianie
 
 **Weryfikacja:**
-- `node --test .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/stan-fazy.test.mjs .claude/workflows/__tests__/reviewer-prompt.test.mjs .claude/workflows/__tests__/fix-p1-p2.test.mjs` przechodzi
+- `node --test .claude/workflows/__tests__/uwagi-autopilot.test.mjs .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/stan-fazy.test.mjs .claude/workflows/__tests__/reviewer-prompt.test.mjs .claude/workflows/__tests__/fix-p1-p2.test.mjs` przechodzi
 - `pnpm test` przechodzi
 
-- [ ] **IU-10: Kontrola nierozliczonych uwag przed walidacją końcową**
+- [x] **IU-10: Kontrola nierozliczonych uwag przed walidacją końcową**
 
 **Cel:** Przed walidacją końcową jeden agent rozstrzyga uwagi, które zostały otwarte, a nierozliczone trafiają do decyzji operatora i na listę odbioru.
 
@@ -884,6 +905,17 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Opisy źródeł znacznika decyzji w poleceniu zapisu autopilota, w `dev-docs-complete-wf.js`, w `dev-docs-complete/SKILL.md` (źródło 7) i w `dev-smoke/SKILL.md` (sekcja 1) dostają nowe źródło z jednym zdaniem: uwaga agenta budującego, której żaden recenzent nie rozliczył. Wzór pozycji listy odbioru w `dev-docs-complete/SKILL.md` (zamknięta lista źródeł w nawiasie) dostaje piąte źródło z Tekstów, a asercja w `decyzje-operatora.test.mjs`, która przypina ten wzór, jego nowe brzmienie (przyjęte przez sesję 2026-12-18).
 - Nowe wywołanie agenta dostaje wpis w mapie klas i w tabeli wysiłku, których pilnuje test wywołań agentów.
 
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po niezależnym review, które przepuściło przez zapis decyzji 1376 prawdziwych uwag z dawnych przebiegów):**
+- Treść zamkniętej uwagi zostaje w stanie razem z dowodem, a każde rozstrzygnięcie jest w logu. Stan idzie do archiwum zadania; bez tego błędnego „zrobiona” nikt by nie odnalazł.
+- Wiersz decyzji powstaje z tego, co agent podał: miejsce, pytanie albo oba. Czynność człowieka (konto, zmienna, powtórzony test) nie ma miejsca w kodzie, a plan odsyłał ją wtedy do wzoru „nie rozstrzygnęła”, więc pytanie przepadało.
+- Dwa wpisy o jednej uwadze zamykają ją tylko wtedy, gdy oba zamykają. Uwaga z kilkoma sprawami jest otwarta, dopóki zostaje choć jedna, a pytanie dotyczy tylko tej.
+- Polecenie kontroli nie zamyka uwagi na podstawie nieodhaczonej linii „Test:” albo „Weryfikacja:” bez znacznika, bo taka linia nie trafia na listę odbioru. Informacje, porządki i usterki istniejących testów nie idą do operatora, a brak testu danych, uprawnień albo płatności idzie.
+- Brak wyniku agenta kontroli: jedno ponowienie, dopiero potem wszystkie uwagi do decyzji. Nieudany zapis wierszy zostawia uwagi otwarte, więc wznowiony przebieg zapisze je jeszcze raz. Kontrola bierze też uwagi `podjeta`, które mogły zostać po ręcznej zmianie stanu.
+- Stan ostatniej fazy idzie na dysk przed kontrolą: przebieg zatrzymany w jej trakcie nie powtarza naprawy.
+- Zapis decyzji usuwa powtórzone P2 także z sekcji innej fazy, bo uwaga z fazy 1 bywa zgłoszona w review fazy 3.
+- Sesja odbioru wykonuje sprawdzenie sama, a gdy nic nie zostało, nie pyta i zapisuje wynik `sprawdzone: …`. Pytanie zaczynające się od „Po wdrożeniu:” staje się pozycją „(po deployu)”.
+- Telemetria liczy nową kontrolę w klasie sceptyka. Testy kontroli stoją w `uwagi-autopilot.test.mjs`.
+
 **Teksty (verbatim):**
 - Wiersz decyzji: `- [DECYZJA · faza <N> · uwaga buildera] <plik:linia> — <pytanie jednym zdaniem> (uwaga U<N>.<n>: <treść uwagi>)`
 - Wzór pozycji listy odbioru: `- [ ] D1 (faza N, <fix | tura poprawkowa | review | autopilot | uwaga buildera>): <pytanie jednym zdaniem>`
@@ -902,7 +934,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - [Unit] nowe wywołanie agenta ma klasę i wysiłek w mapach, a workflow parsuje się po zmianie
 
 **Weryfikacja:**
-- `node --test .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/decyzje-operatora.test.mjs .claude/workflows/__tests__/wywolania-agentow.test.mjs` przechodzi
+- `node --test .claude/workflows/__tests__/uwagi-autopilot.test.mjs .claude/workflows/__tests__/uwagi-builderow.test.mjs .claude/workflows/__tests__/decyzje-operatora.test.mjs .claude/workflows/__tests__/wywolania-agentow.test.mjs` przechodzi
 - `pnpm test` przechodzi
 - `pnpm lint` przechodzi bez błędów
 
@@ -910,7 +942,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 - **Sesja odbioru.** Kolejność pracy: strażnik niecofniętych usterek, decyzje przed PR z krótkim review, logowanie i ocena wyglądu przez agenta z decyzjami o grupach i drugą rundą krótkiego review, reszta listy, ponowna ocena punktów dotkniętych zmianami, próba kontrolna, a pomiar pominięć tylko na polecenie operatora. Liczba otwartych pozycji czytana przez `/dev-pr` nadal pochodzi z checkboxów: punkt niesprawdzony zostawiony operatorowi i punkt z nierozstrzygniętą grupą blokują wysłanie PR miękką bramką jak dotąd; decyzja o grupie zamyka jej punkty.
 - **Narzędzie makiet.** Punkty próby, dogrywki i punkty niesprawdzone zostawione operatorowi są dla narzędzia zwykłymi punktami otwartymi. Operator widzi w nim tylko to, co sesja zostawiła otwarte.
-- **Autopilot.** Fazy dostają jedną nową bramkę domknięcia i jeden krok testera. Review dostaje krótki blok tekstu dla jednego recenzenta. Przed walidacją końcową dochodzi najwyżej jedno wywołanie agenta. Decyzje i pozycje operatora z uwag są widoczne na liście odbioru i nie zmieniają bramki fazy w raporcie przebiegu.
+- **Autopilot.** Fazy dostają jedną nową bramkę domknięcia i jeden krok testera. Review dostaje krótki blok tekstu dla jednego recenzenta. Gdy po fazach zostały otwarte uwagi, przed walidacją końcową dochodzi kontrola (jeden agent, przy braku wyniku drugi raz), zapis stanu i jeden zapis decyzji na fazę, która je ma. Decyzje i pozycje operatora z uwag są widoczne na liście odbioru i nie zmieniają bramki fazy w raporcie przebiegu.
 - **Stan autopilota.** Zadanie rozpoczęte przed zmianą nie ma pola uwag: odczyt traktuje brak pola jak pustą listę.
 - **Plik projektu.** `.claude/projekt.json` dostaje dwa opcjonalne klucze wyjątków (teksty bez polskich znaków, trafienia przeglądu szerokości). Szablon tego pliku nie dostarcza, więc synchronizacja szablonu go nie nadpisuje.
 - **Telemetria.** Nowa wersja rekordu skilla przelicza epizody, których transkrypty istnieją. Raport pokazuje nowe wiersze tylko dla skilli z danymi z okresu.

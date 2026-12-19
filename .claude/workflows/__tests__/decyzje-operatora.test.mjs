@@ -7,11 +7,14 @@
 // nic, a swiezy run po STOP-ie nie mial w raporcie decyzji wczesniejszych faz. Review mial jeden typ OPERATOR na dwie sprawy:
 // weryfikacje niewykonalna bez czlowieka i decyzje o naprawie poza planem; obie szly do "## Operator checklist faza N".
 
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+
+import { decyzjeNierozstrzygniete } from '../../scripts/smoke/otwarte.mjs'
 
 /** @typedef {import('./typy.mjs').Finding} Finding */
 /** @typedef {{ p1: number, p2: number, p3: number, operator: number, decyzje: number }} Liczniki */
@@ -128,7 +131,8 @@ test('autopilot: polecenie zapisu podaje gotowe wiersze, jedna sekcje, usuniecie
   assert.match(polecenie, /docs\/active\/zad\/known-issues\.md/)
   assert.match(polecenie, /"## Decyzje operatora"/)
   assert.match(polecenie, /dokladnie raz/)
-  assert.match(polecenie, /"## Faza 2"[^\n]*usun ja stamtad/)
+  assert.match(polecenie, /"## Faza 2" albo innej fazy[^\n]*usun ja stamtad/)
+  assert.match(polecenie, /przy znaczniku uwaga buildera takze ten sam numer "uwaga U…" = ten sam wiersz/)
   assert.match(polecenie, /git add docs\/active\/zad\/known-issues\.md/)
   assert.match(polecenie, /docs\(known-issues\): decyzje operatora fazy 2/)
 })
@@ -170,8 +174,8 @@ test('autopilot: fix nie dubluje decyzji jako P2 w known-issues, a faza z decyzj
   assert.equal(a.decyzjeAutopilotaPoExecute({ decyzjeAutopilota: 2 }, null), 2, 'faza wznowiona od review')
   assert.equal(a.decyzjeAutopilotaPoExecute({ decyzjeAutopilota: -1 }, { decyzjeAutopilota: 'x' }), 0, 'smieci w stanie i wyniku')
   assert.match(petla, /\n {2}let decyzjeAutopilotaFazy = decyzjeAutopilotaPoExecute\(faza, null\)\n/)
-  // Od zapisu decyzji do STOP-u execute: licznik z funkcji, zapis w stanie fazy, nic pomiedzy.
-  assert.match(petla, /await zapiszDecyzje\(numerFazy, 'autopilot', [^\n]+\)\n {4}decyzjeAutopilotaFazy = decyzjeAutopilotaPoExecute\(faza, exec\)\n {4}const licznikDecyzjiZmieniony = decyzjeAutopilotaFazy !== \(faza\.decyzjeAutopilota \|\| 0\)\n {4}if \(licznikDecyzjiZmieniony\) faza\.decyzjeAutopilota = decyzjeAutopilotaFazy\n {4}if \(!exec \|\| exec\.status !== 'completed'\) \{\n/)
+  // Od zapisu decyzji do STOP-u execute: licznik z funkcji, zapis w stanie fazy, potem uwagi builderow (uwagi-autopilot.test.mjs).
+  assert.match(petla, /await zapiszDecyzje\(numerFazy, 'autopilot', [^\n]+\)\n {4}decyzjeAutopilotaFazy = decyzjeAutopilotaPoExecute\(faza, exec\)\n {4}const licznikDecyzjiZmieniony = decyzjeAutopilotaFazy !== \(faza\.decyzjeAutopilota \|\| 0\)\n {4}if \(licznikDecyzjiZmieniony\) faza\.decyzjeAutopilota = decyzjeAutopilotaFazy\n(?: {4}[^\n]+\n){1,6} {4}if \(!exec \|\| exec\.status !== 'completed'\) \{\n/)
   assert.match(petla, /if \(licznikDecyzjiZmieniony\) oznaczStan\(\)\n {4}log\(`Faza \$\{numerFazy\}: Execute OK/)
   assert.ok(petla.indexOf('let decyzjeAutopilotaFazy = ') < petla.indexOf("if (faza.execute === 'pending') {"), 'licznik ustawiany na fazie, przed execute')
   // Schemat stanu i bootstrap niosa licznik miedzy runami.
@@ -309,10 +313,35 @@ test('skill archiwizacji: zrodlo 7 i uklad pliku z „Decyzjami przed PR” prze
   const flagi = skillComplete.indexOf('## ⚠️ E2E przebiegło i padło (znany defekt)   ←')
   assert.ok(decyzje !== -1 && decyzje < flagi, 'sekcja decyzji stoi w ukladzie przed czerwonymi flagami')
   const uklad = skillComplete.slice(decyzje, flagi)
-  for (const pole of ['- [ ] D1 (faza N, <fix | tura poprawkowa | review | autopilot>)', 'Gdzie: `<plik:linia>`', 'Opcja A: zostaw jak jest', 'Część PR: <N>']) {
+  for (const pole of ['- [ ] D1 (faza N, <fix | tura poprawkowa | review | autopilot | uwaga buildera>)', 'Gdzie: `<plik:linia>`', 'Opcja A: zostaw jak jest', 'Część PR: <N>']) {
     assert.ok(uklad.includes(pole), `uklad decyzji ma pole: ${pole}`)
   }
   assert.match(skillComplete, /bez sekcji `## P3 faza N` i `## Decyzje operatora`/)
+})
+
+// Plan krotszego odbioru, IU-10: wiersz z uwagi agenta budujacego idzie ta sama droga co pozostale decyzje.
+test('zrodlo „uwaga buildera”: opisane w archiwizacji i w sesji odbioru, liczone przez skrypt otwartych spraw', () => {
+  const zrodlo = /const ZRODLO_UWAGI = '([^']+)'/.exec(autopilot)?.[1] ?? ''
+  assert.equal(zrodlo, 'uwaga buildera')
+  assert.match(smokePrompt, /Wiersz ze znacznikiem "uwaga buildera" to uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl; bez plik:linia na poczatku\s+miejsce i pytanie ustalasz/)
+  assert.match(skillComplete, /uwaga agenta budującego, której żaden recenzent nie rozliczył \(znacznik `uwaga buildera`/)
+  const skillSmoke = readFileSync(resolve(KATALOG, '../../skills/dev-smoke/SKILL.md'), 'utf8')
+  assert.match(wytnij(skillSmoke, '## 1. Decyzje przed PR', '## 2. Kontrola poprawek'), /\*\*Uwaga agenta budującego\*\* \(wiersz ze znacznikiem `\[DECYZJA · faza N · uwaga buildera\]`\)/)
+  const sekcjaDecyzji = wytnij(skillSmoke, '## 1. Decyzje przed PR', '## 2. Kontrola poprawek')
+  assert.match(sekcjaDecyzji, /Sprawdzenie, które możesz wykonać sam, robisz przed pytaniem/)
+  assert.match(sekcjaDecyzji, /trybu po wdrożeniu; tam też zapisujesz oba ślady/)
+  for (const opis of [smokePrompt, skillComplete]) assert.match(opis, /(z jej tresci i z sekcji "## Dziennik"|z jej treści i z sekcji `## Dziennik`)/)
+  assert.equal(sekcjaDecyzji.split('sprawdzone: <co widać>').length - 1, 3, 'sprawdzenie bez pytania zamyka oba slady')
+  for (const opis of [smokePrompt, skillComplete]) assert.match(opis, /„Po wdrożeniu:” daje pozycj[eę]\s+z dopiskiem „\(po deployu\)”/)
+  const projekt = mkdtempSync(join(tmpdir(), 'decyzje-uwag-'))
+  try {
+    mkdirSync(join(projekt, 'docs/completed/x'), { recursive: true })
+    const wiersz = a.wierszDecyzji(2, zrodlo, 'src/a.ts:5 — Dopisać test? (uwaga U2.1: brak testu)')
+    writeFileSync(join(projekt, 'docs/completed/x/known-issues.md'), `${a.SEKCJA_DECYZJI}\n${wiersz}\n${a.wierszDecyzji(2, 'fix', 'src/b.ts:1 — limit')} → ROZSTRZYGNIĘTA (smoke)\n`)
+    assert.deepEqual(decyzjeNierozstrzygniete(projekt), [{ zadanie: 'x', wiersz: '[DECYZJA · faza 2 · uwaga buildera] src/a.ts:5 — Dopisać test? (uwaga U2.1: brak testu)' }])
+  } finally {
+    rmSync(projekt, { recursive: true, force: true })
+  }
 })
 
 // Weryfikacja partii 2026-11-11, punkt 49: po padzie autora smoke'u raport mowil „Otwarte: brak” i konczyl sie komenda PR.

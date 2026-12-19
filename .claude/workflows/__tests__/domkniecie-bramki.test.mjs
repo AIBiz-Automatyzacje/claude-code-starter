@@ -33,6 +33,7 @@ const wf = new Function(
    ${wytnij('function bazaFazy(', '\n}')}
    ${wytnij('function plikBramek(', '\n}')}
    ${wytnij('function decyzjeBlok(', '\n}')}
+   ${wytnij('function raportJednostki(', '\n}')}
    ${wytnij('function domknieciePrompt(', '\n}')}
    ${wytnij('function wynikDomkniecia(', '\n}')}
    return { wynikDomkniecia, IU_PLAN, EXECUTE_RESULT, bazaFazy, plikBramek, domknieciePrompt }`,

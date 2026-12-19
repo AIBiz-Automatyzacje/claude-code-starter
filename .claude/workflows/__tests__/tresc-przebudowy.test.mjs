@@ -150,7 +150,7 @@ test('execute → autopilot → review: decyzje builderow z prefiksem IU, zapis 
   assert.doesNotMatch(EXECUTE, /return wynikPrzerwanego\(\{\n {4}fazaNumer: faza,\n {4}decyzjeAutopilota,/)
   // Pelne domkniecie dostaje dotychczasowa liste (wszyscy poza blocked).
   assert.match(EXECUTE, /ukonczoneWczesniej, decyzjeAutopilota\) \+ punktZapisuStanu/)
-  assert.match(EXECUTE, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota\)/)
+  assert.match(EXECUTE, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, uwagiExecute\)/)
   const autopilot = readFileSync(resolve(KATALOG, '../dev-autopilot-wf.js'), 'utf8')
   const poExecute = autopilot.slice(autopilot.indexOf("const exec = await workflow('dev-docs-execute-wf'"))
   const zapis = poExecute.indexOf("await zapiszDecyzje(numerFazy, 'autopilot', exec && Array.isArray(exec.decyzjeAutopilota) ? exec.decyzjeAutopilota : [])")

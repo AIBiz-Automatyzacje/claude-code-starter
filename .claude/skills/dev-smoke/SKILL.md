@@ -68,10 +68,16 @@ które przegrało (opisane w pozycji, np. tekst ze scenariusza), z testem, któr
 `domkniecie:` to wyjątek bramki polskich znaków: „Popraw” = poprawna pisownia w kodzie i tekst usunięty z listy
 `polskieZnakiWyjatki` w `.claude/projekt.json`, bez nowego testu.
 
+**Uwaga agenta budującego** (wiersz ze znacznikiem `[DECYZJA · faza N · uwaga buildera]`): sprawdzenie, którego agent nie wykonał,
+albo usterka, którą zgłosił, a żaden recenzent jej nie rozliczył. Sprawdzenie, które możesz wykonać sam, robisz przed pytaniem i pytasz
+tylko o to, co zostało. Gdy nic nie zostało, nie pytasz: w obu śladach niżej wpisujesz `sprawdzone: <co widać>`. Pozycję z dopiskiem
+„(po deployu)” zostawiasz otwartą do trybu po wdrożeniu; tam też zapisujesz oba ślady, bo wiersz bez `ROZSTRZYGNIĘTA` wraca
+w `/dev-prep` następnego etapu.
+
 Po każdej decyzji zapisz ślad w dwóch miejscach:
-- plik smoke'u: linia `- [ ] D<n> …` → `- [x] D<n> … → <poprawione w <sha 12 znaków> | zostaw jak jest | odłożone>`;
+- plik smoke'u: linia `- [ ] D<n> …` → `- [x] D<n> … → <poprawione w <sha 12 znaków> | zostaw jak jest | odłożone | sprawdzone: <co widać>>`;
 - `docs/completed/<zadanie>/known-issues.md`, sekcja `## Decyzje operatora`: na końcu wiersza tej decyzji dopisz
-  ` → ROZSTRZYGNIĘTA (smoke <YYYY-MM-DD>): <poprawione w <sha> | zostaw jak jest | odłożone do <etykieta>>`.
+  ` → ROZSTRZYGNIĘTA (smoke <YYYY-MM-DD>): <poprawione w <sha> | zostaw jak jest | odłożone do <etykieta> | sprawdzone: <co widać>>`.
   Wiersz z dopiskiem `ROZSTRZYGNIĘTA` jest zamknięty; nie przenosisz go i nie usuwasz.
 
 ## 2. Kontrola poprawek
