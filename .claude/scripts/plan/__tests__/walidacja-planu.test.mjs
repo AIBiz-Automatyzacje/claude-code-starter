@@ -656,11 +656,18 @@ test('rozmiar zadania: decyzja we frontmatterze = uwaga; przyrost ponad jej licz
   const uroslo = rozmiarZadania({ fazy: 7, iu: 28, decyzja: 'jedno zadanie (26 IU, 7 faz) — wspólna migracja' })
   assert.deepEqual(uroslo.bledy, [])
   assert.match(uroslo.uwagi[1] ?? '', /^zadanie urosło od decyzji o rozmiarze \(fazy 7 → 7, IU 26 → 28\)/)
-  for (const decyzja of ['jedno zadanie', 'jedno zadanie — spójne', 'jedno zadanie (7 faz, 26 IU)', 'jedno zadanie (7 faz) — x', 'dwa zadania (7 faz, 26 IU) — x']) {
+  for (const decyzja of ['jedno zadanie', 'jedno zadanie — spójne', 'jedno zadanie (7 faz, 26 IU)', 'jedno zadanie (7 faz) — x', 'dwa zadania (7 faz, 26 IU) — x', 'jedno zadanie (7 faz, 26 IU) — <powód>']) {
     const w = rozmiarZadania({ fazy: 7, iu: 26, decyzja })
     assert.equal(w.bledy.length, 1, decyzja)
     assert.match(w.bledy[0] ?? '', /^frontmatter: rozmiar_zadania „/, decyzja)
   }
+})
+
+test('rozmiar zadania: pole pod progiem — nieczytelne to uwaga „usuń pole”, poprawne bez uwag', () => {
+  const zbedne = rozmiarZadania({ fazy: 5, iu: 18, decyzja: 'podział na dwa zadania — druga część w szkicu' })
+  assert.deepEqual(zbedne.bledy, [])
+  assert.match(zbedne.uwagi.join('\n'), /^frontmatter: rozmiar_zadania .*mieści się w progu .*usuń pole/)
+  assert.deepEqual(rozmiarZadania({ fazy: 5, iu: 18, decyzja: 'jedno zadanie (7 faz, 26 IU) — x' }), { bledy: [], uwagi: [] })
 })
 
 test('rozmiar zadania: zadanie w toku — brak decyzji i zapis nieczytelny to uwagi, nigdy bledy', () => {

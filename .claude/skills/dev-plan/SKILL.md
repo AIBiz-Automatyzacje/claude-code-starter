@@ -56,6 +56,8 @@ Koszt: w etapie 3 vibersi `/dev-plan` ruszył po `/dev-prep` z 215k kontekstu, c
 
 #### 0.1 Wznowienie
 
+Wejście to szkic drugiego zadania (`docs/plans/*-badania/drugie-zadanie.md`) albo opis, który do takiego szkicu pasuje → pomijasz 0.1 i idziesz do 0.2. Świeży plan na ten sam temat jest wtedy planem pierwszego zadania: nie czytasz go i nie aktualizujesz.
+
 - Użytkownik wskazuje istniejący plan albo w `docs/plans/` jest świeży plan na ten temat → przeczytaj go i zapytaj, czy aktualizować w miejscu, czy pisać nowy. Przy aktualizacji zachowaj odhaczone checkboxy.
 - Istnieje `docs/active/<zadanie>/` → to wznowienie zadania. Pokaż stan (`.autopilot-state.json`, `review-faza-N.md`, odhaczone pozycje) i zapytaj, czy tylko poprawić plan techniczny, czy przerwać. Pliki zadania z postępem zostają — `plan.mjs generuj --zapisz --nadpisz` odmawia, gdy zadanie ma przebieg. Zmianę planu technicznego po starcie (decyzja operatora po zatrzymaniu, pozycja przeniesiona do innej jednostki, nowa jednostka w fazie, która jeszcze nie ruszyła) przenosisz do pliku zadań przez `node .claude/scripts/plan/plan.mjs odswiez docs/active/<zadanie>`: najpierw bez `--zapisz` (lista zmian), potem z `--zapisz`. Skrypt nakłada różnicę między planem z `HEAD` (albo `--od <commit sprzed zmiany>`, gdy zmiana planu jest już w commicie) a planem na dysku; odhaczenia i linie dopisane przez przebieg zostają, a pozycja przeniesiona między jednostkami zabiera odhaczenie. Odmowę (nowa pozycja w zbudowanej fazie albo jednostce, zmiana faz, konflikt z linią zmienioną przez przebieg) pokazujesz operatorowi. Konflikt wymienia linie sekcji spoza planu: tę, która jest zmienioną wersją usuwanej pozycji (np. `[E2E]` przestawione przez testera na `[Manual]`), usuwasz za zgodą operatora i uruchamiasz skrypt ponownie; gdy żadna nią nie jest, dodajesz `--pomin-brakujace`. Skrypt można uruchamiać wielokrotnie: zmiany, którą plik zadań już ma, nie dopisuje drugi raz. `.autopilot-state.json` nie edytujesz ani ty, ani skrypt. Przerwany execute odkłada pracę jednostki nieukończonej do schowka gita `autopilot/<zadanie>/faza-N` (drugi STOP tej samej fazy: `#2`, `#3`): to szkic jednostki, która po decyzji operatora powstanie od nowa, więc przed świeżym runem go nie przywracasz. Po zamknięciu fazy (`execute: done` w stanie) usuwasz wpis `git stash drop stash@{<n>}` (numer z `git stash list`) za zgodą operatora. Zmieniona treść planu wymaga ponownego przeglądu spójności (6.2b) zmienionych faz i nowego zapisu, bo bramka gotowości porównuje odcisk planu z zapisem.
 
@@ -113,9 +115,9 @@ Pytania „do rozwiązania przed planowaniem” ze źródła przejrzyj po kolei.
 
 Niejasna głębokość → jedno celowane pytanie. Decyzję ogłaszasz jednym zdaniem z powodem, a źródłem prawdy jest pole frontmattera planu `glebokosc: Lekka | Standardowa | Głęboka` (`references/szablon-planu.md`, „Decyzje startowe”); `plan.mjs sprawdz` odrzuca plan bez niego.
 
-**Szkic faz.** Zanim ruszą badania (Faza 1), wypisz jednym akapitem przewidywane fazy: grupy wymagań z ID, w kolejności zależności, z samego źródła i checklisty, bez zaglądania do kodu. Liczysz fazy szkicu, nie wymagania: 19 wymagań dało raz 14 IU, a raz 40. Szkic do 6 faz → idziesz dalej. Szkic ponad 6 faz → zadaj `AskUserQuestion`: „To zadanie wychodzi na <F> faz, a jedno zadanie mieści 6. Dzielimy?”
+**Szkic faz.** Zanim ruszą badania (Faza 1), wypisz jednym akapitem przewidywane fazy: grupy wymagań z ID, w kolejności zależności, z samego źródła i checklisty, bez zaglądania do kodu. Liczysz fazy szkicu, nie wymagania: 19 wymagań dało raz 14 IU, a raz 40. Szkic do 6 faz → idziesz dalej. Szkic ponad 6 faz → przeczytaj `references/podzial-zadania.md`, potnij szkic według niego i zadaj `AskUserQuestion`: „To zadanie wychodzi na <F> faz, a jedno zadanie mieści 6. Dzielimy?”, z obiema częściami w pytaniu.
 
-- `Podziel na dwa zadania` (rekomendowane) — przeczytaj `references/podzial-zadania.md` i potnij szkic według niego. Badania, pytania i plan obejmują od teraz tylko pierwsze zadanie.
+- `Podziel na dwa zadania` (rekomendowane) — zapisujesz szkic drugiego zadania. Badania, pytania i plan obejmują od teraz tylko pierwsze zadanie.
 - `Jedno zadanie — świadomie` — badania kodu dzielisz na dwóch agentów (1.1), a decyzję z powodem zapisujesz w 3.3 bez drugiego pytania.
 
 #### 0.7 Slug i folder badań
@@ -206,9 +208,9 @@ Fazy są obowiązkowe na każdej głębokości, bo autopilot wykonuje plan fazam
 
 Numeracja IU jest ciągła przez cały plan (IU-1, IU-2, …).
 
-**Rozmiar zadania.** Gdy fazy i IU są ułożone, policz je, zanim zaczniesz pisać plan (Faza 4). Ponad 6 faz albo ponad 24 IU → zadaj `AskUserQuestion` z liczbami i obiema częściami podziału, chyba że operator wybrał już jedno zadanie w 0.6:
+**Rozmiar zadania.** Gdy fazy i IU są ułożone, policz je, zanim zaczniesz pisać plan (Faza 4). Ponad 6 faz albo ponad 24 IU → przeczytaj `references/podzial-zadania.md`, potnij układ według niego i zadaj `AskUserQuestion` z liczbami i obiema częściami. Operator wybrał już jedno zadanie w 0.6 → nie pytasz drugi raz, zapisujesz samo pole.
 
-- `Podziel na dwa zadania` (rekomendowane) — przeczytaj `references/podzial-zadania.md`, potnij układ i zapisz drugie zadanie według niego. Teraz piszesz tylko pierwszy plan; drugie zadanie planuje nowa sesja po jego zakończeniu.
+- `Podziel na dwa zadania` (rekomendowane) — zapisujesz szkic drugiego zadania. Teraz piszesz tylko pierwszy plan; drugie zadanie planuje nowa sesja po jego zakończeniu.
 - `Jedno zadanie — świadomie` — frontmatter planu dostaje `rozmiar_zadania: "jedno zadanie (<F> faz, <N> IU) — <powód>"`.
 
 `sprawdz` daje błąd przy planie ponad progiem bez tego pola, a uwagę, gdy plan urośnie ponad jego liczby (poprawki po przeglądzie spójności): wtedy oceniasz podział od nowa i aktualizujesz liczby.
@@ -292,7 +294,7 @@ Plan nie zawiera kodu implementacji (chyba że kształt kodu jest artefaktem des
 #### 5.1 Przegląd przed zapisem
 
 - Plan nie wymyśla zachowań produktu należących do `/dev-brainstorm`; każda główna decyzja ma oparcie w źródle albo researchu; odroczone sprawy są jawne.
-- Z dokumentem źródłowym: przejdź po jego nagłówkach (`grep -n '^#' <źródło>`) i ID wymagań (`grep -oE '\bR[0-9]+\b' <źródło> | sort -u`), bez drugiego odczytu całości — każde ID jest w „Śledzeniu wymagań” (po podziale ID drugiego zadania stoją w „Granicach zakresu”), każda sekcja źródła ma odpowiedź w planie, granice i kryteria są zachowane, blokery rozwiązane albo jawnie założone. Otwierasz tylko sekcję, której pokrycia nie jesteś pewien.
+- Z dokumentem źródłowym: przejdź po jego nagłówkach (`grep -n '^#' <źródło>`) i ID wymagań (`grep -oE '\bR[0-9]+\b' <źródło> | sort -u`), bez drugiego odczytu całości — każde ID jest w „Śledzeniu wymagań” (po podziale ID drugiego zadania, a w planie drugiego zadania ID zrealizowane w pierwszym, stoją w „Granicach zakresu”), każda sekcja źródła ma odpowiedź w planie, granice i kryteria są zachowane, blokery rozwiązane albo jawnie założone. Otwierasz tylko sekcję, której pokrycia nie jesteś pewien.
 - Każde ID ze „Śledzenia wymagań” ma IU, która je wymienia w polu Wymagania (`sprawdz` zgłasza brak jako uwagę).
 - Każda IU: konkretna, w kolejności zależności, z `Delegate to:` wg 3.5 i `Skills in play:` zgodnym z builderem, z tabelą plików wg 3.6, z odwołaniami do decyzji niosącymi treść.
 - Frontmatter ma decyzje startowe `glebokosc`, `research_zewnetrzny` (z powodem) i `dotyka_ui` zgodne z tym, co ogłosiłeś w 0.6, 1.3 i 1.6, oraz `design_md`, `figma_spec`, `figma_screens`, `operator_prep` — ścieżki albo jawne `null` / `{}` — `mapa_kodu`, gdy agent zapisał mapę (1.1), i `rozmiar_zadania`, gdy plan jest ponad progiem z 3.3; `figma_spec` i ekrany `figma_screens` istnieją na dysku. Plan z IU ui/fullstack przeszedł kroki B–C z 1.6 (`figma_spec: null` tylko jako świadoma odpowiedź „projektujemy z głowy”).

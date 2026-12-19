@@ -315,7 +315,8 @@ export function rozmiarIu(jednostki, opcje = {}) {
 // jedno zostaje tylko z jawna decyzja we frontmatterze.
 const PROG_FAZ_ZADANIA = 6
 const PROG_IU_ZADANIA = 24
-const DECYZJA_ZADANIA = /^jedno zadanie\s*\(([^)]*)\)\s*[—–-]\s*\S/i
+// Powod zaczynajacy sie od `<` to placeholder wzoru wklejony bez uzupelnienia.
+const DECYZJA_ZADANIA = /^jedno zadanie\s*\(([^)]*)\)\s*[—–-]\s*[^\s<]/i
 
 /**
  * Pole frontmattera `rozmiar_zadania: "jedno zadanie (<F> faz, <N> IU) — <powod>"`; liczby z chwili decyzji, w dowolnej kolejnosci.
@@ -333,7 +334,7 @@ function decyzjaZadania(tresc) {
  * @param {{ zadanieWToku?: boolean }} [opcje] zadanieWToku: plan zadania, ktore juz istnieje — zawsze uwaga, bo blad zatrzymalby
  *   kazda zmiane planu po STOP-ie (odswiez) i bramke gotowosci
  * @returns {Wynik} blad na zadanie powyzej PROG_FAZ_ZADANIA faz albo PROG_IU_ZADANIA jednostek bez decyzji (albo z nieczytelnym
- *   polem); uwaga na zadanie ponad progiem z decyzja i na przyrost ponad liczby z decyzji
+ *   polem); uwaga na zadanie ponad progiem z decyzja, na przyrost ponad liczby z decyzji i na zbedne pole pod progiem
  */
 export function rozmiarZadania({ fazy, iu, decyzja }, opcje = {}) {
   /** @type {Wynik} */
@@ -343,6 +344,10 @@ export function rozmiarZadania({ fazy, iu, decyzja }, opcje = {}) {
   const opis = `zadanie: fazy ${fazy}, IU ${iu} (próg: ${PROG_FAZ_ZADANIA} faz i ${PROG_IU_ZADANIA} IU)`
   const wzor = `rozmiar_zadania: "jedno zadanie (${fazy} faz, ${iu} IU) — <powód>"`
   const zapis = decyzja ? decyzjaZadania(decyzja) : null
+  if (decyzja && !zapis && !ponad) {
+    w.uwagi.push(`frontmatter: rozmiar_zadania „${decyzja.slice(0, 80)}” — plan mieści się w progu (${PROG_FAZ_ZADANIA} faz i ${PROG_IU_ZADANIA} IU), usuń pole (dev-plan 3.3)`)
+    return w
+  }
   if (decyzja && !zapis) {
     bezDecyzji.push(`frontmatter: rozmiar_zadania „${decyzja.slice(0, 80)}” — zapis ${wzor} (liczby z chwili decyzji i powód; dev-plan 3.3)`)
     return w

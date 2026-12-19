@@ -109,7 +109,7 @@ test('/dev-plan zamyka sprawy odłożone: wchodzi i rezygnacja nie są liczone, 
   assert.deepEqual(parsujOdlozone([wchodzi, rezygnacja].join('\n')), [], 'zamkniete nie sa liczone')
   assert.deepEqual(parsujOdlozone(czeka).map((p) => p.etap), ['etap 6'], 'czeka: otwarta z nowa etykieta')
   assert.match(plan, /Plik idzie do commitu inicjalnego \(6\.5\) jawną ścieżką\./)
-  assert.match(plan, /`docs\/operator\/odlozone\.md` \(gdy 0\.3 go zmienił\)\. Bez `git add -A`/)
+  assert.match(plan, /`docs\/operator\/odlozone\.md` \(gdy zmieniło go 0\.3 albo podział zadania\)\. Bez `git add -A`/)
   const prep = readFileSync(resolve(KATALOG, '../../../skills/dev-prep/SKILL.md'), 'utf8')
   assert.match(prep, /po wypełnieniu decyzji \(„Ustalono”\) zmienia go `\/dev-plan` \(0\.3\)/)
   assert.doesNotMatch(prep, /robi to operator po wyborze/)

@@ -13,6 +13,8 @@ Sprawdź `docs/DESIGN.md` (Read).
 
 ## Krok C — makiety Figmy tej iteracji
 
+Po podziale na dwa zadania (0.6) lista ekranów obejmuje tylko ekrany pierwszego zadania: ekranów drugiego nie pobierasz i nie pytasz o ich linki. Planujesz drugie zadanie ze szkicu → najpierw kopiujesz ekrany, które pobrało pierwsze (`references/podzial-zadania.md`, „Planowanie drugiego zadania”).
+
 Pierwsze trafienie wygrywa:
 
 1. **Istniejący SPEC** — `docs/plans/<feature-slug>-figma/SPEC.md` istnieje (folder rozpoznany w 0.7) → przejdź do kroku F (ponowny przebieg nie nadpisuje SPEC bez zgody).
