@@ -103,7 +103,7 @@ test('epizod wznowionej sesji: koszt podagentów z katalogów wszystkich jej pli
     assert.equal(r?.subagenci_jedn, 252)
     assert.deepEqual(r?.subagenci_per_typ, { 'general-purpose': { n: 2, jedn: 252 } })
     assert.deepEqual(r?.zatrzymania, { n: 0, bez_odpowiedzi: 0, kategorie: {}, czekanie_s: 0, czekanie_obciete_s: 0 })
-    assert.ok(WERSJA_REKORDU >= 10, 'nowe pola rekordu skilla wymagają podbicia wersji, inaczej stare epizody zostają bez nich')
+    assert.ok(WERSJA_REKORDU >= 11, 'nowe pola rekordu skilla wymagają podbicia wersji, inaczej stare epizody zostają bez nich')
   })
 })
 

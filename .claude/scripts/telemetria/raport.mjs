@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_CTX_START_SKILLA, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
+import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_CTX_START_SKILLA, PROG_KODU_SESJI, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kodWPlanowaniu, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
 import { otwarteTrafienia, plikKluczy } from './klucze.mjs'
 import { zbierzWszystko } from './zbieranie.mjs'
 import { LIMIT_CZEKANIA_S } from './zatrzymania.mjs'
@@ -100,6 +100,10 @@ for (const z of zatrzymaniaPerSkill(skille)) {
 }
 const ocena = kosztOceniacza(skille)
 if (ocena) out.push(`   dev-smoke — ${OCENIACZ} na epizod: wywołania p50 ${ocena.wywolania_p50 ?? '—'}, koszt p50 ${k(ocena.koszt_p50)} (epizodów z oceną ${ocena.n}, ze znanym kosztem ${ocena.z_kosztem})`)
+for (const e of kodWPlanowaniu(skille).slice(-10)) {
+  const udzial = `${Math.round(e.udzial * 100)}% odczytu agenta badawczego`
+  out.push(`   ${e.ponadProg ? 'UWAGA: ' : ''}dev-plan ${e.start.slice(0, 16)} sesja ${e.sesja.slice(0, 8)} — szczyt kontekstu ${k(e.ctxMax)}, kod czytany przez sesje ${k(e.kodSesji)} zn. (${udzial})${e.ponadProg ? ` > ${PROG_KODU_SESJI * 100}%: kod czytaja agenci, nie sesja (dev-plan 1.1)` : ''}`)
+}
 for (const s of skilleZOdziedziczonymKontekstem(skille).slice(-10)) {
   out.push(`   UWAGA: ${s.skill} ${String(s.start).slice(0, 16)} sesja ${String(s.sesja).slice(0, 8)} — kontekst na starcie ${k(Number(s.ctx_start))} > ${k(PROG_CTX_START_SKILLA)}: skill w sesji z poprzednia praca, /clear przed nim`)
 }
