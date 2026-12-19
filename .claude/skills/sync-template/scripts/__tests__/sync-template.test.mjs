@@ -3,7 +3,7 @@
 // (`run.szablon.zgodny`). Hash repo projektu tego nie mowi — 33/55 runow autopilota puscilo skrypt spoza historii szablonu.
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -427,6 +427,158 @@ test('wycofany plik, ktorego sciezka jest fragmentem innej albo ma znaki wzorca,
     assert.match(sync(zrodlo, projekt), /COUNTS: nowe=0 zmienione=0 usuniete=3 /)
     for (const rel of wycofane) assert.ok(!existsSync(join(projekt, rel)), `zostal ${rel}`)
     for (const rel of zostaja) assert.ok(existsSync(join(projekt, rel)), `sync skasowal ${rel}`)
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
+// Przeglad poprawki 2026-12-19: trzy inne drogi do utraty pliku albo do jej przeoczenia.
+
+/**
+ * Sync z podstawiona funkcja `git` (BASH_ENV, bez zmiany PATH — dziala tez w Git Bash); nie wymaga kodu 0.
+ * @param {string} zrodlo @param {string} projekt @param {string} cialo @param {string[]} [argumenty]
+ */
+function syncZAtrapaGita(zrodlo, projekt, cialo, argumenty = []) {
+  const naUkosniki = (/** @type {string} */ sciezka) => sciezka.replaceAll('\\', '/')
+  const atrapa = join(projekt, 'atrapa-gita.sh')
+  const tymczasowe = join(projekt, 'tmp')
+  mkdirSync(tymczasowe, { recursive: true })
+  writeFileSync(atrapa, `git() {\n${cialo}\ncommand git "$@"\n}\n`)
+  const env = { ...process.env, TEMPLATE_LOCAL_SRC: zrodlo, PROJECT_DIR: projekt, BASH_ENV: naUkosniki(atrapa), TMPDIR: naUkosniki(tymczasowe) }
+  const w = spawnSync('bash', [SKRYPT, ...argumenty], { encoding: 'utf8', env })
+  assert.deepEqual(readdirSync(tymczasowe), [], 'sync zostawil pliki tymczasowe')
+  return w
+}
+
+test('git ls-files przerwany w polowie listy: blad i nietkniety projekt, zamiast usuniecia plikow spoza urwanej listy', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    sync(zrodlo, projekt)
+    const marker = readFileSync(join(projekt, '.claude', '.template-version'), 'utf8')
+    writeFileSync(join(zrodlo, '.claude', 'settings.json'), '{"a":1}\n')
+    git(zrodlo, ['commit', '-qam', 'zmiana'])
+
+    const w = syncZAtrapaGita(zrodlo, projekt, `[[ " $* " == *" ls-files "* ]] && { printf '.claude/settings.json\\0'; return 137; }`)
+    assert.equal(w.status, 6, w.stdout + w.stderr)
+    assert.match(w.stderr, /BŁĄD: git nie wypisał całej listy plików szablonu/)
+    assert.doesNotMatch(w.stdout, /USUNIETE|APPLIED/)
+    assert.ok(existsSync(join(projekt, '.claude', 'workflows', 'dev-x-wf.js')), 'sync skasowal plik obecny w szablonie')
+    assert.equal(readFileSync(join(projekt, '.claude', 'settings.json'), 'utf8'), '{}\n')
+    assert.equal(readFileSync(join(projekt, '.claude', '.template-version'), 'utf8'), marker)
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
+// Na dysku nierozrozniajacym wielkosci liter (macOS, Windows) stara i nowa nazwa to ten sam plik: rm starej kasowal nowa.
+// Na Linuksie to dwa pliki — stary znika, nowy przychodzi; asercje obowiazuja w obu wypadkach.
+test('szablon zmienia tylko wielkosc liter w nazwie pliku albo katalogu: plik zostaje w projekcie', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    mkdirSync(join(zrodlo, '.claude', 'docs', 'Katalog'), { recursive: true })
+    for (const rel of ['Opis.md', 'Zmieniony.md', 'Katalog/w.md']) writeFileSync(join(zrodlo, '.claude', 'docs', rel), 'v1\n')
+    git(zrodlo, ['add', '.'])
+    git(zrodlo, ['commit', '-q', '-m', 'docs'])
+    sync(zrodlo, projekt)
+    git(zrodlo, ['mv', '.claude/docs/Opis.md', '.claude/docs/opis.md'])
+    git(zrodlo, ['mv', '.claude/docs/Zmieniony.md', '.claude/docs/zmieniony.md'])
+    // Katalog przez nazwe posrednia: bezposredni `git mv` katalogu na sama siebie odmawia na dysku bez rozrozniania liter.
+    git(zrodlo, ['mv', '.claude/docs/Katalog', '.claude/docs/tmp'])
+    git(zrodlo, ['mv', '.claude/docs/tmp', '.claude/docs/katalog'])
+    writeFileSync(join(zrodlo, '.claude', 'docs', 'zmieniony.md'), 'v2\n')
+    git(zrodlo, ['commit', '-qam', 'male litery'])
+
+    assert.match(sync(zrodlo, projekt), /APPLIED/)
+    assert.equal(readFileSync(join(projekt, '.claude', 'docs', 'opis.md'), 'utf8'), 'v1\n')
+    assert.equal(readFileSync(join(projekt, '.claude', 'docs', 'zmieniony.md'), 'utf8'), 'v2\n')
+    assert.equal(readFileSync(join(projekt, '.claude', 'docs', 'katalog', 'w.md'), 'utf8'), 'v1\n')
+    // Nazwa na dysku tez z szablonu: pod stara pisownia higiena zglaszala plik jako pozostalosc do usuniecia.
+    assert.deepEqual(readdirSync(join(projekt, '.claude', 'docs')).sort(), ['katalog', 'opis.md', 'zmieniony.md'])
+    assert.match(sync(zrodlo, projekt), /STATUS: UP_TO_DATE/)
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
+// Katalog wycofanego skilla jest w projekcie dowiazaniem do katalogu nowego: usuniecie starej sciezki zabiera plik z szablonu.
+// Dziala takze na dysku rozrozniajacym wielkosc liter, wiec pilnuje poprawki na Linuksie.
+test('wycofana sciezka prowadzi przez dowiazanie do pliku z szablonu: plik z szablonu zostaje', { skip: process.platform === 'win32' }, () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    for (const nazwa of ['nowy', 'stary']) {
+      mkdirSync(join(zrodlo, '.claude', 'skills', nazwa), { recursive: true })
+      writeFileSync(join(zrodlo, '.claude', 'skills', nazwa, 'SKILL.md'), 'x\n')
+    }
+    git(zrodlo, ['add', '.'])
+    git(zrodlo, ['commit', '-q', '-m', 'skille'])
+    sync(zrodlo, projekt)
+    rmSync(join(projekt, '.claude', 'skills', 'stary'), { recursive: true })
+    symlinkSync('nowy', join(projekt, '.claude', 'skills', 'stary'))
+    git(zrodlo, ['rm', '-rq', '.claude/skills/stary'])
+    git(zrodlo, ['commit', '-q', '-m', 'wycofany'])
+
+    assert.match(sync(zrodlo, projekt), /APPLIED/)
+    assert.equal(readFileSync(join(projekt, '.claude', 'skills', 'nowy', 'SKILL.md'), 'utf8'), 'x\n')
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
+test('szablon zamienia plik na katalog: sync dochodzi do konca, takze po przerwaniu po utworzeniu katalogu', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    mkdirSync(join(zrodlo, '.claude', 'docs'), { recursive: true })
+    writeFileSync(join(zrodlo, '.claude', 'docs', 'opis'), 'plik\n')
+    git(zrodlo, ['add', '.'])
+    git(zrodlo, ['commit', '-q', '-m', 'plik'])
+    sync(zrodlo, projekt)
+    const manifest = join(projekt, '.claude', '.template-manifest')
+    const staryManifest = readFileSync(manifest, 'utf8')
+    rmSync(join(zrodlo, '.claude', 'docs', 'opis'))
+    mkdirSync(join(zrodlo, '.claude', 'docs', 'opis'))
+    writeFileSync(join(zrodlo, '.claude', 'docs', 'opis', 'a.md'), 'w katalogu\n')
+    git(zrodlo, ['add', '-A'])
+    git(zrodlo, ['commit', '-q', '-m', 'katalog'])
+
+    // Przerwanie po skopiowaniu plikow, a przed zapisem manifestu: katalog juz jest, manifest i marker stare.
+    assert.notEqual(syncZAtrapaGita(zrodlo, projekt, '[[ "$1" == hash-object ]] && return 128').status, 0)
+    writeFileSync(manifest, staryManifest)
+    assert.match(sync(zrodlo, projekt), /APPLIED/)
+    assert.equal(readFileSync(join(projekt, '.claude', 'docs', 'opis', 'a.md'), 'utf8'), 'w katalogu\n')
+    assert.match(sync(zrodlo, projekt), /STATUS: UP_TO_DATE/)
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
+test('sync przerwany przed koncem nie zapisuje markera wersji: nastepny powtarza prace zamiast UP_TO_DATE', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  try {
+    sync(zrodlo, projekt)
+    for (const zmianaPliku of [true, false]) {
+      const marker = readFileSync(join(projekt, '.claude', '.template-version'), 'utf8')
+      if (zmianaPliku) writeFileSync(join(zrodlo, '.claude', 'settings.json'), '{"a":1}\n')
+      git(zrodlo, ['commit', '-q', '-a', '--allow-empty', '-m', 'zmiana'])
+
+      const w = syncZAtrapaGita(zrodlo, projekt, '[[ "$1" == hash-object ]] && return 128')
+      assert.notEqual(w.status, 0, w.stdout + w.stderr)
+      assert.doesNotMatch(w.stdout, /APPLIED/)
+      assert.equal(readFileSync(join(projekt, '.claude', '.template-version'), 'utf8'), marker, `marker zapisany mimo przerwania (zmiana pliku: ${zmianaPliku})`)
+
+      assert.match(sync(zrodlo, projekt), /APPLIED/)
+      assert.equal(readFileSync(join(projekt, '.claude', '.template-version'), 'utf8').trim(), git(zrodlo, ['rev-parse', 'HEAD']))
+      assert.match(sync(zrodlo, projekt), /STATUS: UP_TO_DATE/)
+    }
   } finally {
     rmSync(zrodlo, { recursive: true, force: true })
     rmSync(projekt, { recursive: true, force: true })
