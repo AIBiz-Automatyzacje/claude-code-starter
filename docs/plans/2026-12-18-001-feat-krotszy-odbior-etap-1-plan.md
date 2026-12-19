@@ -722,7 +722,7 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 
 **Zależy od:** Faza 3
 
-- [ ] **IU-8: Pole uwag do podjęcia i lista uwag z wykonania fazy**
+- [x] **IU-8: Pole uwag do podjęcia i lista uwag z wykonania fazy**
 
 **Cel:** Agent budujący oddziela uwagi do podjęcia od opisu odchyleń, a wykonanie fazy zwraca autopilotowi ponumerowaną listę uwag.
 
@@ -763,6 +763,15 @@ Brak — wykonanie może startować od razu. Próba na projekcie z makietami jes
 - Nowa czysta funkcja `uwagiBuilderow(wyniki, faza, tylkoUkonczone, odNumeru)` zwraca listę `{id, iu, rodzaj, tresc}`: `id` w formacie `U<faza>.<n>`, `rodzaj` to `do-podjecia` albo `nastepny-krok`. Numeracja zaczyna się od `odNumeru` — pierwszego numeru wolnego w stanie fazy, który autopilot podaje wykonaniu razem z listą jednostek ukończonych; pierwsze podejście dostaje 1. Identyfikator jest więc unikalny także po przerwanym i wznowionym wykonaniu. Wzorzec: `decyzjeBuilderow`.
 - Wynik wykonania fazy niesie pole `uwagiBuilderow` w trzech drogach: po domknięciu, przy domknięciu bez wyniku i przy przerwaniu (wtedy tylko uwagi jednostek ukończonych, jak decyzje).
 - Polecenie domknięcia fazy dostaje pozycje `doPodjecia` obok odchyleń i następnych kroków i przenosi je do dziennika zadania osobnym zdaniem; test domknięcia, który przypina brzmienie o dzienniku, dostaje to zdanie.
+
+**Zmiany względem podejścia (przyjęte przez sesję 2026-12-19, po odczycie 606 wyników agentów budujących z dawnych przebiegów i niezależnym review):**
+- `nastepneKroki` jest listą, jedna sprawa na pozycję (tekst i `null` nadal przechodzą). Pole było wypełnione prawie zawsze, a w jednym tekście stało po kilka spraw: jako jedna uwaga rozliczenie pierwszej zamykałoby pozostałe. Tablicę JSON zapisaną jako tekst kod rozbija sam; wpisy „brak” i puste odpadają.
+- Linia roli o `doPodjecia` ma dwa zdania więcej. Pierwsze wyłącza scenariusze, porównanie z makietą, budowanie, pełny zestaw testów i bramki: to praca testera, odbioru i domknięcia, a stanowiła 22% niewykonanych sprawdzeń w dawnych wynikach. Drugie mówi, że jedna sprawa stoi w jednym polu.
+- Błąd, który zostaje po samosprawdzeniu poza plikami jednostki, idzie do `doPodjecia` zamiast do `odchylenia`. Plan zostawiał tę linię bez zmian, ale wtedy znana usterka omijałaby śledzenie.
+- Wynik wykonania ma też pole `iuZbudowane`, liczone w kodzie: po nim autopilot zdejmie stare uwagi jednostki zbudowanej od nowa, także gdy nowych nie ma. Numer jednostki ma jedną postać („IU-7”).
+- Domknięcie częściowe dostaje raport jednostek ukończonych i przepisuje go do dziennika. Dotąd ich odchylenia ginęły, bo świeży przebieg tych jednostek nie buduje.
+- Test uruchamia całe wykonanie fazy na atrapach agentów, więc sprawdza wynik, który dostaje autopilot, a nie tekst źródła. Zmienione testy: pięć asercji, które przypinały wywołanie `wynikDomkniecia`, i kształt planu domknięcia częściowego.
+- Znane ograniczenie: sprawy ponumerowane wewnątrz jednego tekstu zostają jedną uwagą, bo numeracja bywa też wyliczeniem w jednej sprawie.
 
 **Teksty (verbatim):**
 - Zdanie w plikach ról: „W `doPodjecia` wpisujesz każde sprawdzenie, którego nie wykonałeś, i każdą znaną usterkę, której nie naprawiłeś: plik i jedno zdanie, co zostało. Po fazie recenzent rozlicza każdą taką pozycję: naprawa, pozycja na liście odbioru albo decyzja operatora.”

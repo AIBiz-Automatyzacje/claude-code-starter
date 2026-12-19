@@ -133,7 +133,7 @@ test('domkniecie: punkt zapisu stanu po dossier, tylko przy status=completed; be
 test('wiring execute-wf: punkt zapisu doklejony do promptu domkniecia, wynik niesie baze fazy z JS', () => {
   assert.match(zrodloExecute, /domknieciePrompt\(sciezka, faza, buildResults, bazaFazy\(plan\), plikBramek\(sciezka, faza\), ukonczoneWczesniej, decyzjeAutopilota\) \+ punktZapisuStanu\(sciezka, faza, bazaFazy\(plan\), args\.stanPoExecute\)/)
   assert.match(zrodloExecute, /const bazaWyniku = bazaFazy\(plan\) === 'HEAD' \? null : bazaFazy\(plan\)\n/)
-  assert.match(zrodloExecute, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota\)/)
+  assert.match(zrodloExecute, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, poleUwag\(buildResults, faza, false, args\.uwagaOdNumeru\)\)/)
   assert.match(zrodloExecute, /stanZapisany: \{ type: \['boolean', 'null'\]/)
 })
 
@@ -151,7 +151,7 @@ test('execute-wf: domkniecie bez wyniku = partial z baza fazy, decyzjami i jedno
   })
   assert.deepEqual(wynikDomkniecia({ fazaNumer: 2, status: 'completed', baza: 'stara' }, 2, buildery, null, []), { fazaNumer: 2, status: 'completed', baza: null, decyzjeAutopilota: [] })
   // Koniec orkiestracji: wynik agenta domkniecia idzie prosto do funkcji, bez instrukcji pomiedzy.
-  assert.ok(zrodloExecute.endsWith("label: `domkniecie:faza-${faza}` })\n// Baza fazy z JS (P7): autopilot utrwala ja w stanie i podaje review-wf jako args.baza.\nconst bazaWyniku = bazaFazy(plan) === 'HEAD' ? null : bazaFazy(plan)\nreturn wynikDomkniecia(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota)\n"), 'koncowka execute-wf')
+  assert.ok(zrodloExecute.endsWith("label: `domkniecie:faza-${faza}` })\n// Baza fazy z JS (P7): autopilot utrwala ja w stanie i podaje review-wf jako args.baza.\nconst bazaWyniku = bazaFazy(plan) === 'HEAD' ? null : bazaFazy(plan)\nreturn wynikDomkniecia(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, poleUwag(buildResults, faza, false, args.uwagaOdNumeru))\n"), 'koncowka execute-wf')
   const galaz = wytnij('function wynikDomkniecia(', '\n}\n', zrodloExecute)
   assert.match(galaz, /if \(!wynik\) \{/)
   // Pola galezi sa w schemacie wyniku domkniecia (baza i decyzjeAutopilota dokleja JS takze w galezi z wynikiem).
@@ -263,7 +263,7 @@ test('baza fazy przezywa execute bez „completed” i wznowienie z plannerem be
   assert.ok(zrodloExecute.indexOf('if (bazaZeStanu) plan.baza = bazaZeStanu') < zrodloExecute.indexOf('if (plan.iu.length === 0 && !bazaZeStanu) {'), 'baza ze stanu przed wyjsciem plannera bez pracy')
   assert.match(zrodloExecute, /if \(plan\.iu\.length === 0 && !bazaZeStanu\) \{\n {2}return \{ fazaNumer: faza, status: 'completed', iu: \[\], commity: \[\], testy: 'brak', odchylenia: \[\], problem: null, baza: null \}/)
   assert.match(zrodloExecute, /const bazaWyniku = bazaFazy\(plan\) === 'HEAD' \? null : bazaFazy\(plan\)\n/)
-  assert.match(zrodloExecute, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota\)/)
+  assert.match(zrodloExecute, /return wynikDomkniecia\(wynik, faza, buildResults, bazaWyniku, decyzjeAutopilota, poleUwag\(buildResults, faza, false, args\.uwagaOdNumeru\)\)/)
   // To samo przypisanie co w zrodle: po nim bazaFazy(plan) daje baze ze stanu, nie HEAD plannera.
   const plan = { baza: 'fedcba9' }
   plan.baza = 'abc1234'
