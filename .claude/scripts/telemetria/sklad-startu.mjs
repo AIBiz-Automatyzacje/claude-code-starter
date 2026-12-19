@@ -7,6 +7,7 @@
 // Bez argumentu bierze ostatnio zapisaną sesję projektu, czyli zwykle tę, w której polecenie uruchomiono.
 //
 // Znaki są zmierzone: `api-request-shape` (instrukcja systemowa i definicje narzędzi) i `rendered` załączników (reszta).
+// Skille i agenci z `~/.claude/` użytkownika liczą się do aplikacji: lista w zapisie sesji nie podaje, skąd pochodzą.
 // Suma tokenów pochodzi z `usage` pierwszej odpowiedzi; podział na składniki to szacunek z liczby znaków, skalowany do tej sumy.
 
 import { closeSync, existsSync, openSync, readSync, readdirSync, realpathSync, statSync } from 'node:fs'
