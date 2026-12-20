@@ -111,6 +111,22 @@ function decyzjeStartowe(plan, jednostki, w) {
   }
 }
 
+/**
+ * Punkt 9 listy testow (20.12.2026): plan, ktory zmienia interfejs, bez zadnej linii [E2E] — luke widac juz w planie,
+ * a nie dopiero w smoke'u. Ostrzezenie, nie blad: zadanie czysto wizualne moze swiadomie zostac przy [Unit] i [Manual].
+ * @param {Plan} plan @param {Jednostka[]} jednostki @param {boolean} maE2e
+ * @returns {string | null}
+ */
+export function uwagaBrakuE2e(plan, jednostki, maE2e) {
+  if (maE2e) return null
+  const uiIu = jednostki.filter((iu) => /^feature-builder-(?:ui|fullstack)/.test(iu.delegate)).map((iu) => iu.id)
+  const dotykaUi = /^tak$/i.test(poleTekstowe(plan, 'dotyka_ui') || '')
+  if (!dotykaUi && !uiIu.length) return null
+  const powod = [dotykaUi ? 'dotyka_ui: tak' : '', uiIu.length ? `${uiIu.join(', ')} u buildera UI albo fullstack` : ''].filter(Boolean).join(', ')
+  return `plan zmienia interfejs (${powod}), a nie ma żadnej linii [E2E] — dopisz scenariusz [E2E] głównej ścieżki użytkownika`
+    + ' albo powiedz użytkownikowi w handoffie, dlaczego wystarczą [Unit] i [Manual]'
+}
+
 /** @param {Plan} plan @param {Jednostka[]} jednostki @param {Wynik} w */
 function struktura(plan, jednostki, w) {
   w.bledy.push(...plan.problemy)
@@ -413,7 +429,9 @@ export function sprawdzPlan(plan, projekt, opcje = {}) {
   w.bledy.push(...czesci.bledy)
   w.uwagi.push(...czesci.uwagi)
   const e2e = jednostki.some((iu) => iu.scenariusze.some((s) => s.typ === 'E2E'))
-  if (e2e && !existsSync(join(projekt, '.env.e2e')) && !poleTekstowe(plan, 'operator_prep')) {
+  const brakE2e = uwagaBrakuE2e(plan, jednostki, e2e)
+  if (brakE2e) w.uwagi.push(brakE2e)
+  if (e2e &&!existsSync(join(projekt, '.env.e2e')) && !poleTekstowe(plan, 'operator_prep')) {
     w.bledy.push('plan ma scenariusze [E2E], a projekt nie ma .env.e2e — pozycja setupu w checkliście przygotowania (operator_prep) albo [E2E] → [Manual]')
   }
   return w

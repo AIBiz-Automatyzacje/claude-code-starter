@@ -158,7 +158,9 @@ function fixFazy(raport, agenci, journal, zmianyFixa) {
     pliki: zmiany.ok ? zmiany.pliki : null,
     pliki_blad: zmiany.ok ? null : zmiany.powod,
     linie_diff: zmiany.ok ? zmiany.linie : null,
-    p1_z_testem: testy ? testy.filter((t) => t.czerwonyPrzedPoprawka === true).length : null,
+    // Punkt 4: K-6 obejmuje tez P2 osi poprawnosci i bezpieczenstwa; wpis bez wagi (runy sprzed punktu 4) to P1.
+    p1_z_testem: testy ? testy.filter((t) => t.waga !== 'P2' && t.czerwonyPrzedPoprawka === true).length : null,
+    p2_z_testem: testy ? testy.filter((t) => t.waga === 'P2' && t.czerwonyPrzedPoprawka === true).length : null,
   }
 }
 

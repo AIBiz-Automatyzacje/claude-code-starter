@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 
 import { parsujPlan } from '../plan-techniczny.mjs'
 import { liczLinieKodu } from '../budzet-pliku.mjs'
-import { KOMENDY_CLI, PROG_ESLINT, rozmiarIu, rozmiarZadania, sprawdzPlan, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
+import { KOMENDY_CLI, PROG_ESLINT, rozmiarIu, rozmiarZadania, sprawdzPlan, uwagaBrakuE2e, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
 import { zadanieZPlanu } from '../zadanie.mjs'
 import { dopiszFazy, zRozmiaremZadania } from './fixtures/duzy-plan.mjs'
 import { PROFIL } from '../../stack/profil.mjs'
@@ -730,4 +730,18 @@ test('decyzje startowe: dotyka_ui: nie przy IU do buildera UI = uwaga; zadanie w
   } finally {
     rmSync(korzen, { recursive: true, force: true })
   }
+})
+
+test('punkt 9: plan zmieniajacy interfejs bez linii [E2E] = uwaga (nie blad); z [E2E] albo bez UI — bez uwagi', () => {
+  const plan = parsujPlan(FIXTURE)
+  const jednostki = [...plan.bezFazy, ...plan.fazy.flatMap((f) => f.iu)]
+  const uwaga = uwagaBrakuE2e(plan, jednostki, false)
+  assert.match(uwaga ?? '', /^plan zmienia interfejs \(dotyka_ui: tak, IU-2, IU-3 u buildera UI albo fullstack\), a nie ma żadnej linii \[E2E\]/)
+  assert.equal(uwagaBrakuE2e(plan, jednostki, true), null, 'plan ze scenariuszem [E2E]')
+  const nie = parsujPlan(zmien('dotyka_ui: tak', 'dotyka_ui: nie'))
+  const tylkoDane = jednostki.filter((iu) => iu.delegate === 'feature-builder-data')
+  assert.equal(uwagaBrakuE2e(nie, tylkoDane, false), null, 'dotyka_ui: nie i same IU danych')
+  assert.match(uwagaBrakuE2e(nie, jednostki, false) ?? '', /\(IU-2, IU-3 u buildera UI albo fullstack\)/, 'sam builder UI wystarcza')
+  assert.match(uwagaBrakuE2e(plan, tylkoDane, false) ?? '', /\(dotyka_ui: tak\)/, 'samo dotyka_ui: tak wystarcza')
+  assert.ok(!sprawdz(FIXTURE).uwagi.some((u) => u.startsWith('plan zmienia interfejs')), 'fixture ma [E2E] — bez uwagi w sprawdzPlan')
 })

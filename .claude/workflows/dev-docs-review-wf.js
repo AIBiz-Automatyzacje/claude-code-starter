@@ -809,6 +809,22 @@ function przywrocIdUwag(zwrocone, potwierdzone) {
 }
 // ── Koniec uwag agentow budujacych
 
+// Punkt 4 listy testow: os reviewera (_zrodlo) wraca do findingow wyniku jako pole os — autopilot wymaga testu przed poprawka
+// takze przy P2 osi correctness i security. Scribe przepisuje findingi bez pol wewnetrznych, wiec os dokladamy w JS: po pliku,
+// wadze i typie, a przy kilku kandydatach po poczatku opisu. Brak dopasowania = finding bez osi (fix bez wymogu testu dla P2).
+function dolozOs(zwrocone, potwierdzone) {
+  const poczatek = (f) => String(f.opis || '').replace(PREFIKS_UWAGI, '').trim().slice(0, POCZATEK_TRESCI_ZN).toLowerCase()
+  const wolne = potwierdzone.filter((p) => typeof p._zrodlo === 'string' && p._zrodlo !== '?')
+  return zwrocone.map((f) => {
+    const kandydaci = wolne.filter((p) => p.plik === f.plik && p.severity === f.severity && p.typ === f.typ)
+    const ten = kandydaci.length > 1 ? kandydaci.find((p) => poczatek(p) === poczatek(f)) || null : kandydaci[0]
+    if (!ten) return f
+    wolne.splice(wolne.indexOf(ten), 1)
+    return { ...f, os: ten._zrodlo }
+  })
+}
+const zOsia = (findingi) => findingi.map(({ _zrodlo, ...f }) => (typeof _zrodlo === 'string' && _zrodlo !== '?' ? { ...f, os: _zrodlo } : f))
+
 // ── Dossier i routing (P7) ─────────────────────────────────────────────────
 // Dossier liczy skrypt .claude/scripts/dossier/ — w domknieciu execute-wf (pole dossier w EXECUTE_RESULT, autopilot
 // przekazuje je w args) albo tu, zapasowym agentem, gdy args go nie niosa (swiezy run po STOP-ie miedzy execute
@@ -1562,7 +1578,7 @@ if (!wynik) {
     log(`Scribe fazy ${faza} padl przy zwracaniu wyniku, ale raport jest kompletny (jest "${SENTINEL_RAPORTU}") — odzyskuje wynik z dysku zamiast powtarzac review`)
     return {
       fazaNumer: faza,
-      findings: potwierdzone,
+      findings: zOsia(potwierdzone),
       liczniki,
       severityGate,
       raportSciezka: inspekcja.raportSciezka || `${sciezka}/review-faza-${faza}.md`,
@@ -1579,7 +1595,7 @@ if (!wynik) {
   // z findings[], ale NIE moze oznaczyc review jako done: raport i checkboxy nie powstaly).
   return {
     fazaNumer: faza,
-    findings: potwierdzone,
+    findings: zOsia(potwierdzone),
     liczniki: { p1: 0, p2: 0, p3: 0, operator: 0, decyzje: 0 },
     severityGate: 'BLOKUJE',
     raportSciezka: '',
@@ -1592,4 +1608,4 @@ if (!wynik) {
 }
 // przebieg, blokerSrodowiska i e2eTesterFail dokladane w JS (nie przez schemat agenta) — orkiestrator zapisuje
 // przebieg w stanie i telemetrii, a po blokerze puszcza faze bez przegladarki; nastepna zaczyna od restartu serwera (P17).
-return { ...wynik, findings: przywrocIdUwag(wynik.findings || [], potwierdzone), przebieg, blokerSrodowiska, e2eTesterFail, uwagi }
+return { ...wynik, findings: dolozOs(przywrocIdUwag(wynik.findings || [], potwierdzone), potwierdzone), przebieg, blokerSrodowiska, e2eTesterFail, uwagi }

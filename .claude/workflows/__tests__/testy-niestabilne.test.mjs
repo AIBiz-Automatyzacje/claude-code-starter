@@ -112,7 +112,7 @@ test('wpiecie w run: zbieranie po kazdym agencie z testami, wynik i STOP niosa l
   assert.ok(zrodlo.indexOf('const flakiRunu = new Set()') < zrodlo.indexOf('async function stopRun('), 'zbior przed pierwszym STOP-em')
   assert.match(zrodlo, /poleNiezapisanych\(decyzjeNiezapisane\), niestabilneTesty: \[\.\.\.flakiRunu\] \}/)
   assert.match(zrodlo, /niestabilneTesty: \[\.\.\.flakiRunu\],\n {2}testyDoNaprawy: niestabilne\.doNaprawy,/)
-  assert.match(zrodlo, /sekcjaOgrodu: \[ogrod\.sekcja, niestabilne\.sekcja\]\.filter\(Boolean\)\.join\('\\n'\)/)
+  assert.match(zrodlo, /sekcjaOgrodu: \[ogrod\.sekcja, niestabilne\.sekcja, sekcjaTestowPrzedPoprawka\(raporty\)\]\.filter\(Boolean\)\.join\('\\n'\)/)
   assert.match(zrodlo, /flakeInfra: \{ type: 'array'/)
   // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
   const nastepneKroki = new Function(`${blok('function fazyNieOdegrane(', '\n// Pozycje zostawione operatorowi')}\nreturn nastepneKroki`)()

@@ -17,7 +17,7 @@ export const meta = {
 // Filar 3: trust-but-verify — gate'y liczone w JS z review.findings[], null-guardy po kazdym
 //          await, warmup wymaga dowodu (kontrolny warm-run w sekundach).
 // Re-review po fixie USUNIETY (decyzja usera, dane wf_3c9d3864). Commity fixa oglada kontrola diffu naprawczego
-// (P8: listy K-1…K-7, w tym K-6 — test P1 pada na kodzie sprzed poprawki; zastapila targeted verify z 2026-07-12).
+// (P8: listy K-1…K-7, w tym K-6 — test P1, a od punktu 4 takze P2 osi poprawnosci i bezpieczenstwa, pada na kodzie sprzed poprawki; zastapila targeted verify z 2026-07-12).
 // Mitygacja test-weakeningu: zakaz modyfikacji asercji w fixPrompt + git diff testow w walidacji.
 // RESUME vs CACHE: resumeFromRunId odtwarza wyniki agentow z journala po prefiksie wywolan — sluzy
 // do wznowienia po awarii runu i po STOP-ie bez wyniku agenta (stopBrakOdpowiedzi). Po STOP bramki srodowiskowej operator naprawia i odpala
@@ -71,8 +71,21 @@ const FINDING_OTWARTY = {
     typ: { type: 'string', enum: ['KOD', 'TEST', 'E2E'] },
     plik: { type: 'string' },
     opis: { type: 'string' },
+    // Punkt 4: os review (correctness, security, …) — P2 osi poprawnosci i bezpieczenstwa naprawiasz testem przed poprawka (K-6).
+    // Nieobowiazkowe: stan sprzed punktu 4 i findingi przeniesione z przerwanego review nie maja osi.
+    os: { type: 'string' },
   },
   required: ['severity', 'typ', 'plik', 'opis'],
+}
+
+// Punkt 4 listy testow (20.12.2026): test przed poprawka i K-6 obejmuja P1 oraz P2 typu KOD z osi poprawnosci i bezpieczenstwa.
+// fixPrompt podaje osie doslownie (testy wycinaja go bez tej stalej); zgodnosc pilnuje kontrola-fixa.test.mjs.
+// P1 prawie sie nie zdarzaja, a bez dowodu na P2 nie bylo wiadomo, czy poprawka naprawia, czy tylko zmienia kod.
+const OSI_TESTU_PRZED_POPRAWKA = ['correctness', 'security']
+function wymagaTestuPrzedPoprawka(f) {
+  if (!f) return false
+  if (f.severity === 'P1') return true
+  return f.severity === 'P2' && f.typ === 'KOD' && OSI_TESTU_PRZED_POPRAWKA.includes(f.os)
 }
 
 // Metryki fazy utrwalane w .autopilot-state.json (2026-07-26). Powod: telemetria ma dawac dane do
@@ -898,8 +911,9 @@ finding, wraca do cofniecia — kontrola fixa porownuje pliki commitow z lista f
 REGULY PROJEKTU dla poprawianych plikow, przed naprawa: \`node .claude/scripts/wiedza/wiedza.mjs wycinek --pliki <pliki z pola plik findingow, bez :linia, po przecinku>\`
 (pole tresc; pusta — brak regul dla tych plikow). To reguly z poprzednich zadan tego projektu, ktore builder dostal w prompcie;
 poprawka lamiaca ktorakolwiek z nich to nowy defekt w miejscu, ktorego po fixie nie przeglada zaden reviewer.
-NAPRAWA P1: najpierw test, ktory odtwarza defekt i pada na obecnym kodzie, potem poprawka. Kontrola fixa uruchamia
-ten test na kodzie sprzed poprawki (K-6); test zielony przed poprawka albo jego brak wraca do tury poprawek.
+NAPRAWA P1 oraz P2 typu KOD z osia (pole os) correctness albo security: najpierw test, ktory odtwarza defekt
+i pada na obecnym kodzie, potem poprawka. Kontrola fixa uruchamia ten test na kodzie sprzed poprawki (K-6); test zielony
+przed poprawka albo jego brak wraca do tury poprawek.
 
 KLASYFIKUJ kazdy finding przed naprawa:
 - Typ KOD (blad implementacji/security/perf/architektury): napraw kod -> uruchom unit testy -> odznacz checkbox.
@@ -1021,7 +1035,7 @@ const WYNIK_LISTY_KONTROLI = {
   required: ['sprawdzono', 'pozycje'],
 }
 
-// K-6: agent podaje wyniki testow P1, pozycje liczy JS (pozycjeKontroliFixa).
+// K-6: agent podaje wyniki testow P1 i P2 osi poprawnosci i bezpieczenstwa (punkt 4), pozycje liczy JS (pozycjeKontroliFixa).
 const WYNIK_K6 = {
   type: 'object',
   additionalProperties: false,
@@ -1033,11 +1047,12 @@ const WYNIK_K6 = {
         type: 'object',
         additionalProperties: false,
         properties: {
-          finding: { type: 'string', description: 'plik:linia findingu P1' },
-          test: { type: ['string', 'null'], description: 'plik testu dodanego przez fix dla tego P1; null = fix nie dodal testu' },
+          finding: { type: 'string', description: 'plik:linia findingu P1 albo P2' },
+          waga: { type: 'string', enum: ['P1', 'P2'], description: 'waga findingu z listy K-6' },
+          test: { type: ['string', 'null'], description: 'plik testu dodanego przez fix dla tego findingu; null = fix nie dodal testu' },
           czerwonyPrzedPoprawka: { type: 'boolean', description: 'true = test pada na rodzicu najstarszego commita fixa' },
         },
-        required: ['finding', 'test', 'czerwonyPrzedPoprawka'],
+        required: ['finding', 'waga', 'test', 'czerwonyPrzedPoprawka'],
       },
     },
   },
@@ -1096,20 +1111,35 @@ function pozycjeKontroliFixa(kontrola) {
   const listy = (kontrola && kontrola.listy) || {}
   const zList = Object.keys(listy).sort().flatMap((id) => {
     if (id !== 'K-6') return (listy[id].pozycje || []).map((p) => ({ zrodlo: id, plik: p.plik, opis: p.opis }))
-    return (listy[id].testy || []).filter((t) => t.czerwonyPrzedPoprawka !== true).map((t) => ({
-      zrodlo: 'K-6',
-      plik: t.finding,
-      opis: t.test
-        ? `test ${t.test} przechodzi na kodzie sprzed poprawki — nie odtwarza defektu P1; popraw test tak, zeby padal przed poprawka`
-        : 'naprawa P1 bez testu — dopisz test, ktory pada na kodzie sprzed poprawki',
-    }))
+    return (listy[id].testy || []).filter((t) => t.czerwonyPrzedPoprawka !== true).map((t) => {
+      const waga = t.waga === 'P2' ? 'P2' : 'P1'
+      return {
+        zrodlo: 'K-6',
+        plik: t.finding,
+        opis: t.test
+          ? `test ${t.test} przechodzi na kodzie sprzed poprawki — nie odtwarza defektu ${waga}; popraw test tak, zeby padal przed poprawka`
+          : `naprawa ${waga} bez testu — dopisz test, ktory pada na kodzie sprzed poprawki`,
+      }
+    })
   })
   const zBramek = ((kontrola && kontrola.bramki && kontrola.bramki.pozycje) || []).map((p) => ({ zrodlo: 'bramki', plik: p.plik, opis: p.opis }))
   return [...zList, ...zBramek]
 }
 
+// Punkt 4: ile napraw z listy K-6 ma test czerwony przed poprawka, osobno P1 i P2 — do raportu fazy, podsumowania zadania
+// i telemetrii. Wymagane = findingi z listy K-6 (P1 i P2 osi poprawnosci i bezpieczenstwa); kontrola null = brak danych.
+function testyPrzedPoprawka(findingi, kontrola) {
+  const wymagane = (findingi || []).filter(wymagaTestuPrzedPoprawka)
+  const testy = (kontrola && kontrola.listy && kontrola.listy['K-6'] && kontrola.listy['K-6'].testy) || null
+  const licz = (waga) => ({
+    wymagane: wymagane.filter((f) => f.severity === waga).length,
+    zTestem: testy ? testy.filter((t) => (t.waga === 'P2' ? 'P2' : 'P1') === waga && t.czerwonyPrzedPoprawka === true).length : null,
+  })
+  return { p1: licz('P1'), p2: licz('P2') }
+}
+
 function kontrolaFixaPrompt(sciezka, numerFazy, commity, findingi, zastrzezone = []) {
-  const p1 = findingi.filter((f) => f.severity === 'P1').map((f) => f.plik)
+  const doK6 = findingi.filter(wymagaTestuPrzedPoprawka).map((f) => `${f.plik} (${f.severity})`)
   const worktree = `/tmp/kontrola-fixa-faza-${numerFazy}`
   const plikBramek = `/tmp/bramki-fix-${String(sciezka).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}-faza-${numerFazy}.json`
   return `Kontrola commitow fixa fazy ${numerFazy} (zadanie: ${sciezka}). Po fixie nie ma re-review: oceniasz to, co commity
@@ -1153,14 +1183,14 @@ K-4 (gdy fix zmienil albo usunal nazwe: funkcja, stala, pole, trasa, klucz tekst
 \`git grep -n '<stara nazwa>'\` w calym repo, w tym docs/ i CLAUDE.md. Trafienie poza diffem fixa to pozycja.
 K-5: dla kazdej funkcji i bloku zmienionego przez fix wypisz komentarz, JSDoc i akapit dokumentacji, ktory go opisuje,
 z ocena zgodnosci. Opis niezgodny z kodem po fixie to pozycja.
-K-6 (P1 naprawiane przez fix: ${p1.length ? p1.join(', ') : 'brak — zwroc testy: [] i wpisz to w sprawdzono'}): dla kazdego P1 wskaz
-test dodany przez fix i uruchom go na rodzicu najstarszego commita fixa. Worktree: \`git worktree add --detach ${worktree} <najstarszy>^\`
+K-6 (P1 oraz P2 osi ${OSI_TESTU_PRZED_POPRAWKA.join(' i ')} naprawiane przez fix: ${doK6.length ? doK6.join(', ') : 'brak — zwroc testy: [] i wpisz to w sprawdzono'}):
+dla kazdego findingu z tej listy wskaz test dodany przez fix i uruchom go na rodzicu najstarszego commita fixa. Worktree: \`git worktree add --detach ${worktree} <najstarszy>^\`
 (gdy katalog zostal z poprzedniego przebiegu, najpierw \`git worktree remove --force ${worktree}\`), skopiuj do niego plik testu
 z HEAD, dowiaz zaleznosci (\`ln -s "$(git rev-parse --show-toplevel)/node_modules" ${worktree}/node_modules\`, w monorepo takze
 node_modules pakietu z testem; Windows: \`ln -s\` kopiuje caly katalog, wiec worktree zakladasz w
 .git/kontrola-fixa-faza-${numerFazy} zamiast w /tmp i nic nie dowiazujesz, node znajdzie node_modules repo), uruchom sam ten plik testu komenda testow z package.json, na koniec
-\`git worktree remove --force ${worktree}\`. Wpis: {finding: plik:linia P1, test: plik testu albo null, czerwonyPrzedPoprawka:
-czy test padl na kodzie sprzed poprawki}. Czy wpis jest pozycja, liczy orkiestrator.
+\`git worktree remove --force ${worktree}\`. Wpis: {finding: plik:linia findingu, waga: P1 albo P2 z listy, test: plik testu albo null,
+czerwonyPrzedPoprawka: czy test padl na kodzie sprzed poprawki}. Czy wpis jest pozycja, liczy orkiestrator.
 K-7: wypisz pliki commitow fixa, ktorych nie wskazuje zaden finding z listy ani test do niego. Zmiana w takim pliku to
 pozycja do cofniecia. Pliki w ${sciezka}/ pomin: checkboxy, zwiniecie "Do poprawy" i known-issues to ksiegowosc zlecona fixowi.
 
@@ -1191,8 +1221,8 @@ Zasady wg pola zrodlo:
 - K-2: dopisz test odmowy — po jednym na wejscie obejscia z opisu; test sprawdza, ze bramka odrzuca zle wejscie.
 - K-4: zaktualizuj odwolania do starej nazwy wskazane w opisie (kod, docs/, CLAUDE.md).
 - K-5: popraw komentarz, JSDoc albo akapit dokumentacji, zeby opisywal kod po fixie.
-- K-6: test P1 ma padac na kodzie sprzed poprawki — dopisz brakujacy test albo przerob test dodany przez fix, zeby
-  odtwarzal defekt.
+- K-6: test P1 albo P2 ma padac na kodzie sprzed poprawki — dopisz brakujacy test albo przerob test dodany przez fix,
+  zeby odtwarzal defekt.
 - K-7: cofnij zmiane w pliku, ktorego nie wskazuje zaden finding (\`git diff <najstarszy commit fixa>^ -- <plik>\`).
 - bramki: napraw trafienie w kodzie wg reguly; edycja wypchnietej migracji = przywroc plik z rodzica najstarszego
   commita fixa, a zmiane schematu zapisz nowa migracja. Reguly nie wylaczasz (eslint-disable, zmiana konfiguracji).
@@ -1352,7 +1382,7 @@ function policzFindingi(findings) {
 function otwartePoReview(findings) {
   return (findings || [])
     .filter((f) => f.typ !== 'OPERATOR' && f.typ !== 'DECYZJA' && (f.severity === 'P1' || f.severity === 'P2'))
-    .map((f) => ({ severity: f.severity, typ: f.typ, plik: f.plik, opis: f.opis }))
+    .map((f) => ({ severity: f.severity, typ: f.typ, plik: f.plik, opis: f.opis, ...(typeof f.os === 'string' && f.os ? { os: f.os } : {}) }))
 }
 
 // Stan sprzed P8 trzyma P3 w otwarteFindingi (plan B1 slal je do fixa). Przy wznowieniu P3 wychodza z listy fixa
@@ -2228,6 +2258,8 @@ for (const numerFazy of kolejka) {
   let fixInfo = null
   // Wynik kontroli diffu naprawczego (plan B5) — do raportu fazy i telemetrii.
   let kontrolaFixa = null
+  // Punkt 4: naprawy z testem czerwonym przed poprawka (P1 i P2 osi poprawnosci i bezpieczenstwa) — raport fazy, podsumowanie, telemetria.
+  let testyPrzed = null
   let doDecyzjiOperatora = []
   // Weryfikacja partii, punkt 48 (pokrewne; decyzja 4 planu poprawek): decyzja autopilota to otwarta sprawa fazy jak decyzja fixa,
   // a faza z nia miala gate CZYSTE. `exec` zyje tylko w galezi execute, wiec liczbe trzymamy tu i w stanie fazy (punkt 57):
@@ -2473,6 +2505,7 @@ for (const numerFazy of kolejka) {
     const kontrola = await agent(kontrolaFixaPrompt(sciezka, numerFazy, fix.commity, faza.otwarteFindingi, zastrzezoneFixa), { schema: KONTROLA_FIXA, agentType: 'klasa-sceptyk', effort: 'medium', label: `fix:kontrola:faza-${numerFazy}` })
     if (!kontrola) log(`Faza ${numerFazy}: kontrola diffu fixa zwrocila null — faza idzie dalej bez kontroli (best-effort)`)
     const doPoprawki = pozycjeKontroliFixa(kontrola)
+    testyPrzed = testyPrzedPoprawka(faza.otwarteFindingi, kontrola)
     // JEDEN cykl poprawkowy, twardo. To kontrola wlasnej roboty pipeline'u, nie kolejna runda review —
     // druga tura zaczelaby scigac wlasny ogon i nie da sie jej ograniczyc niczym poza licznikiem.
     if (doPoprawki.length) {
@@ -2530,7 +2563,7 @@ for (const numerFazy of kolejka) {
   // strojenia progow: kogo routing pomija, ile dedup sklei, ile verify obala.
   // cykle zawsze liczba (telemetria faza.cykle); P2 zostawione przez fix sa w fix.nierozwiazaneP2 (wczesniej tekst „1 (graceful P2)” = null w telemetrii).
   raporty.push({
-    faza: numerFazy, gate: gateFazy, cykle, liczniki: licznikiFazy, fix: fixInfo, kontrolaFixa, doDecyzjiOperatora, e2eSync: e2eSync ? `${e2eSync.status}: ${e2eSync.detal}` : 'n/a', przebieg: skrotPrzebiegu(przebiegFazy),
+    faza: numerFazy, gate: gateFazy, cykle, liczniki: licznikiFazy, fix: fixInfo, kontrolaFixa, testyPrzedPoprawka: testyPrzed, doDecyzjiOperatora, e2eSync: e2eSync ? `${e2eSync.status}: ${e2eSync.detal}` : 'n/a', przebieg: skrotPrzebiegu(przebiegFazy),
     advisors: advisorsFazy ? { status: advisorsFazy.status, bledy: advisorsFazy.bledy.length, ostrzezenia: advisorsFazy.ostrzezenia.length } : null,
   })
 }
@@ -2967,6 +3000,30 @@ async function testyNiestabilne(biezace) {
 }
 // ── Koniec testow niestabilnych ──────────────────────────────────────────
 
+// Punkt 4: sekcja podsumowania zadania z liczba napraw z testem czerwonym przed poprawka (fazy tego runu). '' bez napraw z listy K-6.
+/** @returns {string} sekcja markdown do podsumowania zadania (doslownie) */
+function sekcjaTestowPrzedPoprawka(raporty) {
+  const wpisy = (raporty || []).map((r) => r && r.testyPrzedPoprawka).filter(Boolean)
+  const suma = (waga) => wpisy.reduce((a, t) => ({
+    wymagane: a.wymagane + (t[waga]?.wymagane || 0),
+    zTestem: a.zTestem + (t[waga]?.zTestem || 0),
+    bezDanych: a.bezDanych + (t[waga]?.wymagane && t[waga].zTestem === null ? t[waga].wymagane : 0),
+  }), { wymagane: 0, zTestem: 0, bezDanych: 0 })
+  const p1 = suma('p1')
+  const p2 = suma('p2')
+  if (!p1.wymagane && !p2.wymagane) return ''
+  const linia = (etykieta, x) => `- ${etykieta}: ${x.zTestem} z ${x.wymagane}${x.bezDanych ? ` (bez wyniku kontroli fixa: ${x.bezDanych})` : ''}`
+  return `${[
+    '## Test przed poprawką',
+    '',
+    'Naprawy, przy których kontrola fixa uruchomiła test na kodzie sprzed poprawki i test padł, czyli jest dowód, że poprawka naprawia błąd:',
+    linia('P1', p1),
+    linia('P2 z osi poprawności i bezpieczeństwa', p2),
+    '',
+    'Naprawa bez takiego testu dostała pozycję K-6 w jedynej turze poprawek; po niej kontrola nie biegnie ponownie, więc brak sprawdzisz w commicie „kontrola diffu naprawczego”.',
+  ].join('\n')}\n`
+}
+
 let complete = null
 let ogrod = null
 // Punkt 8: przed archiwizacja, bo sekcja idzie do podsumowania razem z ogrodem; agent tylko przy flake'ach w tym runie.
@@ -2985,7 +3042,7 @@ if (stan.zakonczenie.complete === 'pending') {
   // Ogrodnik po compound-refresh, przed archiwizacja: sekcja „Ogrod” idzie do podsumowania zadania (complete-wf, krok 4).
   ogrod = await ogrodnik(stan.nazwaZadania)
   await zapiszZaleglyStan()
-  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [ogrod.sekcja, niestabilne.sekcja].filter(Boolean).join('\n') })
+  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [ogrod.sekcja, niestabilne.sekcja, sekcjaTestowPrzedPoprawka(raporty)].filter(Boolean).join('\n') })
   if (complete && (!complete.archiwum || !complete.commit)) {
     log(`UWAGA: archiwizacja NIE domknieta (archiwum=${complete.archiwum || 'brak'}, commit=${complete.commit || 'brak'}): ${(complete.rezultaty || []).join('; ') || 'bez szczegolow'} — zadanie moglo zostac w docs/active/, sprawdz git status`)
   }

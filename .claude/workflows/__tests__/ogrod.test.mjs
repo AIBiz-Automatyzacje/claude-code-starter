@@ -181,7 +181,7 @@ test('kolejnosc zakonczenia: compound-refresh -> ogrodnik -> complete-wf z sekcj
   const ogrodnik = zrodlo.indexOf('ogrod = await ogrodnik(stan.nazwaZadania)')
   const complete = zrodlo.indexOf("workflow('dev-docs-complete-wf'")
   assert.ok(refresh !== -1 && ogrodnik > refresh && complete > ogrodnik, `refresh ${refresh}, ogrodnik ${ogrodnik}, complete ${complete}`)
-  assert.match(zrodlo.slice(complete, complete + 200), /sekcjaOgrodu: \[ogrod\.sekcja, niestabilne\.sekcja\]\.filter\(Boolean\)\.join\('\\n'\)/)
+  assert.match(zrodlo.slice(complete, complete + 200), /sekcjaOgrodu: \[ogrod\.sekcja, niestabilne\.sekcja, sekcjaTestowPrzedPoprawka\(raporty\)\]\.filter\(Boolean\)\.join\('\\n'\)/)
   assert.match(zrodlo, /^ {2}ogrod: ogrod \? ogrod\.rekord : null,$/m)
   assert.match(zrodlo, /ogrod = await ogrodnik\(stan\.nazwaZadania\)/)
 })

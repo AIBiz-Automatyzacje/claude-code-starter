@@ -36,15 +36,18 @@ function wytnij(kotwica, koniec, opis) {
 }
 
 // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
-const { KONTROLA_FIXA, kontrolaFixaPrompt, podsumujKontroleFixa, pozycjeKontroliFixa, zakresFixa } = new Function('BLOK_DLUGIE_KOMENDY',
+const { KONTROLA_FIXA, OSI_TESTU_PRZED_POPRAWKA, kontrolaFixaPrompt, podsumujKontroleFixa, pozycjeKontroliFixa, testyPrzedPoprawka, wymagaTestuPrzedPoprawka, zakresFixa } = new Function('BLOK_DLUGIE_KOMENDY',
   `${wytnij('function podsumujKontroleFixa(', '\n}', 'podsumujKontroleFixa')}
    ${wytnij('function zakresFixa(', '\n}', 'zakresFixa')}
    ${wytnij('function pozycjeKontroliFixa(', '\n}', 'pozycjeKontroliFixa')}
+   ${wytnij('const OSI_TESTU_PRZED_POPRAWKA =', '\n', 'OSI_TESTU_PRZED_POPRAWKA')}
+   ${wytnij('function wymagaTestuPrzedPoprawka(', '\n}', 'wymagaTestuPrzedPoprawka')}
+   ${wytnij('function testyPrzedPoprawka(', '\n}', 'testyPrzedPoprawka')}
    ${wytnij('function kontrolaFixaPrompt(', '\n}', 'kontrolaFixaPrompt')}
    ${wytnij('const WYNIK_LISTY_KONTROLI = {', '\n}', 'WYNIK_LISTY_KONTROLI')}
    ${wytnij('const WYNIK_K6 = {', '\n}', 'WYNIK_K6')}
    ${wytnij('const KONTROLA_FIXA = {', '\n}', 'KONTROLA_FIXA')}
-   return { KONTROLA_FIXA, kontrolaFixaPrompt, podsumujKontroleFixa, pozycjeKontroliFixa, zakresFixa }`,
+   return { KONTROLA_FIXA, OSI_TESTU_PRZED_POPRAWKA, kontrolaFixaPrompt, podsumujKontroleFixa, pozycjeKontroliFixa, testyPrzedPoprawka, wymagaTestuPrzedPoprawka, zakresFixa }`,
 )('')
 
 // ── Telemetria It. 1: bez agenta i bez budget.spent() ─────────────────────
@@ -203,9 +206,47 @@ test('kontrolaFixaPrompt: listy K-1…K-7, bramki na plikach fixa, zakres z hash
   assert.doesNotMatch(zrodlo, /PROG_LINII_FIXA|progLiniiFixa/, 'brak bramki progu linii fixa (decyzja operatora po pomiarze)')
   assert.match(p, /node \.claude\/scripts\/bramki\/bramki\.mjs --baza <najstarszy>\^/)
   assert.match(p, /abc1234/)
-  assert.match(p, /P1 naprawiane przez fix: src\/a\.ts:3\)/)
+  assert.match(p, /naprawiane przez fix: src\/a\.ts:3 \(P1\)\):/)
   assert.match(p, /git worktree add --detach/)
-  assert.match(kontrolaFixaPrompt('docs/active/x', 2, [], findingi.slice(1)), /P1 naprawiane przez fix: brak/)
+  assert.match(kontrolaFixaPrompt('docs/active/x', 2, [], findingi.slice(1)), /naprawiane przez fix: brak/, 'P2 bez osi nie idzie do K-6')
+})
+
+// Punkt 4 listy testow (20.12.2026): K-6 obejmuje P2 typu KOD z osi correctness i security; inne osie, TEST i E2E — nie.
+test('punkt 4: K-6 i test przed poprawka obejmuja P2 osi poprawnosci i bezpieczenstwa', () => {
+  assert.deepEqual(OSI_TESTU_PRZED_POPRAWKA, ['correctness', 'security'])
+  const findingi = [
+    { severity: 'P1', typ: 'TEST', plik: 'src/a.ts:3', opis: 'x' },
+    { severity: 'P2', typ: 'KOD', plik: 'src/b.ts:9', opis: 'x', os: 'correctness' },
+    { severity: 'P2', typ: 'KOD', plik: 'src/c.ts:1', opis: 'x', os: 'security' },
+    { severity: 'P2', typ: 'KOD', plik: 'src/d.ts:1', opis: 'x', os: 'performance' },
+    { severity: 'P2', typ: 'TEST', plik: 'src/e.ts:1', opis: 'x', os: 'correctness' },
+    { severity: 'P2', typ: 'KOD', plik: 'src/f.ts:1', opis: 'x' },
+  ]
+  assert.deepEqual(findingi.filter(wymagaTestuPrzedPoprawka).map((f) => f.plik), ['src/a.ts:3', 'src/b.ts:9', 'src/c.ts:1'])
+  const p = kontrolaFixaPrompt('docs/active/x', 2, ['abc1234'], findingi)
+  assert.match(p, /naprawiane przez fix: src\/a\.ts:3 \(P1\), src\/b\.ts:9 \(P2\), src\/c\.ts:1 \(P2\)\):/)
+  assert.deepEqual(KONTROLA_FIXA.properties.listy.properties['K-6'].properties.testy.items.required, ['finding', 'waga', 'test', 'czerwonyPrzedPoprawka'])
+  // fixPrompt podaje osie doslownie — musza byc te same co w stalej
+  assert.match(zrodlo, new RegExp(`NAPRAWA P1 oraz P2 typu KOD z osia \\(pole os\\) ${OSI_TESTU_PRZED_POPRAWKA.join(' albo ')}:`))
+})
+
+test('punkt 4: pozycja K-6 nazywa wage, a testyPrzedPoprawka liczy P1 i P2 osobno', () => {
+  const kontrola = { listy: { 'K-6': { sprawdzono: 'worktree', testy: [
+    { finding: 'src/a.ts:3', waga: 'P1', test: 'a.test.ts', czerwonyPrzedPoprawka: true },
+    { finding: 'src/b.ts:9', waga: 'P2', test: 'b.test.ts', czerwonyPrzedPoprawka: true },
+    { finding: 'src/c.ts:1', waga: 'P2', test: null, czerwonyPrzedPoprawka: false },
+  ] } }, bramki: { sprawdzono: 'x', pozycje: [] } }
+  assert.deepEqual(pozycjeKontroliFixa(kontrola), [
+    { zrodlo: 'K-6', plik: 'src/c.ts:1', opis: 'naprawa P2 bez testu — dopisz test, ktory pada na kodzie sprzed poprawki' },
+  ])
+  const findingi = [
+    { severity: 'P1', typ: 'KOD', plik: 'src/a.ts:3', opis: 'x' },
+    { severity: 'P2', typ: 'KOD', plik: 'src/b.ts:9', opis: 'x', os: 'correctness' },
+    { severity: 'P2', typ: 'KOD', plik: 'src/c.ts:1', opis: 'x', os: 'security' },
+    { severity: 'P2', typ: 'KOD', plik: 'src/d.ts:1', opis: 'x', os: 'performance' },
+  ]
+  assert.deepEqual(testyPrzedPoprawka(findingi, kontrola), { p1: { wymagane: 1, zTestem: 1 }, p2: { wymagane: 2, zTestem: 1 } })
+  assert.deepEqual(testyPrzedPoprawka(findingi, null), { p1: { wymagane: 1, zTestem: null }, p2: { wymagane: 2, zTestem: null } }, 'kontrola padla')
 })
 
 test('straznik P8: brak agentow fix:pre-skan i verify-fix — zastapione listami K kontroli fixa', () => {
@@ -222,4 +263,18 @@ test('kontrolaFixaPrompt: K-7 pomija pliki katalogu zadania (ksiegowosc pipeline
   const k7 = p.slice(p.indexOf('\nK-7:'), p.indexOf('\n', p.indexOf('\nK-7:') + 1 + 200))
   assert.match(k7, /docs\/active\/x\//, 'K-7 nazywa katalog zadania jako wyjatek')
   assert.match(k7, /pomin/i)
+})
+
+test('punkt 4: sekcja podsumowania zadania z liczba napraw P1 i P2 z testem przed poprawka', () => {
+  // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
+  const sekcja = new Function(`${wytnij('function sekcjaTestowPrzedPoprawka(', '\n}', 'sekcjaTestowPrzedPoprawka')}\nreturn sekcjaTestowPrzedPoprawka`)()
+  assert.equal(sekcja([{ faza: 1, testyPrzedPoprawka: null }, { faza: 2 }]), '', 'bez napraw z listy K-6 — bez sekcji')
+  const s = sekcja([
+    { faza: 1, testyPrzedPoprawka: { p1: { wymagane: 1, zTestem: 1 }, p2: { wymagane: 3, zTestem: 2 } } },
+    { faza: 2, testyPrzedPoprawka: { p1: { wymagane: 0, zTestem: 0 }, p2: { wymagane: 2, zTestem: null } } },
+  ])
+  assert.match(s, /^## Test przed poprawką\n/)
+  assert.match(s, /^- P1: 1 z 1$/m)
+  assert.match(s, /^- P2 z osi poprawności i bezpieczeństwa: 2 z 5 \(bez wyniku kontroli fixa: 2\)$/m)
+  assert.match(zrodlo, /testyPrzedPoprawka: testyPrzed, doDecyzjiOperatora/, 'raport fazy niesie liczby')
 })
