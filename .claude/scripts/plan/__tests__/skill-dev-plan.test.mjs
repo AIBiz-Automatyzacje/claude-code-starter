@@ -45,6 +45,8 @@ function projekt(plan) {
     '.env.e2e': 'X=1\n',
     'src/services/klienci-service.ts': 'export const x = 1\n',
     'src/features/klienci/components/karta-klienta.tsx': 'const x = 1\n'.repeat(285),
+    // Projekt bez fast-check: przykład IU-1 dodaje go w package.json dla scenariusza [Własność] (punkt 5).
+    'package.json': `{\n${'  "x": 1,\n'.repeat(38)}}\n`,
   }
   for (const [sciezka, tresc] of Object.entries(pliki)) {
     mkdirSync(dirname(join(korzen, sciezka)), { recursive: true })
@@ -76,7 +78,7 @@ test('przykład planu: generator daje zadanie z dwiema fazami, scenariuszem E2E 
     assert.deepEqual(z.bledyBilansu, [])
     assert.equal(z.nazwa, 'notatki-klienta')
     // Stack z plikiem flow (D17) ma w tabeli IU-2 jego wiersz.
-    assert.deepEqual(z.liczniki, { fazy: 2, iu: 2, implementacyjne: PROFIL.e2e.plikFlow ? 10 : 9, testy: 4, weryfikacje: 3, e2e: 1, operator: 1 })
+    assert.deepEqual(z.liczniki, { fazy: 2, iu: 2, implementacyjne: PROFIL.e2e.plikFlow ? 11 : 10, testy: 5, weryfikacje: 3, e2e: 1, operator: 1 })
     const jednostki = parsujPlan(przykladPlanu()).fazy.flatMap((f) => f.iu)
     assert.deepEqual(podsumowanieBudzetu(jednostki), { iu_z_wymiarami: 1, wydzielenia: 1 })
   } finally {

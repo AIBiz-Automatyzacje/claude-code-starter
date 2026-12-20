@@ -2,7 +2,7 @@
 // naprawia w runie (faza bez kodu uznana za wykonana, E2E bez flow albo policzone dwa razy, seed bez autora, Weryfikacja,
 // ktorej scribe nie uruchomi), budzet pliku z tabeli plikow i problemy zapisu, ktorych parser nie przeczytal jednoznacznie.
 
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { akcja, sprawdzBudzet } from './budzet-pliku.mjs'
@@ -127,6 +127,51 @@ export function uwagaBrakuE2e(plan, jednostki, maE2e) {
     + ' albo powiedz użytkownikowi w handoffie, dlaczego wystarczą [Unit] i [Manual]'
 }
 
+// Punkt 5 listy testow (20.12.2026): obszary, w ktorych pojedyncze przyklady [Unit] przepuszczaja bledy na granicach danych.
+// Sygnal z nazwy i opisu jednostki oraz sciezek jej plikow; trafienie daje uwage, nie blad — plan moze zostac przy [Unit] z powodem.
+/** @type {Array<[string, RegExp]>} */
+const OBSZARY_WLASNOSCI = [
+  ['pieniądze', /kwot|płatno|platno|rabat|zaokrągl|zaokragl|podat|\bvat\b|walut|faktur|\bsald|prowizj|(?<![\p{L}])cen[aąyieę]?(?![\p{L}])|(?<![\p{L}])rat[aąyęo]?(?![\p{L}])/iu],
+  ['uprawnienia', /uprawnie|\brls\b|polityk|\bpolic(?:y|ies)\b|autoryzacj|(?<![\p{L}])(?:rol[aąęiy]|ról)(?![\p{L}])/iu],
+  // Migracja danych, nie schematu: nowa tabela albo kolumna nie ma czego porownywac ze stara wersja.
+  ['migracja danych', /backfill|migracj\p{L}* (?:istniejących |istniejacych )?danych|przeniesieni\p{L}* danych|konwersj\p{L}* danych/iu],
+  ['parsowanie i daty', /parsow|parser|serializ|stref[aąęy] czas|timezone/i],
+]
+
+/**
+ * Punkt 5: jednostka ze scenariuszami [Unit] w obszarze pieniedzy, uprawnien, migracji danych albo parsowania i dat,
+ * a bez scenariusza [Własność]. Jednostka bez testow kodu (sam UI z [E2E], dokumentacja) nie dostaje uwagi.
+ * @param {Jednostka[]} jednostki
+ * @returns {string[]}
+ */
+export function uwagiBrakuWlasnosci(jednostki) {
+  return jednostki.flatMap((iu) => {
+    if (iu.scenariusze.some((s) => s.typ === 'Własność') || !iu.scenariusze.some((s) => s.typ === 'Unit')) return []
+    const tekst = [iu.nazwa, iu.opis, ...iu.pliki.map((p) => p.sciezka)].join('\n')
+    const obszary = OBSZARY_WLASNOSCI.filter(([, wzor]) => wzor.test(tekst)).map(([nazwa]) => nazwa)
+    if (!obszary.length) return []
+    return [`${iu.id}: dotyka obszaru ${obszary.join(', ')}, a nie ma scenariusza [Własność] — dopisz regułę, która ma działać dla każdego`
+      + ' wejścia (np. „suma rat równa się kwocie”, przy migracji: stara i nowa wersja dają ten sam wynik), albo powiedz użytkownikowi'
+      + ' w handoffie, dlaczego wystarczą przykłady [Unit]']
+  })
+}
+
+/**
+ * Punkt 5: test [Własność] builder pisze na fast-check. Builder nie dodaje zaleznosci spoza planu, wiec przy projekcie bez fast-check
+ * w package.json jednostka z [Własność] ma wiersz package.json w polu Pliki (instalacja w Podejściu).
+ * @param {Jednostka[]} jednostki @param {string} projekt
+ * @returns {string | null}
+ */
+export function bladBrakuFastCheck(jednostki, projekt) {
+  const zWlasnoscia = jednostki.filter((iu) => iu.scenariusze.some((s) => s.typ === 'Własność'))
+  if (!zWlasnoscia.length) return null
+  const pkg = join(projekt, 'package.json')
+  if (existsSync(pkg) && /"fast-check"\s*:/.test(readFileSync(pkg, 'utf8'))) return null
+  if (zWlasnoscia.some((iu) => iu.pliki.some((p) => /(^|\/)package\.json$/.test(p.sciezka)))) return null
+  return `plan ma scenariusze [Własność] (${zWlasnoscia.map((iu) => iu.id).join(', ')}), a projekt nie ma fast-check w package.json —`
+    + ` dodaj wiersz package.json (Modyfikuj) w polu Pliki ${zWlasnoscia[0].id} i instalację fast-check jako devDependency w Podejściu`
+}
+
 /** @param {Plan} plan @param {Jednostka[]} jednostki @param {Wynik} w */
 function struktura(plan, jednostki, w) {
   w.bledy.push(...plan.problemy)
@@ -211,8 +256,12 @@ function pliki(iu, migracje, w) {
   if (iu.pliki.some((p) => /^wydziel/i.test(p.werdykt.trim())) && !iu.pliki.some((p) => akcja(p) === 'stworz')) {
     w.bledy.push(`${iu.id}: werdykt „wydziel” bez wiersza Stwórz dla nowego modułu`)
   }
-  if (iu.scenariusze.some((s) => s.typ === 'Unit') && !iu.pliki.some((p) => akcja(p).startsWith('test') || PLIK_TESTU.test(p.sciezka))) {
+  const plikTestu = iu.pliki.some((p) => akcja(p).startsWith('test') || PLIK_TESTU.test(p.sciezka))
+  if (iu.scenariusze.some((s) => s.typ === 'Unit') && !plikTestu) {
     w.bledy.push(`${iu.id}: scenariusze [Unit] bez pliku testu w polu Pliki`)
+  }
+  if (iu.scenariusze.some((s) => s.typ === 'Własność') && !plikTestu) {
+    w.bledy.push(`${iu.id}: scenariusze [Własność] bez pliku testu w polu Pliki`)
   }
   if (migracje && migracjaBezPliku(iu, migracje)) {
     w.uwagi.push(`${iu.id}: opis wspomina migrację, a pole Pliki nie ma pliku w supabase/migrations/`)
@@ -226,7 +275,7 @@ function pliki(iu, migracje, w) {
  */
 function scenariusze(iu, projekt, planu, flowy, w) {
   for (const s of iu.scenariusze) {
-    if (!s.typ) w.bledy.push(`${iu.id}: scenariusz bez typu [Unit] / [E2E] / [Manual]: „${s.tresc}”`)
+    if (!s.typ) w.bledy.push(`${iu.id}: scenariusz bez typu [Unit] / [Własność] / [E2E] / [Manual]: „${s.tresc}”`)
     if (s.typ !== 'E2E') continue
     if (!s.flow) w.bledy.push(`${iu.id}: [E2E] bez identyfikatora flow w backtickach na początku linii`)
     else if (flowy.has(s.flow)) w.bledy.push(`${iu.id}: flow \`${s.flow}\` ma już linię [E2E] w ${flowy.get(s.flow)} — jeden scenariusz = jedna linia`)
@@ -431,6 +480,9 @@ export function sprawdzPlan(plan, projekt, opcje = {}) {
   const e2e = jednostki.some((iu) => iu.scenariusze.some((s) => s.typ === 'E2E'))
   const brakE2e = uwagaBrakuE2e(plan, jednostki, e2e)
   if (brakE2e) w.uwagi.push(brakE2e)
+  w.uwagi.push(...uwagiBrakuWlasnosci(jednostki))
+  const fastCheck = bladBrakuFastCheck(jednostki, projekt)
+  if (fastCheck) w.bledy.push(fastCheck)
   if (e2e &&!existsSync(join(projekt, '.env.e2e')) && !poleTekstowe(plan, 'operator_prep')) {
     w.bledy.push('plan ma scenariusze [E2E], a projekt nie ma .env.e2e — pozycja setupu w checkliście przygotowania (operator_prep) albo [E2E] → [Manual]')
   }

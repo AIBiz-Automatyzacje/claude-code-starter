@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 
 import { parsujPlan } from '../plan-techniczny.mjs'
 import { liczLinieKodu } from '../budzet-pliku.mjs'
-import { KOMENDY_CLI, PROG_ESLINT, rozmiarIu, rozmiarZadania, sprawdzPlan, uwagaBrakuE2e, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
+import { KOMENDY_CLI, PROG_ESLINT, bladBrakuFastCheck, rozmiarIu, rozmiarZadania, sprawdzPlan, uwagaBrakuE2e, uwagiBrakuWlasnosci, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
 import { zadanieZPlanu } from '../zadanie.mjs'
 import { dopiszFazy, zRozmiaremZadania } from './fixtures/duzy-plan.mjs'
 import { PROFIL } from '../../stack/profil.mjs'
@@ -151,7 +151,7 @@ test('Delegate to: brak albo agent spoza builderow jest odrzucony', () => {
 
 test('scenariusze: bez typu, [E2E] bez identyfikatora flow, nieznany seed, ten sam flow dwa razy', () => {
   assert.deepEqual(sprawdz(zmien('- [Unit] hook dla szkicu zwraca brak oferty', '- hook dla szkicu zwraca brak oferty')).bledy,
-    ['IU-3: scenariusz bez typu [Unit] / [E2E] / [Manual]: „hook dla szkicu zwraca brak oferty”'])
+    ['IU-3: scenariusz bez typu [Unit] / [Własność] / [E2E] / [Manual]: „hook dla szkicu zwraca brak oferty”'])
   assert.deepEqual(sprawdz(zmien('- [E2E] `oferta-publiczna` (seed', '- [E2E] oferta publiczna (seed')).bledy,
     ['IU-3: [E2E] bez identyfikatora flow w backtickach na początku linii'])
   assert.deepEqual(sprawdz(zmien(`\`oferta-publiczna\` (seed: ${SEEDY}/publikacja-oferty-seed.sql)`, `\`oferta-publiczna\` (seed: ${SEEDY}/brak-seed.sql)`)).bledy,
@@ -744,4 +744,58 @@ test('punkt 9: plan zmieniajacy interfejs bez linii [E2E] = uwaga (nie blad); z 
   assert.match(uwagaBrakuE2e(nie, jednostki, false) ?? '', /\(IU-2, IU-3 u buildera UI albo fullstack\)/, 'sam builder UI wystarcza')
   assert.match(uwagaBrakuE2e(plan, tylkoDane, false) ?? '', /\(dotyka_ui: tak\)/, 'samo dotyka_ui: tak wystarcza')
   assert.ok(!sprawdz(FIXTURE).uwagi.some((u) => u.startsWith('plan zmienia interfejs')), 'fixture ma [E2E] — bez uwagi w sprawdzPlan')
+})
+
+/**
+ * Jednostka do testow punktu 5 (tylko pola, ktore czytaja uwagiBrakuWlasnosci i bladBrakuFastCheck).
+ * @param {string} id @param {string} opis @param {string[]} typy @param {string[]} [sciezki]
+ * @returns {import('../pola-iu.mjs').Jednostka}
+ */
+const jednostka = (id, opis, typy, sciezki = ['src/a.ts', 'src/a.test.ts']) => /** @type {import('../pola-iu.mjs').Jednostka} */ (/** @type {unknown} */ ({
+  id, nazwa: id, opis,
+  pliki: sciezki.map((sciezka) => ({ akcja: 'Stwórz', sciezka, dzis: 0, po: 10, wymiary: '—', werdykt: 'nowy' })),
+  scenariusze: typy.map((typ) => ({ typ, tresc: 'x', flow: null, seed: null })),
+}))
+
+test('punkt 5: IU z pieniedzmi, uprawnieniami, migracja danych albo parsowaniem bez [Własność] = uwaga; z [Własność] albo bez testow kodu — bez uwagi', () => {
+  const uwagi = uwagiBrakuWlasnosci([
+    jednostka('IU-1', 'Kwota raty liczona z zaokrągleniem do grosza', ['Unit']),
+    jednostka('IU-2', 'Polityka RLS: członek zespołu widzi notatki', ['Unit']),
+    jednostka('IU-3', 'Backfill kolumny status dla istniejących wierszy', ['Unit']),
+    jednostka('IU-4', 'Parser daty z CSV w strefie czasowej klienta', ['Unit']),
+    jednostka('IU-5', 'Kwota raty', ['Unit', 'Własność']),
+    jednostka('IU-6', 'Przycisk „Zapłać” na karcie', ['E2E']),
+    jednostka('IU-7', 'Nowa tabela notatek (migracja schematu) i lista od najnowszej', ['Unit']),
+    jednostka('IU-8', 'Operacja na danych w generatorze raportu', ['Unit']),
+  ])
+  assert.deepEqual(uwagi.map((u) => u.slice(0, u.indexOf(', a nie ma'))), [
+    'IU-1: dotyka obszaru pieniądze',
+    'IU-2: dotyka obszaru uprawnienia',
+    'IU-3: dotyka obszaru migracja danych',
+    'IU-4: dotyka obszaru parsowanie i daty',
+  ])
+  assert.match(uwagi[0], /albo powiedz użytkownikowi w handoffie, dlaczego wystarczą przykłady \[Unit\]$/)
+})
+
+test('punkt 5: [Własność] bez fast-check w projekcie i bez package.json w polu Pliki = blad; zaleznosc w repo albo wiersz package.json — bez bledu', () => {
+  const korzen = mkdtempSync(join(tmpdir(), 'wlasnosc-'))
+  try {
+    const iu = jednostka('IU-2', 'Kwota raty', ['Unit', 'Własność'])
+    assert.equal(bladBrakuFastCheck([jednostka('IU-1', 'x', ['Unit'])], korzen), null, 'plan bez [Własność]')
+    assert.match(bladBrakuFastCheck([iu], korzen) ?? '', /^plan ma scenariusze \[Własność\] \(IU-2\), a projekt nie ma fast-check w package\.json — dodaj wiersz package\.json \(Modyfikuj\) w polu Pliki IU-2/)
+    assert.equal(bladBrakuFastCheck([jednostka('IU-2', 'x', ['Własność'], ['package.json', 'src/a.test.ts'])], korzen), null)
+    writeFileSync(join(korzen, 'package.json'), '{ "devDependencies": { "fast-check": "4.3.0" } }\n')
+    assert.equal(bladBrakuFastCheck([iu], korzen), null)
+  } finally {
+    rmSync(korzen, { recursive: true, force: true })
+  }
+})
+
+test('punkt 5: [Własność] wymaga pliku testu jak [Unit] i trafia do checkboxow Test zadania', () => {
+  const plan = zmien('- [Unit] publikacja szkicu zwraca ofertę ze statusem `opublikowana`',
+    '- [Własność] dla dowolnej oferty publikacja zmienia tylko status\n- [Unit] publikacja szkicu zwraca ofertę ze statusem `opublikowana`')
+  const iu = parsujPlan(plan).fazy.flatMap((f) => f.iu).find((j) => j.id === 'IU-1')
+  assert.deepEqual(iu?.scenariusze.map((s) => s.typ), ['Własność', 'Unit', 'Unit'])
+  const bezTestu = sprawdz(zmien('| Test (unit) | `src/services/oferty-service.test.ts` | 0 → 80 | — | nowy |\n', '', plan))
+  assert.ok(bezTestu.bledy.includes('IU-1: scenariusze [Własność] bez pliku testu w polu Pliki'), bezTestu.bledy.join('\n'))
 })

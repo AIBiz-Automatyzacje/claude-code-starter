@@ -112,7 +112,7 @@ test('szablon planu: kopia Expo to wersja web plus nazwane zmiany', () => {
 /** @param {string} plan @param {Record<string, string>} [dodatkowe] @returns {string[]} błędy walidacji w projekcie z plikami przykładu */
 function bledy(plan, dodatkowe = {}) {
   const projekt = mkdtempSync(join(tmpdir(), 'expo-plan-'))
-  const pliki = { 'docs/DESIGN.md': '#\n', '.env.e2e': 'X=1\n', 'src/services/klienci-service.ts': 'export const x = 1\n', 'src/features/klienci/components/karta-klienta.tsx': 'const x = 1\n'.repeat(285), ...dodatkowe }
+  const pliki = { 'docs/DESIGN.md': '#\n', '.env.e2e': 'X=1\n', 'src/services/klienci-service.ts': 'export const x = 1\n', 'src/features/klienci/components/karta-klienta.tsx': 'const x = 1\n'.repeat(285), 'package.json': `{\n${'  "x": 1,\n'.repeat(38)}}\n`, ...dodatkowe }
   for (const [sciezka, tresc] of Object.entries(pliki)) {
     mkdirSync(dirname(join(projekt, sciezka)), { recursive: true })
     writeFileSync(join(projekt, sciezka), tresc)

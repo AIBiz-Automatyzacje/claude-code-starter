@@ -1391,7 +1391,7 @@ function domknijWerdykty(f, glosy) {
   // 0 glosow (sceptyk padl albo nie zwrocil werdyktu dla tego indeksu) != konsensus — przepusc bez kill,
   // ale oznacz w opisie. Cicha zamiana na "obalony" gubilaby realne findingi na awarii infrastruktury.
   if (glosy.length === 0) {
-    return { ...f, potwierdzony: true, opis: `[NIEZWERYFIKOWANY — 0 glosow sceptykow] ${f.opis}` }
+    return { ...f, potwierdzony: true, _bezGlosow: true, opis: `[NIEZWERYFIKOWANY — 0 glosow sceptykow] ${f.opis}` }
   }
   const etykiety = glosy.map(etykietaGlosu)
   for (const e of etykiety) sceptykLiczniki[e.toLowerCase()]++
@@ -1405,7 +1405,31 @@ function domknijWerdykty(f, glosy) {
   if (sprzeciwy < wiekszosc || !nizsza) return { ...f, potwierdzony: true, _uzasadnienie }
   sceptykLiczniki.degradacje++
   const opis = `${f.opis} [sceptyk: ${f.severity} → ${nizsza}, sprzeciw bez dowodu obalenia]`
-  return { ...f, potwierdzony: true, severity: nizsza, _uzasadnienie, opis }
+  return { ...f, potwierdzony: true, severity: nizsza, _uzasadnienie, _obnizony: true, opis }
+}
+
+// Punkt 6 listy testow (skutecznosc recenzentow): bilans sceptyka per os reviewera (_zrodlo). zgloszone = obronione + obalone
+// + bezGlosow + bezSceptyka (E2E testera nie idzie do verify); obnizone to czesc obronionych. Liczy JS, nie agent (Filar 3).
+// Ida do przebiegu -> stan -> telemetria `faza.osie`, gdzie autopilot doklada naprawione, a skan PR — bledy przepuszczone do bota.
+function skutecznoscOsi(zweryfikowane, bezSceptyka) {
+  const osie = {}
+  const os = (f) => (osie[typeof f._zrodlo === 'string' && f._zrodlo ? f._zrodlo : '?'] ??= { zgloszone: 0, obronione: 0, obalone: 0, obnizone: 0, bezGlosow: 0, bezSceptyka: 0 })
+  for (const f of zweryfikowane.filter(Boolean)) {
+    const s = os(f)
+    s.zgloszone++
+    if (!f.potwierdzony) s.obalone++
+    else if (f._bezGlosow) s.bezGlosow++
+    else {
+      s.obronione++
+      if (f._obnizony) s.obnizone++
+    }
+  }
+  for (const f of bezSceptyka) {
+    const s = os(f)
+    s.zgloszone++
+    s.bezSceptyka++
+  }
+  return osie
 }
 
 // Porcje P2 po `maks` zarzutow z listy posortowanej po SCIEZCE pliku (bez numeru linii), w pliku po linii — zarzuty
@@ -1489,7 +1513,7 @@ if (grupyP2.length) {
 }
 const zweryfikowane = [...p1Zweryfikowane, ...p2Zweryfikowane]
 
-const potwierdzoneKod = zweryfikowane.filter(Boolean).filter((f) => f.potwierdzony).map(({ potwierdzony, _uzasadnienie, ...f }) => f)
+const potwierdzoneKod = zweryfikowane.filter(Boolean).filter((f) => f.potwierdzony).map(({ potwierdzony, _uzasadnienie, _obnizony, _bezGlosow, ...f }) => f)
 // OBALONE (plan B11). Dotad znikaly bez sladu: sceptyk je zabijal, a w raporcie nie zostawalo nic —
 // nie dalo sie ocenic, czy verify obala szum, czy realne findingi. Ida WYLACZNIE do raportu review,
 // nigdy do pliku zadan (to nie sa zadania). Koszt zerowy: dane sa juz w pamieci procesu.
@@ -1534,6 +1558,7 @@ const przebieg = {
   weryfikowane: doWeryfikacji.length,
   obalone: doWeryfikacji.length - potwierdzoneKod.length,
   sceptyk: { ...sceptykLiczniki },
+  osie: skutecznoscOsi(zweryfikowane, e2eBezVerify),
   // Ile agentow kosztowal verify: P1 x3 + jeden na porcje P2 (P20 A5: porcje po 4 posortowane po pliku).
   sceptycy: { p1: p1DoVerify.length * 3, p2Grupy: grupyP2.length, p2Findingi: p2DoVerify.length },
   tiery,

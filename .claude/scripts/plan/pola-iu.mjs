@@ -122,7 +122,7 @@ function pozycje(linie, nazwaPola, problemy) {
 
 /** @param {string} pozycja tresc po "- " @param {string[]} problemy @returns {Scenariusz} */
 function scenariusz(pozycja, problemy) {
-  const typ = /^\[(Unit|E2E|Manual)\]\s*/.exec(pozycja)
+  const typ = /^\[(Unit|E2E|Manual|Własność)\]\s*/.exec(pozycja)
   const tresc = typ ? pozycja.slice(typ[0].length) : pozycja
   const seed = ZAPIS_SEEDA.exec(tresc)?.[1] ?? null
   if (/\(seed:/.test(tresc) && !seed) problemy.push(`seed w zapisie innym niż „${PRZYKLAD_SEEDA}”: „${tresc.slice(0, 60)}”`)
