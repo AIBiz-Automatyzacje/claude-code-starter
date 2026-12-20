@@ -57,3 +57,15 @@ test('każde polecenie commitujące kod zawiera stempel', () => {
 test('reguły kodu: stempel obowiązuje też commit w sesji', () => {
   assert.match(czytaj('.claude/rules/coding-rules.md'), /`Sprawdzono: /)
 })
+
+test('/dev-pr start: lista commitów bez sprawdzenia ze skryptu idzie do wyniku, opisu PR, logu i raportu skilla', () => {
+  const pr = czytaj(PLIKI[2] ?? '')
+  const start = pr.slice(pr.indexOf("if (etap === 'start') {"), pr.indexOf('// ── Etap: zbierz'))
+  assert.ok(start.includes('node .claude/scripts/pr/niesprawdzone.mjs --baza origin/<glowna>'), 'polecenie skryptu w bramce wejscia')
+  assert.ok(start.includes('## Commity bez sprawdzenia'), 'sekcja opisu PR')
+  assert.ok(start.includes('To informacja dla operatora, nie warunek bramki.'))
+  assert.match(start, /if \(wynik\.niesprawdzone && wynik\.niesprawdzone\.length\) log\(/)
+  assert.match(pr, /niesprawdzone: \{ type: 'array', items: \{ type: 'string' \}/)
+  const skill = czytaj('.claude/skills/dev-pr/SKILL.md')
+  assert.match(skill, /Niepuste `niesprawdzone`/)
+})

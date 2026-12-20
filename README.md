@@ -154,7 +154,7 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
   `"obserwacja"` (domyślnie, tylko zapis wyniku), `"blokada"` (czerwony test każe Claude'owi naprawić, najwyżej 3 razy)
   albo `"wylaczone"`. Po dwóch tygodniach obserwacji sprawdź wyniki: `node .claude/hooks/stop-testy.mjs --podsumowanie`.
 - **Linia `Sprawdzono:` w commicie**: każdy commit z kodem mówi, co uruchomiono i z jakim wynikiem, albo `Sprawdzono: nie (powód)`.
-  Commity bez sprawdzenia znajdziesz przez `git log --grep "Sprawdzono: nie"`.
+  `/dev-pr` wypisuje commity z kodem bez tej linii albo z „nie” w opisie PR i w raporcie (skrypt `.claude/scripts/pr/niesprawdzone.mjs`).
 - **Testy niestabilne**: test, który w autopilocie padł w pełnym zestawie i przeszedł w izolacji, trafia do telemetrii.
   Gdy ten sam plik zrobi tak w dwóch różnych runach, podsumowanie zadania i następne kroki podają go do naprawy przyczyny.
   Lista z całej historii projektu: `node .claude/scripts/telemetria/niestabilne.mjs`.
