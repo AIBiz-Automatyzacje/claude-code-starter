@@ -33,12 +33,12 @@ function wytnij(kotwica, koniec, opis) {
 /** @typedef {import('./typy.mjs').Finding} Finding */
 
 // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
-const { FIX_RESULT, fixPrompt } = new Function('BLOK_DLUGIE_KOMENDY', 'POLE_STANU',
+const { FIX_RESULT, fixPrompt } = new Function('BLOK_DLUGIE_KOMENDY', 'POLE_STANU', 'BLOK_STEMPLA',
   `${wytnij('function blokZwinieciaDoPoprawy(', '\n}', 'blokZwinieciaDoPoprawy')}
    ${wytnij('function fixPrompt(', '\n}', 'fixPrompt')}
    ${wytnij('const FIX_RESULT = {', '\n}', 'FIX_RESULT')}
    return { FIX_RESULT, fixPrompt }`,
-)('', {})
+)('', {}, '')
 
 /** @type {Finding[]} */
 const LISTA = [

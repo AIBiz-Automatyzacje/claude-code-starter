@@ -32,6 +32,7 @@ function wytnij(z, kotwica, koniec) {
 // eslint-disable-next-line no-new-func -- ekstrakcja z pliku workflowu tego repo, nie z inputu
 const ex = new Function(
   `const BLOK_DLUGIE_KOMENDY = '[DLUGIE KOMENDY]'
+   const BLOK_STEMPLA = '[STEMPEL]'
    ${wytnij(EXECUTE, 'function bazaFazy(', '\n}')}
    ${wytnij(EXECUTE, '// ── Wznowienie po przerwanym execute', '// ── Koniec wznowienia po przerwanym execute')}
    ${wytnij(EXECUTE, 'function plannerPrompt(', '\n}')}

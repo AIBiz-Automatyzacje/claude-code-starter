@@ -133,7 +133,7 @@ function git(projekt, argumenty) {
 }
 
 /** @param {string} projekt @param {string} czubek @returns {string} merge-base czubka z main albo master */
-function bazaDomyslna(projekt, czubek) {
+export function bazaDomyslna(projekt, czubek) {
   for (const glowna of ['main', 'master']) {
     const w = git(projekt, ['merge-base', czubek, glowna])
     if (w.ok) return w.stdout.trim()

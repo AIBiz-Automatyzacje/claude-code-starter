@@ -143,6 +143,22 @@ echo '.stryker-tmp/' >> .gitignore
 TypeScript musi być < 6.1 (lista instaluje 5.9.3), bo reguły typowane ESLint i Stryker nie działają z TS 7. W istniejącym
 projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
 
+## Sprawdziany poza bramkami
+
+- **Blokada plików, które oceniają pracę** (hook `blokady-bramek`): Claude nie zmienia hooków, ustawień `.claude/`,
+  workflowów, skryptów bramek ani istniejących konfiguracji ESLint, Strykera, knipa i size-limit, także przez Bash.
+  Zmianę robisz sam albo przez `/sync-template`. Na jedną sesję wyłączysz blokadę zmienną `CLAUDE_BLOKADY_BRAMEK=wylaczone`.
+  W repo szablonu hook się nie włącza.
+- **Testy na koniec odpowiedzi** (hook `stop-testy`): po każdej odpowiedzi z kodem biegną testy powiązane ze zmienionymi
+  plikami (do 90 s, poza autopilotem). Tryb ustawiasz w `.claude/projekt.json`, kluczem `"testyNaKoniec"`:
+  `"obserwacja"` (domyślnie, tylko zapis wyniku), `"blokada"` (czerwony test każe Claude'owi naprawić, najwyżej 3 razy)
+  albo `"wylaczone"`. Po dwóch tygodniach obserwacji sprawdź wyniki: `node .claude/hooks/stop-testy.mjs --podsumowanie`.
+- **Linia `Sprawdzono:` w commicie**: każdy commit z kodem mówi, co uruchomiono i z jakim wynikiem, albo `Sprawdzono: nie (powód)`.
+  `/dev-pr` wypisuje commity z kodem bez tej linii albo z „nie” w opisie PR i w raporcie (skrypt `.claude/scripts/pr/niesprawdzone.mjs`).
+- **Testy niestabilne**: test, który w autopilocie padł w pełnym zestawie i przeszedł w izolacji, trafia do telemetrii.
+  Gdy ten sam plik zrobi tak w dwóch różnych runach, podsumowanie zadania i następne kroki podają go do naprawy przyczyny.
+  Lista z całej historii projektu: `node .claude/scripts/telemetria/niestabilne.mjs`.
+
 ## Testy E2E (opcjonalne)
 
 Zadanie bez scenariuszy `[E2E]` i bez makiet nie uruchamia przeglądarki. Gdy chcesz testów w prawdziwej przeglądarce:
@@ -163,7 +179,7 @@ nie da się wykonać w trakcie runu, trafia do Twojej listy ręcznego sprawdzeni
 | `.claude/workflows/` | orkiestratory `-wf` w JS: autopilot, execute, review, compound, complete, PR |
 | `.claude/scripts/` | logika deterministyczna z testami: doctor, bramki, plan, dossier review, E2E, wiedza, telemetria |
 | `.claude/rules/coding-rules.md` | reguły kodu ładowane przy pracy z plikami kodu i SQL |
-| `.claude/hooks/` | m.in. blokada wypisywania wartości z `.env*`, ostrzeżenie sesji przy 50%, 65% i 80% zajętego kontekstu i zbieranie telemetrii po runie |
+| `.claude/hooks/` | m.in. blokada wypisywania wartości z `.env*`, blokada plików oceniających pracę, testy na koniec odpowiedzi, ostrzeżenie sesji przy 50%, 65% i 80% zajętego kontekstu i zbieranie telemetrii po runie |
 
 W projekcie pipeline prowadzi `docs/`: `plans/` (plany), `active/` i `completed/` (zadania), `operator/` (listy dla
 człowieka), `solutions/` i `learned-patterns.md` (wiedza), `CONCEPTS.md` (słownik domenowy).

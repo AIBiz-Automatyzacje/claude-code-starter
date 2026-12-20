@@ -228,7 +228,7 @@ test('autopilot: decyzje niezapisane w known-issues ida do Akcji operatora, wyni
   assert.deepEqual(pole, { decyzjeNiezapisane: ['x'] })
   assert.notEqual(pole.decyzjeNiezapisane, lista, 'kopia listy')
   assert.match(autopilot, /niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane \}\),\n {2}decyzjeNiezapisane,/)
-  assert.match(wytnij(autopilot, 'async function stopRun(', '\n}\n'), /artefaktyStop: artefakty, \.\.\.poleNiezapisanych\(decyzjeNiezapisane\) \}\n\}\n$/)
+  assert.match(wytnij(autopilot, 'async function stopRun(', '\n}\n'), /artefaktyStop: artefakty, \.\.\.poleNiezapisanych\(decyzjeNiezapisane\), niestabilneTesty: \[\.\.\.flakiRunu\] \}\n\}\n$/)
   // Lista runu stoi przed stopRun i zapisem decyzji (zapis jest przed STOP-em execute).
   assert.ok(autopilot.indexOf('const decyzjeNiezapisane = []') < autopilot.indexOf('async function stopRun('))
 })

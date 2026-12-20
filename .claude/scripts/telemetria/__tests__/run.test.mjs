@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { PROG_CISZY_MS, kategoriaStopu, manualRazem, rekordOgrodu, rekordRunu, statusBezHarnessu, statusRunu } from '../run.mjs'
+import { PROG_CISZY_MS, kategoriaStopu, manualRazem, niestabilneTesty, rekordOgrodu, rekordRunu, statusBezHarnessu, statusRunu } from '../run.mjs'
 
 test('status z pliku harnessu: completed + wynik OK/STOP, killed, failed', () => {
   assert.deepEqual(statusRunu({ status: 'completed', result: { status: 'OK' } }), { status: 'OK', powod: null })
@@ -133,7 +133,7 @@ test('rekord run bez harnessu (KILLED): zadanie z argumentow niedostepne, sekund
 test('rekord run ma klucze pol z producentem w pozniejszych iteracjach (null)', () => {
   const r = rekordRunu({ harness: null, status: { status: 'KILLED', powod: null }, agenci: [], bootstrap: null })
   const pola = new Map(Object.entries(r))
-  for (const k of ['manual_razem', 'profil_stacku', 'smoke', 'pr', 'ogrod', 'szablon']) assert.ok(pola.has(k), k)
+  for (const k of ['manual_razem', 'profil_stacku', 'smoke', 'pr', 'ogrod', 'szablon', 'niestabilne_testy']) assert.ok(pola.has(k), k)
 })
 
 test('run.pr z etapu zbierz dev-pr: klasy uwag, wagi, liczba plikow PR', () => {
@@ -235,4 +235,16 @@ test('ogrod (P15): rekord z wyniku autopilota — pola znane z typami; blad pomi
   assert.equal(rekordOgrodu(undefined), null)
   const run = rekordRunu({ harness: { status: 'completed', workflowName: 'dev-autopilot-wf', result: { status: 'OK', ogrod } }, status: { status: 'OK', powod: null }, agenci: [], bootstrap: null })
   assert.equal(run.ogrod?.bez_oceny, 3)
+})
+
+test('niestabilne_testy (punkt 8): lista plikow z wyniku autopilota, takze przy STOP-ie; bez powtorzen i smieci; brak pola = null', () => {
+  assert.deepEqual(niestabilneTesty(['src/a.test.ts', 'src/a.test.ts', '', 3, null, 'src/b.test.ts']), ['src/a.test.ts', 'src/b.test.ts'])
+  assert.deepEqual(niestabilneTesty([]), [])
+  assert.equal(niestabilneTesty(undefined), null)
+  assert.equal(niestabilneTesty('src/a.test.ts'), null)
+  const run = rekordRunu({
+    harness: { status: 'completed', workflowName: 'dev-autopilot-wf', result: { status: 'STOP', powod: 'walidacja koncowa FAIL', niestabilneTesty: ['src/a.test.ts'] } },
+    status: { status: 'STOP', powod: 'walidacja koncowa FAIL' }, agenci: [], bootstrap: null,
+  })
+  assert.deepEqual(run.niestabilne_testy, ['src/a.test.ts'])
 })

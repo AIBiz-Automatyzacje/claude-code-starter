@@ -225,7 +225,9 @@ pokaż operatorowi `powod`).
 
 Zadanie z tabelą „Części PR” wywołane bez `--czesc` → `STOP` z poleceniem `/dev-pr 3 --bez-merge --czesc 1`: jeden PR byłby ponad limitem bota.
 
-`status: "OK"` → powiedz jednym zdaniem, czy PR został utworzony, czy już istniał, i podaj URL.
+`status: "OK"` → powiedz jednym zdaniem, czy PR został utworzony, czy już istniał, i podaj URL. Niepuste `niesprawdzone`
+(commity z kodem bez linii `Sprawdzono:` z wynikiem) wypisz pod spodem, po linii na commit, i powtórz w raporcie końcowym:
+operator wie wtedy, którego kodu nic nie sprawdziło. To informacja, nie bramka: PR idzie dalej.
 
 ### 2. Czekanie na recenzję bota
 

@@ -64,12 +64,13 @@ W projekcie z konfiguracją ESLint z szablonu te reguły sprawdza maszyna; bez n
 
 - Obsługujesz scenariusze, które mogą wystąpić w tym kodzie; dla niemożliwych nie dodajesz gałęzi, konfiguracji ani abstrakcji.
 - Zmianę szerszą niż zadanie (refaktor wielu plików) najpierw uzgadniasz z operatorem; w workflowie zgłaszasz ją jako następny krok.
-- Reguł z tego pliku i konfiguracji bramek (ESLint, tsconfig, progi, hooki) nie luzujesz, żeby zmiana przeszła, i nie wyłączasz ich w linii (`eslint-disable`, `@ts-expect-error`) — błąd naprawiasz w kodzie; regułę zmienia operator. Wiedzę projektu zapisuje compound według swojego skilla.
+- Reguł z tego pliku i konfiguracji bramek (ESLint, tsconfig, progi, hooki) nie luzujesz, żeby zmiana przeszła, i nie wyłączasz ich w linii (`eslint-disable`, `@ts-expect-error`) — błąd naprawiasz w kodzie; regułę zmienia operator. W projekcie z szablonu zapis hooków, ustawień `.claude/`, workflowów, skryptów bramek i konfiguracji bramek domknięcia (ESLint, Stryker, knip, budżet paczki) blokuje hook `blokady-bramek`. Wiedzę projektu zapisuje compound według swojego skilla.
 - Zablokowane narzędzie albo hook to sygnał do zatrzymania i zgłoszenia, nie do obejścia innym narzędziem (sed, python -c).
 - Przy niejasnej instrukcji pytasz; w workflowie zwracasz status `blocked` z pytaniem.
 - Defekt w kodzie sprzed zmiany nie jest powodem do pominięcia — naprawiasz go albo zgłaszasz z miejscem (plik:linia).
 - Zanim zgłosisz koniec: typecheck, testy i lint dla zmienionych plików; pełny zestaw robi domknięcie fazy.
 - Commit robisz, gdy prosi o to operator albo polecenie workflowu; commit nie zawiera plików `.env` ani nowych TODO/FIXME.
+- Commit ze zmianą kodu ma po temacie osobny akapit `Sprawdzono: <co uruchomiłeś i z jakim wynikiem>` (np. `Sprawdzono: typecheck OK, testy 142/142`) albo `Sprawdzono: nie (<powód>)`, bo przy błędzie znalezionym później widać, który sprawdzian go przepuścił, a commity bez sprawdzenia da się wyszukać. Wpisujesz tylko to, co naprawdę uruchomiłeś.
 
 ## Nazewnictwo
 

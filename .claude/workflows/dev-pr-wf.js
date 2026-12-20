@@ -23,6 +23,15 @@ export const meta = {
 // w skillu /dev-smoke — pilnuje dev-pr.test.mjs.
 const ZNACZNIK_ROZSTRZYGNIETEJ = '→ ROZSTRZYGNIĘTA'
 
+// Stempel sprawdzenia przy commicie kodu (punkt 7 paczki usprawnien testow, 2026-12-20): przy bledzie wykrytym pozniej widac,
+// jak sprawdzono commit, ktory go wprowadzil, a `git log --grep "^Sprawdzono: nie"` znajduje zmiany wpuszczone bez sprawdzenia.
+// To inna linia niz `Sprawdzone: <sha>` commita-znacznika /dev-smoke (po-archiwum.mjs). Kopia stalej w dev-docs-execute-wf.js,
+// dev-autopilot-wf.js i dev-pr-wf.js (workflowy sa self-contained); rownosc pilnuje stempel-sprawdzenia.test.mjs.
+const BLOK_STEMPLA = `STEMPEL SPRAWDZENIA: wiadomosc tego commita ma po temacie osobny akapit (drugie \`-m\`, przed stopka) z jedna linia
+\`Sprawdzono: <komendy uruchomione na kodzie tego commita i ich wynik>\`, np. \`Sprawdzono: typecheck OK, testy 142/142, build OK, bramki OK\`.
+Wpisujesz tylko to, co naprawde uruchomiles w tej pracy, z liczbami z wyjscia komend. Walidacja niewykonana albo NIE-URUCHOMIONO:
+\`Sprawdzono: nie (<powod>)\`. Temat commita zostaje taki, jak podaje polecenie.`
+
 const BLOK_KOMEND_PROJEKTU = `
 === KOMENDY WALIDACYJNE (czytaj z projektu, nie zgaduj) ===
 Komendy typecheck / test / build bierz z pola "scripts" w package.json TEGO repo. Nie zakladaj \`npm\`:
@@ -98,6 +107,8 @@ const START = {
         required: ['pr', 'plik', 'streszczenie', 'url'],
       },
     },
+    // Punkt 7 (stempel sprawdzenia): commity PR ze zmiana kodu bez linii `Sprawdzono:` z wynikiem — ze skryptu niesprawdzone.mjs.
+    niesprawdzone: { type: 'array', items: { type: 'string' }, description: '"<sha> <temat> — <powod>" z niesprawdzone.mjs; pusta = kazdy commit z kodem ma wynik' },
   },
   required: ['bramka', 'branch', 'prUtworzony'],
 }
@@ -1074,6 +1085,10 @@ i poprawek): \`git fetch origin\`, potem porownaj biezaca galaz z \`origin/<gala
 - zdalna ma commity, ktorych lokalna nie ma (rozjazd albo lokalna za zdalna) => bramka STOP z oboma SHA, bez pushu;
 - rowne => nic. Blad pushu = bramka STOP z trescia bledu.
 
+COMMITY BEZ SPRAWDZENIA (po kroku GALAZ NA GITHUBIE): \`node .claude/scripts/pr/niesprawdzone.mjs --baza origin/<glowna>\`.
+Kazdy element listy \`niesprawdzone\` z jego stdout przepisz do pola niesprawdzone jako "<sha> <temat> — <powod>". Kod wyjscia != 0
+albo stdout nie JSON => jeden element "lista niedostepna: <wyjatek albo stderr>". To informacja dla operatora, nie warunek bramki.
+
 STAN PULL REQUESTA:
 \`gh pr view --json number,state,mergeable,mergeStateStatus,headRefOid,url\` dla biezacej galezi.
 - Pull request ISTNIEJE => zwroc jego dane, prUtworzony=false.
@@ -1085,6 +1100,8 @@ STAN PULL REQUESTA:
        w \`<katalog zadania>/*-zadania.md\` (wiersze \`- [ ]\` z tokenem [P3]) ORAZ otwartych wpisow
        z \`<katalog zadania>/known-issues.md\` (${otwartyWpis}). Gdy oba zrodla puste,
        wpisz w tej sekcji jedna linie "Brak — wszystkie findingi review zamkniete."
+     - sekcja \`## Commity bez sprawdzenia\` z pola niesprawdzone, po linii na element (\`- <element>\`); pusta lista =
+       jedna linia "Brak — kazdy commit z kodem ma linie Sprawdzono z wynikiem."
      - ZADNYCH wartosci sekretow, tokenow ani hasel, takze gdy cytujesz known-issues.
   b) \`gh pr create --title "<tytul zadania>" --body-file /tmp/dev-pr-body-${zadanie}.md\`.
      NIGDY przez stdin — patrz blok gh nizej.
@@ -1102,6 +1119,7 @@ Poza krokiem GALAZ NA GITHUBIE nie pushujesz; nie mergeujesz i nie zmieniasz kod
     log(`/dev-pr czesc ${cz.czesc}: UWAGA — ${wynik.otwarteWatkiPoprzednich.length} nierozwiazanych watkow PR poprzednich czesci (w opisie PR)`)
   }
   log(`/dev-pr: PR #${wynik.prNumer} ${wynik.prUtworzony ? 'UTWORZONY' : 'istnieje'} (${wynik.prUrl || 'brak url'}), head ${String(wynik.headRefOid || '').slice(0, 8)}`)
+  if (wynik.niesprawdzone && wynik.niesprawdzone.length) log(`/dev-pr: commity bez sprawdzenia (${wynik.niesprawdzone.length}): ${wynik.niesprawdzone.join('; ')}`)
   return { status: 'OK', etap, ...wynik, ...(cz ? { czesc: cz.czesc, czesci: cz.czesci, fazy: cz.fazy } : {}) }
 }
 
@@ -1324,7 +1342,8 @@ poprawka lamiaca ktorakolwiek z nich wraca jako kolejny komentarz bota albo jako
 2. WALIDACJA przed commitem: typecheck, testy, build. Wynik zapisz w \`walidacjaDetal\` (ktore komendy,
    z jakim skutkiem). Walidacja FAIL => NIE commituj i NIE pushuj, zwroc walidacja="FAIL" z detalem.
 3. COMMIT jawnym pathspec zmienionych plikow (ZAKAZ \`git add -A\` i \`git add .\`), komunikat
-   \`fix(pr): tura ${tura} — poprawki po review bota\`. Potem \`git push origin "$(git branch --show-current)"\`.
+   \`fix(pr): tura ${tura} — poprawki po review bota\`. ${BLOK_STEMPLA}
+   Potem \`git push origin "$(git branch --show-current)"\`.
 4. ODPOWIEDZI W WATKACH, po pushu. Kazdy watek z obu list dostaje odpowiedz po polsku, zakonczona osobna linia ze znacznikiem:
    - naprawiony: co konkretnie zmienilismy i gdzie (plik:linia), jednym-dwoma zdaniami, „Naprawione w <sha>”, znacznik
      \`<!-- dev-pr:{"decyzja":"naprawione","tura":${tura},"sha":"<pelny SHA commita>"} -->\`,

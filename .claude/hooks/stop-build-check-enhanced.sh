@@ -3,8 +3,9 @@
 # Stop Build Check Enhanced
 # Uruchamia TSC przy zakończeniu odpowiedzi Claude
 # - 0 błędów: sukces (exit 0)
-# - 1-3 błędy: ostrzeżenie (exit 1 = non-blocking)
-# - >3 błędy: blokada (exit 2 = blocking)
+# - 1-3 błędy: blokada z listą błędów (exit 2)
+# - >3 błędy: blokada z pierwszymi 15 błędami i ścieżką cache (exit 2)
+# Testy powiązane ze zmianami uruchamia osobny hook Stop: stop-testy.mjs.
 #
 # Claude Code hooks (Stop event):
 # - exit 0 = sukces, stdout parsowany jako JSON
