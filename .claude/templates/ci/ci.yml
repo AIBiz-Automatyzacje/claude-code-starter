@@ -1,0 +1,89 @@
+# CI projektu z szablonu claude-code-starter (punkt 2 listy testów, 20.12.2026).
+# Sprawdza każdy PR niezależnie od tego, co zrobił agent: typecheck, lint, testy, build i bramki domknięcia na zmianach PR-a.
+# Instalacja i ochrona gałęzi: .claude/templates/ci/README.md. Nazwa joba „sprawdzenie” to nazwa checka w ochronie gałęzi.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Nowy commit w PR anuluje poprzedni przebieg tego PR-a. Na main nic nie jest anulowane: tam CI czeka dev-pr przed pushem
+# i może za nim stać deploy.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sprawdzenie:
+    name: sprawdzenie
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Pełna historia: bramki liczą zmiany od punktu rozejścia z gałęzią docelową.
+          fetch-depth: 0
+
+      - name: Menedżer pakietów z lockfile
+        id: pm
+        run: |
+          if [ -f pnpm-lock.yaml ]; then echo "pm=pnpm" >> "$GITHUB_OUTPUT"
+          elif [ -f bun.lock ] || [ -f bun.lockb ]; then echo "pm=bun" >> "$GITHUB_OUTPUT"
+          elif [ -f yarn.lock ]; then echo "pm=yarn" >> "$GITHUB_OUTPUT"
+          elif [ -f package-lock.json ]; then echo "pm=npm" >> "$GITHUB_OUTPUT"
+          else echo "::error::Brak lockfile (pnpm-lock.yaml, bun.lock, yarn.lock, package-lock.json)"; exit 1
+          fi
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+
+      - name: pnpm albo yarn przez corepack
+        if: steps.pm.outputs.pm == 'pnpm' || steps.pm.outputs.pm == 'yarn'
+        run: corepack enable
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.pm.outputs.pm == 'bun'
+
+      - name: Instalacja zależności
+        run: |
+          case "${{ steps.pm.outputs.pm }}" in
+            pnpm) pnpm install --frozen-lockfile ;;
+            bun) bun install --frozen-lockfile ;;
+            yarn) yarn install --immutable ;;
+            npm) npm ci ;;
+          esac
+
+      # Skrypty z package.json: brak skryptu = krok pominięty (np. projekt bez lintu), czerwony skrypt = czerwone CI.
+      - name: Typecheck, lint, testy i build
+        env:
+          PM: ${{ steps.pm.outputs.pm }}
+        run: |
+          for skrypt in typecheck lint test build; do
+            if node -e 'process.exit(require("./package.json").scripts?.[process.argv[1]] ? 0 : 1)' "$skrypt"; then
+              echo "::group::$PM run $skrypt"
+              "$PM" run "$skrypt"
+              echo "::endgroup::"
+            else
+              echo "$skrypt: brak skryptu w package.json — pominięty"
+            fi
+          done
+
+      # Te same bramki co w domknięciu fazy autopilota, od punktu rozejścia z gałęzią docelową PR-a.
+      # Bramka bez narzędzia w projekcie ma status „brak” i nie blokuje; porażka którejkolwiek = czerwone CI.
+      - name: Bramki domknięcia
+        if: github.event_name == 'pull_request'
+        run: |
+          baza="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          node .claude/scripts/bramki/bramki.mjs --baza "$baza" > "$RUNNER_TEMP/bramki.json" && kod=0 || kod=$?
+          node -e '
+            const w = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
+            for (const [n, b] of Object.entries(w)) {
+              console.log(`${n}: ${b.status}${b.powod ? ` (${b.powod})` : ""}`)
+              if (b.status === "porazka") for (const t of b.trafienia || []) console.log(`::error${t.plik ? ` file=${t.plik},line=${t.linia || 1}` : ""}::${n} ${t.regula}: ${t.opis}`)
+            }' "$RUNNER_TEMP/bramki.json" || cat "$RUNNER_TEMP/bramki.json"
+          exit "$kod"

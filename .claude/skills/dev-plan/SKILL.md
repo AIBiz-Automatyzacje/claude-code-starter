@@ -336,7 +336,7 @@ Zatrzymujesz się i pytasz tylko przy: (a) scenariuszu bez identyfikatora flow a
 node .claude/scripts/plan/plan.mjs sprawdz <docs/plans/plik-planu.md>
 ```
 
-Wynik JSON: `bledy` i `uwagi` z numerami linii i identyfikatorami IU. Każdy błąd poprawiasz w planie technicznym (Edit) i uruchamiasz `sprawdz` ponownie, aż `ok: true`. Skrypt opisuje kontrakt konsumentów zadania — poprawiasz plan, nie skrypt. Uwagi (origin bez pliku, migracja w opisie bez pliku w `supabase/migrations/`, luka w numeracji IU) pokazujesz użytkownikowi w handoffie.
+Wynik JSON: `bledy` i `uwagi` z numerami linii i identyfikatorami IU. Każdy błąd poprawiasz w planie technicznym (Edit) i uruchamiasz `sprawdz` ponownie, aż `ok: true`. Skrypt opisuje kontrakt konsumentów zadania — poprawiasz plan, nie skrypt. Uwagi (origin bez pliku, migracja w opisie bez pliku w `supabase/migrations/`, luka w numeracji IU, plan zmieniający interfejs bez żadnej linii `[E2E]`) pokazujesz użytkownikowi w handoffie. Przy braku `[E2E]` w planie z interfejsem najpierw dopisujesz scenariusz głównej ścieżki użytkownika; zostawiasz same `[Unit]` i `[Manual]` tylko z powodem podanym w handoffie.
 
 #### 6.2a Gałąź i commit roboczy
 

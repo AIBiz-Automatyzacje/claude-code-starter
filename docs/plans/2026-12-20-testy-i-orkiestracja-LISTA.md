@@ -13,29 +13,32 @@ przy niskim koszcie, na końcu te, które wymagają, żeby poprzednie już dzia�
 | 7 | Linia `Sprawdzono:` w commitach | Workflowy i reguły kodu każą wpisać, co uruchomiono i z jakim wynikiem. `/dev-pr` wypisuje commity z kodem bez tej linii w opisie PR. |
 | 8 | Testy niestabilne | Autopilot zapisuje test, który padł w pełnym zestawie i przeszedł w izolacji. Ten sam plik w 2 różnych runach trafia do podsumowania zadania jako test do naprawy. |
 
+## Zrobione (PR z 20.12.2026, gałąź `claude/testy-p2-e2e-ci`)
+
+| Nr | Co | Jak działa |
+|---|---|---|
+| 2 | CI dla projektów, bez wymaganej akceptacji | `.claude/templates/ci/ci.yml`: typecheck, lint, testy, build i bramki domknięcia na każdym PR-ze. Instrukcja w `.claude/templates/ci/README.md`: ochrona `main` wymaga tylko zielonego checka `sprawdzenie`, bez CODEOWNERS i bez wymaganej akceptacji (`/dev-pr` scala z konta operatora). Kopiujesz plik i klikasz ochronę sam. |
+| 4 | Test przed poprawką także przy P2 | Fix pisze test odtwarzający defekt przed poprawką przy P1 i przy P2 typu KOD z osi correctness i security (review oddaje oś findingu). K-6 uruchamia te testy na kodzie sprzed poprawki; brak dowodu idzie do tury poprawek. Liczby w sekcji „Test przed poprawką” podsumowania zadania i w telemetrii (`fix.p2_z_testem`). |
+| 9 | Ostrzeżenie przy planie UI bez `[E2E]` | `plan.mjs sprawdz` dodaje uwagę (nie błąd), gdy plan ma `dotyka_ui: tak` albo IU u buildera UI/fullstack, a nie ma żadnej linii `[E2E]`. `/dev-plan` dopisuje scenariusz albo podaje powód w handoffie. |
+
 ## Do zrobienia, w kolejności
 
 1. **Decyzja o trybie „blokada” testów na koniec odpowiedzi** (ok. 3.01.2027). Po dwóch tygodniach obserwacji:
    `node .claude/hooks/stop-testy.mjs --podsumowanie` w projektach. Gdy testy rzadko padają bez powodu, w `.claude/projekt.json`
    ustawiasz `"testyNaKoniec": "blokada"`. To domknięcie punktu 3, nie nowa praca.
-2. **Punkt 2: CI i CODEOWNERS dla projektów.** Szablon GitHub Actions (bramki, testy, build) i CODEOWNERS w `.claude/templates/`,
-   plus instrukcja ochrony gałęzi (klikasz sam w ustawieniach GitHuba). Najmocniejsza ochrona: sprawdza każdy PR niezależnie
-   od tego, co zrobił agent. Osobne zadanie.
-3. **Punkt 4: test przed poprawką także przy P2.** Kontrola fixa (K-6) sprawdza dziś tylko P1, a P1 prawie się nie zdarzają.
-   Rozszerzenie na P2 z osi poprawności i bezpieczeństwa daje dowód, że poprawka naprawdę naprawia.
-4. **Punkt 9: ostrzeżenie przy planie bez scenariusza E2E.** `plan.mjs sprawdz` ostrzega, gdy plan zmienia interfejs,
-   a nie ma scenariusza `[E2E]`. Mała zmiana, łapie lukę już na etapie planu.
-5. **Punkt 6: skuteczność recenzentów w telemetrii.** Dla każdej z 7 osi review: ile uwag obronił sceptyk, ile naprawiono,
+2. **Punkt 6: skuteczność recenzentów w telemetrii.** Dla każdej z 7 osi review: ile uwag obronił sceptyk, ile naprawiono,
    ile błędów przepuściła, a znalazł je potem bot na PR. Pokaże, które osie warto wzmocnić, a które kosztują bez efektu.
-6. **Punkt 5: testy własności i różnicowe.** Nowe rodzaje scenariuszy w planie (np. fast-check). `/dev-plan` proponuje je
+3. **Punkt 5: testy własności i różnicowe.** Nowe rodzaje scenariuszy w planie (np. fast-check). `/dev-plan` proponuje je
    przy pieniądzach, uprawnieniach i migracjach, a recenzent testów pilnuje. Większa zmiana w planowaniu i review.
-7. **Punkt 10: kilka zadań naraz.** Osobny worktree, autopilot i PR na zadanie. Dopiero gdy punkty 1–3 działają w projektach,
+4. **Punkt 10: kilka zadań naraz.** Osobny worktree, autopilot i PR na zadanie. Dopiero gdy blokady, testy na koniec odpowiedzi i CI działają w projektach,
    bo równoległa praca bez CI i blokad mnoży ryzyko.
 
 ## Co musisz pamiętać jako operator
 
 - Zmiany hooków, ustawień `.claude/` i konfiguracji bramek w projekcie robisz sam albo przez `/sync-template`. Gdy chcesz,
   żeby zrobił to Claude, uruchom sesję ze zmienną `CLAUDE_BLOKADY_BRAMEK=wylaczone`.
+- CI w projekcie włączasz sam: kopia `.claude/templates/ci/ci.yml` do `.github/workflows/` i ochrona gałęzi `main`
+  z wymaganym checkiem `sprawdzenie` (kroki w `.claude/templates/ci/README.md`).
 - Tryb testów na koniec odpowiedzi ustawiasz w `.claude/projekt.json` (`obserwacja`, `blokada`, `wylaczone`).
 - Sekcje „Commity bez sprawdzenia” w opisie PR i „Niestabilne testy” w podsumowaniu zadania czytasz jak listę do decyzji:
   same niczego nie blokują.
