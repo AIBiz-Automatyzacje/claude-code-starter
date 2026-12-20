@@ -23,6 +23,15 @@ export const meta = {
 // w skillu /dev-smoke — pilnuje dev-pr.test.mjs.
 const ZNACZNIK_ROZSTRZYGNIETEJ = '→ ROZSTRZYGNIĘTA'
 
+// Stempel sprawdzenia przy commicie kodu (punkt 7 paczki usprawnien testow, 2026-12-20): przy bledzie wykrytym pozniej widac,
+// jak sprawdzono commit, ktory go wprowadzil, a `git log --grep "^Sprawdzono: nie"` znajduje zmiany wpuszczone bez sprawdzenia.
+// To inna linia niz `Sprawdzone: <sha>` commita-znacznika /dev-smoke (po-archiwum.mjs). Kopia stalej w dev-docs-execute-wf.js,
+// dev-autopilot-wf.js i dev-pr-wf.js (workflowy sa self-contained); rownosc pilnuje stempel-sprawdzenia.test.mjs.
+const BLOK_STEMPLA = `STEMPEL SPRAWDZENIA: wiadomosc tego commita ma po temacie osobny akapit (drugie \`-m\`, przed stopka) z jedna linia
+\`Sprawdzono: <komendy uruchomione na kodzie tego commita i ich wynik>\`, np. \`Sprawdzono: typecheck OK, testy 142/142, build OK, bramki OK\`.
+Wpisujesz tylko to, co naprawde uruchomiles w tej pracy, z liczbami z wyjscia komend. Walidacja niewykonana albo NIE-URUCHOMIONO:
+\`Sprawdzono: nie (<powod>)\`. Temat commita zostaje taki, jak podaje polecenie.`
+
 const BLOK_KOMEND_PROJEKTU = `
 === KOMENDY WALIDACYJNE (czytaj z projektu, nie zgaduj) ===
 Komendy typecheck / test / build bierz z pola "scripts" w package.json TEGO repo. Nie zakladaj \`npm\`:
@@ -1324,7 +1333,8 @@ poprawka lamiaca ktorakolwiek z nich wraca jako kolejny komentarz bota albo jako
 2. WALIDACJA przed commitem: typecheck, testy, build. Wynik zapisz w \`walidacjaDetal\` (ktore komendy,
    z jakim skutkiem). Walidacja FAIL => NIE commituj i NIE pushuj, zwroc walidacja="FAIL" z detalem.
 3. COMMIT jawnym pathspec zmienionych plikow (ZAKAZ \`git add -A\` i \`git add .\`), komunikat
-   \`fix(pr): tura ${tura} — poprawki po review bota\`. Potem \`git push origin "$(git branch --show-current)"\`.
+   \`fix(pr): tura ${tura} — poprawki po review bota\`. ${BLOK_STEMPLA}
+   Potem \`git push origin "$(git branch --show-current)"\`.
 4. ODPOWIEDZI W WATKACH, po pushu. Kazdy watek z obu list dostaje odpowiedz po polsku, zakonczona osobna linia ze znacznikiem:
    - naprawiony: co konkretnie zmienilismy i gdzie (plik:linia), jednym-dwoma zdaniami, „Naprawione w <sha>”, znacznik
      \`<!-- dev-pr:{"decyzja":"naprawione","tura":${tura},"sha":"<pelny SHA commita>"} -->\`,

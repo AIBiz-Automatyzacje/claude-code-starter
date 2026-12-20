@@ -220,6 +220,17 @@ export function rekordOgrodu(ogrod) {
 }
 
 /**
+ * Pliki testow z flake'iem infrastruktury w runie (punkt 8): lista z wyniku autopilota, bez powtorzen; null, gdy wynik pola
+ * nie ma (run sprzed punktu 8 albo inny workflow). Czyta ja .claude/scripts/telemetria/niestabilne.mjs.
+ * @param {unknown} lista
+ * @returns {string[] | null}
+ */
+export function niestabilneTesty(lista) {
+  if (!Array.isArray(lista)) return null
+  return [...new Set(lista.filter((p) => typeof p === 'string' && p))]
+}
+
+/**
  * @param {{ harness: Record<string, unknown> | null, status: StatusRunu, agenci: KosztAgenta[], bootstrap: unknown,
  *   szablon?: import('./szablon.mjs').WersjaSzablonu | null, klasyZRegula?: Set<string> | null }} we
  */
@@ -253,6 +264,8 @@ export function rekordRunu(we) {
     profil_stacku: null,
     smoke: null,
     ogrod: rekordOgrodu(wynik.ogrod),
+    // Punkt 8 (testy niestabilne): nowe pole z nowych runow, tez przy STOP-ie — WERSJA_REKORDU bez zmian, jak ogrod.
+    niestabilne_testy: niestabilneTesty(wynik.niestabilneTesty),
   }
 }
 

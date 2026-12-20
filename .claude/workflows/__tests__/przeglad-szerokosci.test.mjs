@@ -24,11 +24,11 @@ function wytnij(kotwica, koniec, z = autopilot) {
 }
 
 // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
-const wf = new Function('BLOK_DLUGIE_KOMENDY', 'blokZwinieciaDoPoprawy', `${wytnij('function fixPrompt(', '\n}\n')}
+const wf = new Function('BLOK_DLUGIE_KOMENDY', 'blokZwinieciaDoPoprawy', 'BLOK_STEMPLA', `${wytnij('function fixPrompt(', '\n}\n')}
   ${wytnij('function otwartePoReview(', '\n}\n')}
   ${wytnij('function pozycjeOperatora(', '\n}\n')}
   ${wytnij('function wierszDecyzji(', '\n}\n')}
-  return { fixPrompt, otwartePoReview, pozycjeOperatora, wierszDecyzji }`)('', () => '')
+  return { fixPrompt, otwartePoReview, pozycjeOperatora, wierszDecyzji }`)('', () => '', '')
 
 const FINDING = { severity: 'P2', typ: 'E2E', plik: 'src/pages/oferty.tsx:12', opis: 'przegląd szerokości: `/oferty` przy 320 px — nachodzenie: „Zapisz” na „Usuń”; to samo przy 375 px' }
 

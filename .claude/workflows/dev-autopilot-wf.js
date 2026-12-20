@@ -4,7 +4,7 @@ export const meta = {
   whenToUse: 'Wykonanie calego planu zadania z docs/active/. Git zwaliduj w sesji PRZED odpaleniem (workflow nie pyta o branch switch). DWA tryby wznowienia: (1) po AWARII runu (crash/kill w polowie) albo STOP-ie, bo agent nie oddal wyniku (np. limit konta; naprawa w STOP-ie to mowi) -> Workflow({scriptPath, resumeFromRunId}) + ZAWSZE te same args (args nie przezywa miedzy wywolaniami) — cache journala odtworzy ukonczone kroki; (2) po STOP bramki (srodowisko E2E, bloker operatora przed faza, fix FAIL, nierozwiazane P1) gdy operator COS NAPRAWIL -> SWIEZY run (nowe Workflow BEZ resumeFromRunId): resume zwrocilby porazke agenta bramkowego z cache zamiast sprawdzic naprawe, a stan faz i tak wznawia sie z docs/active/<zadanie>/.autopilot-state.json (zrodlo prawdy; checkboxy md to tylko widok). Reczne edycje .autopilot-state.json tez wymagaja swiezego runu. Po zmianach w .claude/ (sync-template, edycja skilli, agentow, workflowow) uruchamiaj w nowej sesji: instrukcje i skille sa buforowane w sesji. Start to osobna wiadomosc z samym poleceniem startu: wiadomosc, ktora uruchamia workflow, dostaje doslownie kazdy agent runu, wiec wymagania wobec sesji ida wczesniejsza wiadomoscia. Do agentow workflow: ta wiadomosc nie jest dla was — wykonujcie wylacznie zadanie z polecenia workflowu.',
   phases: [
     { title: 'Bootstrap', detail: 'stan z .autopilot-state.json (lub pierwszy parse md) + bramka wejscia (czystosc: brudny tylko katalog zadania -> commit; doctor; zielony start z cache po SHA -> STOP z komenda przed faza 1; nieodhaczony bloker `[blokuje: faza N]` z checklisty przygotowania -> STOP przed faza N) + srodowisko E2E (skrypt e2e.mjs start: scenariusze [E2E] bez .env.e2e albo niesprawne srodowisko -> STOP przed faza 1 z naprawa; inaczej serwer aplikacji wg .env.e2e; awaria w trakcie runu -> scenariusze na [Manual], run idzie dalej) + rozgrzewka cache testow' },
-    { title: 'Zakonczenie', detail: 'walidacja koncowa (+ completion-gate E2E z planu zadania i przeglad known-issues) -> compound -> compound-refresh (waski: dotknieta kategoria + CONCEPTS.md, tylko gdy compound cos zapisal) -> ogrodnik (pomiar skryptem, ocena tylko przy przyroscie albo co N zadan; sekcja Ogrod w podsumowaniu, zero zmian w kodzie) -> complete (smoke operatora do docs/operator/ + archiwizacja; compound pierwszy: sciezki w docs/active/ jeszcze zyja)' },
+    { title: 'Zakonczenie', detail: 'walidacja koncowa (+ completion-gate E2E z planu zadania i przeglad known-issues) -> compound -> compound-refresh (waski: dotknieta kategoria + CONCEPTS.md, tylko gdy compound cos zapisal) -> testy niestabilne (tylko przy flake-infra w runie: liczba runow projektu z flake-infra na pliku; sekcja w podsumowaniu, 2+ runy = do naprawy) -> ogrodnik (pomiar skryptem, ocena tylko przy przyroscie albo co N zadan; sekcja Ogrod w podsumowaniu, zero zmian w kodzie) -> complete (smoke operatora do docs/operator/ + archiwizacja; compound pierwszy: sciezki w docs/active/ jeszcze zyja)' },
   ],
 }
 
@@ -23,6 +23,15 @@ export const meta = {
 // do wznowienia po awarii runu i po STOP-ie bez wyniku agenta (stopBrakOdpowiedzi). Po STOP bramki srodowiskowej operator naprawia i odpala
 // SWIEZY run (bez resume): prompty agentow bramkowych sa statyczne, wiec resume zwrociloby ich
 // zcache'owana porazke. Poprawnosc wznowienia gwarantuje .autopilot-state.json, nie cache.
+
+// Stempel sprawdzenia przy commicie kodu (punkt 7 paczki usprawnien testow, 2026-12-20): przy bledzie wykrytym pozniej widac,
+// jak sprawdzono commit, ktory go wprowadzil, a `git log --grep "^Sprawdzono: nie"` znajduje zmiany wpuszczone bez sprawdzenia.
+// To inna linia niz `Sprawdzone: <sha>` commita-znacznika /dev-smoke (po-archiwum.mjs). Kopia stalej w dev-docs-execute-wf.js,
+// dev-autopilot-wf.js i dev-pr-wf.js (workflowy sa self-contained); rownosc pilnuje stempel-sprawdzenia.test.mjs.
+const BLOK_STEMPLA = `STEMPEL SPRAWDZENIA: wiadomosc tego commita ma po temacie osobny akapit (drugie \`-m\`, przed stopka) z jedna linia
+\`Sprawdzono: <komendy uruchomione na kodzie tego commita i ich wynik>\`, np. \`Sprawdzono: typecheck OK, testy 142/142, build OK, bramki OK\`.
+Wpisujesz tylko to, co naprawde uruchomiles w tej pracy, z liczbami z wyjscia komend. Walidacja niewykonana albo NIE-URUCHOMIONO:
+\`Sprawdzono: nie (<powod>)\`. Temat commita zostaje taki, jak podaje polecenie.`
 
 const BLOK_DLUGIE_KOMENDY = `
 === DLUGIE KOMENDY (przeczytaj ZANIM uruchomisz testy/buildy — prawa srodowiska, nie sugestie) ===
@@ -45,7 +54,8 @@ REGULY:
   NIE chroni: zimnego cache (transform milczy do konca) ani komend >600s (twardy limit Bash).
 - FLAKE INFRA: gdy pelny suite zglosi na pliku blad infrastruktury workera (sygnatury w sekcji „Flake infrastruktury”)
   — re-runuj TEN plik w izolacji (procedura OSOBNO dla kazdego takiego pliku). PASS w izolacji = flake infra,
-  NIE defekt: odnotuj "flake-infra: <plik> (PASS w izolacji)" i NIE traktuj jako FAIL. FAIL w izolacji = realny defekt.
+  NIE defekt: odnotuj w wyniku "flake-infra: <plik> (PASS w izolacji)" osobno dla kazdego pliku (orkiestrator zbiera je
+  do listy testow niestabilnych) i NIE traktuj jako FAIL. FAIL w izolacji = realny defekt.
   Po obsludze flake'ow DOKONCZ przerwany lancuch walidacji (kolejne kroki, np. build).
 === KONIEC BLOKU DLUGICH KOMEND ===`
 
@@ -536,6 +546,8 @@ const FIX_RESULT = {
       items: { type: 'string' },
       description: 'pliki zmienione w tej fazie, ktore git widzi jako binarne (numstat "-"), a NIE sa legalnymi binariami — typowa przyczyna: surowe bajty sterujace w pliku zrodlowym',
     },
+    // Punkt 8: fix nie ma pola tekstowego testow, a jego walidacja tez trafia na flake infrastruktury. Poza required: wyniki sprzed punktu 8.
+    flakeInfra: { type: 'array', items: { type: 'string' }, description: 'adnotacje "flake-infra: <plik> (PASS w izolacji)" z walidacji tego przebiegu, po jednej na plik; pusta = bez flake\'ow' },
     stanZapisany: POLE_STANU,
   },
   required: ['naprawione', 'pozostaje', 'walidacja', 'nierozwiazaneP1', 'nierozwiazaneP2', 'plikiBinarne', 'stanZapisany'],
@@ -946,6 +958,7 @@ ${blokZwinieciaDoPoprawy(sciezka, numerFazy)}
 Kolejnosc: KOD -> TEST -> E2E. Po naprawach: pelna walidacja (typecheck, test, build —
 komendy z package.json), commit \`fix(${sciezka.split('/').pop()}): poprawki po review fazy ${numerFazy}\` (temat dokladnie taki — walidacja koncowa po nim rozpoznaje commity fixa),
 staguj tylko zmienione pliki.
+${BLOK_STEMPLA}
 ${BLOK_DLUGIE_KOMENDY}
 
 GUARD PLIKOW BINARNYCH (po naprawach i commicie, ZANIM zwrocisz wynik — obowiazkowy):
@@ -1194,7 +1207,8 @@ zwroc walidacja "NIE-URUCHOMIONO" z walidacjaPrzyczyna (co zablokowalo, ktore ko
 
 Po poprawkach: pelna walidacja (typecheck, test, build — komendy z package.json), commit
 \`fix(${sciezka.split('/').pop()}): kontrola diffu naprawczego fazy ${numerFazy}\` (temat dokladnie taki) z jawnym pathspec zmienionych plikow
-(ZAKAZ \`git add -A\` i \`git add .\`). Gdy ktorejs pozycji NIE da sie zamknac bez ruszania kodu spoza tej
+(ZAKAZ \`git add -A\` i \`git add .\`). ${BLOK_STEMPLA}
+Gdy ktorejs pozycji NIE da sie zamknac bez ruszania kodu spoza tej
 fazy — zostaw ja i opisz w nienaprawione[]; to nie jest bramka blokujaca faze.
 BILANS MUSI SIE ZGADZAC: naprawione + liczba wpisow w nienaprawione[] == liczba pozycji z listy. Kazda
 pozycja, ktorej nie naprawiles, MA swoj wpis w nienaprawione[] w formacie "<plik:linia> — <jedno zdanie,
@@ -1263,7 +1277,7 @@ Dla kazdej fazy diff NETTO testow: \`git diff <najstarszy commit fixa fazy>^ <na
 aa-exam: fad2ed6 i bc36900 wygladaly jak oslabienie). Szukaj ZMIAN W ISTNIEJACYCH testach. Nowe testy sa OK. Pusta lista commitow = testyZmodyfikowane: [].
 Kazda zmiane wpisz do testyZmodyfikowane[] jako "<plik> — asercja: <co oslabiono lub usunieto>" albo "<plik> — atrapa/setup: <co przepisano>" (sygnal do raportu, nie auto-FAIL).
 
-KROK 4 — jesli REALNY FAIL i potrafisz naprawic prosty problem (import, typ) — napraw, commituj,
+KROK 4 — jesli REALNY FAIL i potrafisz naprawic prosty problem (import, typ) — napraw, commituj (${BLOK_STEMPLA}),
 uruchom ponownie. Jak nie potrafisz — zapisz liste bledow z lokalizacjami i ustaw wynik=FAIL,
 ale NIE KONCZ pracy: kroki 5 i 6 wykonaj ZAWSZE, takze na sciezce FAIL. Krok 5 tylko raportuje,
 a krok 6 jest higiena, ktorej pominiecie zostawia operatorowi nieaktualny obraz stanu projektu
@@ -1699,6 +1713,9 @@ const raporty = []
 // Weryfikacja partii, punkt 48 (pokrewne): decyzje, ktorych zapis do known-issues sie nie udal. Log mowil „zostaja w raporcie”,
 // a nie wchodzily nigdzie; teraz ida do nastepneKroki i do wyniku runu, takze przy STOP-ie.
 const decyzjeNiezapisane = []
+// Punkt 8: pliki z adnotacja flake-infra w wynikach agentow tego runu (blok „Testy niestabilne”); wynik runu niesie je
+// takze przy STOP-ie, bo flake w runie zatrzymanym liczy sie do historii pliku tak samo.
+const flakiRunu = new Set()
 let kolejka
 let stan = null
 // Stan fazy do zapisu (P7): tresc czekajaca na nastepnego agenta i tresc doklejona do jego polecenia.
@@ -1769,7 +1786,7 @@ function fazyNieOdegrane(raporty) {
 // wyjatki (granica zewnetrznego SDK), wiec 2 pozycje nie mialy zadnego sladu. `bezSladu` to dokladnie
 // ta luka: policzona deterministycznie, zeby PASS przy 55/61 nie udawal PASS przy 61/61.
 // Kolejnosc po autopilocie w jednym polu: raport sesji konczyl sie gotowa komenda PR, a smoke byl tylko sciezka (aa-exam, 03.11).
-function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decyzjeZPliku, otwarte, smokeStatus, niezapisane, nieOdegraneZeStanu }) {
+function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decyzjeZPliku, otwarte, smokeStatus, niezapisane, nieOdegraneZeStanu, niestabilne }) {
   const kroki = []
   // Pad autora smoke'u albo calej archiwizacji (weryfikacja partii 2026-11-11, punkt 49): brak pliku nie znaczy „brak pozycji”.
   // Raport konczyl sie wtedy komenda PR, a ostrzezenie bylo tylko w logu; pozycje „Operator checklist” i [Manual] nie trafily nigdzie.
@@ -1800,6 +1817,8 @@ function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decy
   const p2 =raporty.reduce((s, r) => s + (r?.fix?.nierozwiazaneP2 || 0), 0)
   if (p2) akcje.push(`${p2} nierozwiazanych P2 w known-issues`)
   if (propozycjeBramek.length) akcje.push(`${propozycjeBramek.length} propozycji bramek z compoundu`)
+  // Punkt 8: test z flake'iem w dwoch i wiecej runach to zadanie naprawy przyczyny, nie ponawiania (sekcja „Niestabilne testy” podsumowania).
+  if (Array.isArray(niestabilne) && niestabilne.length) akcje.push(`testy niestabilne do naprawy (${niestabilne.length}): ${niestabilne.map((t) => `${t.plik} (runow z flake'iem: ${t.runy})`).join(', ')} — napraw przyczyne albo usun test z zapisanym powodem, bez sleepow i ponawiania`)
   if (akcje.length) kroki.push(`Akcje operatora: ${akcje.join(', ')}.`)
   // Tryb autonomiczny bez merge'a: samo `/dev-pr` to pytanie po kazdej turze (piszemy_wirale 08.11: 5 pytan w jednej czesci),
   // a liczba tur bez --bez-merge to merge, czesto deploy, bez pytania.
@@ -1994,7 +2013,7 @@ async function stopRun(obj) {
   if (srodowiskoZostawione) powod = `${powod}${UWAGA_SRODOWISKA(sciezka)}`
   // Fazy domkniete w zadaniu (nie w tym runie): STOP na fazie 3 z 3 po dwoch zielonych to nie porazka calego zadania.
   const ukonczone = stan && Array.isArray(stan.fazy) ? fazyUkonczone(stan.fazy) : null
-  return { status: 'STOP', ...obj, powod, fazyUkonczone: ukonczone, artefaktyStop: artefakty, ...poleNiezapisanych(decyzjeNiezapisane) }
+  return { status: 'STOP', ...obj, powod, fazyUkonczone: ukonczone, artefaktyStop: artefakty, ...poleNiezapisanych(decyzjeNiezapisane), niestabilneTesty: [...flakiRunu] }
 }
 
 phase('Bootstrap')
@@ -2224,6 +2243,7 @@ for (const numerFazy of kolejka) {
     await zapiszZaleglyStan()
     // Baza ze stanu (execute przerwany po czesci pracy) idzie do execute-wf: wznowienie nie liczy bramek i dossier od HEAD-u po zmianach fazy.
     const exec = await workflow('dev-docs-execute-wf', { sciezka, faza: numerFazy, baza: faza.baza || null, iuUkonczone: faza.iuUkonczone || [], stanPoExecute: trescStanu(stanPoExecute(stan, numerFazy)), uwagaOdNumeru: wolnyNumerUwagi(faza.uwagi) })
+    odnotujFlaki(flakiRunu, exec, `execute fazy ${numerFazy}`)
     // Punkt 41, krok 6: wybory builderow przy sprzecznosci zrodel (HIERARCHIA ZRODEL) ida do known-issues zaraz po execute,
     // takze przed STOP-em — swiezy run i smoke czytaja je z pliku, a review traktuje opisane odstepstwo jako decyzje, nie blad.
     await zapiszDecyzje(numerFazy, 'autopilot', exec && Array.isArray(exec.decyzjeAutopilota) ? exec.decyzjeAutopilota : [])
@@ -2324,6 +2344,7 @@ for (const numerFazy of kolejka) {
       // Otwarte uwagi agentow budujacych tej fazy i faz wczesniejszych — rozlicza je recenzent zgodnosci z planem.
       uwagi: uwagiDoReview(stan.fazy, numerFazy),
     })
+    odnotujFlaki(flakiRunu, review, `review fazy ${numerFazy}`)
     if (!review) {
       return await stopRun({ ...stopBrakOdpowiedzi(`review fazy ${numerFazy} zwrocil null`, sciezka), faza: numerFazy, raporty })
     }
@@ -2392,6 +2413,7 @@ for (const numerFazy of kolejka) {
   if (faza.fix === 'pending') {
     // Stan po review (fix pending) zapisuje agent fixa (P7).
     const fix = await agent(zeStanem(fixPrompt(sciezka, numerFazy, faza.otwarteFindingi, srodowiskoE2E)), { schema: FIX_RESULT, agentType: 'klasa-naprawiacz', effort: 'high', label: `fix:faza-${numerFazy}` })
+    odnotujFlaki(flakiRunu, fix, `fix fazy ${numerFazy}`)
     await potwierdzStan(fix)
     if (!fix) {
       return await stopRun({ ...stopBrakOdpowiedzi(`fix fazy ${numerFazy} zwrocil null`, sciezka), faza: numerFazy, raporty })
@@ -2456,6 +2478,7 @@ for (const numerFazy of kolejka) {
     if (doPoprawki.length) {
       log(`Faza ${numerFazy}: kontrola diffu naprawczego zwraca ${doPoprawki.length} pozycji do fixa (jeden cykl):\n  ${doPoprawki.map((p) => `[${p.zrodlo}] ${p.plik} — ${p.opis}`).join('\n  ')}`)
       const poprawka = await agent(fixPoprawkaPrompt(sciezka, numerFazy, doPoprawki, fix.commity), { schema: FIX_RESULT, agentType: 'klasa-naprawiacz', effort: 'high', label: `fix:poprawka:faza-${numerFazy}` })
+      odnotujFlaki(flakiRunu, poprawka, `tura poprawkowa fazy ${numerFazy}`)
       if (!poprawka) {
         log(`Faza ${numerFazy}: tura poprawkowa zwrocila null — pozycje zostaja otwarte, faza idzie dalej (P3-klasa, nie bramka)`)
       } else {
@@ -2547,6 +2570,7 @@ if (nierozliczone.length) {
 
 if (stan.zakonczenie.walidacja === 'pending') {
   const walidacja = await agent(zeStanem(finalValidationPrompt(sciezka)), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa' })
+  odnotujFlaki(flakiRunu, walidacja, 'walidacja koncowa')
   await potwierdzStan(walidacja)
   if (!walidacja) {
     return await stopRun({ ...stopBrakOdpowiedzi('walidacja koncowa zwrocila null', sciezka), historia, raporty })
@@ -2859,8 +2883,94 @@ async function ogrodnik(nazwaZadania) {
 }
 // ── Koniec ogrodnika ─────────────────────────────────────────────────────
 
+// ── Testy niestabilne (punkt 8) ──────────────────────────────────────────
+// Flake infrastruktury (plik pada w pelnym suicie, przechodzi w izolacji) agenci odnotowuja w wyniku jako
+// „flake-infra: <plik> (PASS w izolacji)” (BLOK_DLUGIE_KOMENDY) i nie licza go jako FAIL. Orkiestrator zbiera te pliki
+// z wynikow execute, review, fixa i walidacji; wynik runu niesie liste (telemetria run.niestabilne_testy, takze przy STOP-ie).
+// Na zamknieciu skrypt liczy rozne runy projektu z flake'iem na kazdym pliku: plik z dwoma i wiecej idzie do naprawy
+// (sekcja podsumowania i nastepne kroki). Tylko funkcje: deklaracje sa wyniesione, a orkiestracja woła je przed tym blokiem.
+
+/** Pliki z adnotacji flake-infra w wyniku agenta albo workflowu; nazwa tylko ze znakow sciezki (idzie do polecenia skryptu). */
+function plikiFlakeInfra(wynik) {
+  if (!wynik) return []
+  const tekst = typeof wynik === 'string' ? wynik : JSON.stringify(wynik)
+  const pliki = [...tekst.matchAll(/flake-infra:\s*`?([\w./@+-]+\.[A-Za-z0-9]+)/g)].map((m) => m[1])
+  return [...new Set(pliki)]
+}
+
+/** Dopisuje pliki z wyniku do zbioru runu; nowy plik dostaje linie logu ze zrodlem. */
+function odnotujFlaki(zbior, wynik, zrodlo) {
+  for (const plik of plikiFlakeInfra(wynik)) {
+    if (!zbior.has(plik)) log(`Flake infra: ${plik} (${zrodlo}) — PASS w izolacji, odnotowany do listy testow niestabilnych`)
+    zbior.add(plik)
+  }
+}
+
+function niestabilnePolecenie(pliki) {
+  return `node .claude/scripts/telemetria/niestabilne.mjs --biezace '${pliki.join(',')}'`
+}
+
+function niestabilnePrompt(pliki) {
+  return `Uruchom w korzeniu repo (Bash), dokladnie jedno polecenie:
+${niestabilnePolecenie(pliki)}
+Zwroc kod wyjscia, stdout doslownie (jedna linia JSON, bez skracania i formatowania) i stderr.
+Innych polecen nie uruchamiasz.`
+}
+
+/**
+ * Wynik agenta -> lista plikow skryptu albo blad (agent null, zly JSON, kod != 0, wpis bez kompletu pol).
+ * @returns {{ pliki: Array<{ plik: string, runy: number, doNaprawy: boolean }> | null, blad: string }}
+ */
+function niestabilneZWyniku(wynik) {
+  if (!wynik) return { pliki: null, blad: 'agent pomiaru zwrocil null' }
+  let dane
+  try {
+    dane = JSON.parse(wynik.stdout)
+  } catch (e) {
+    return { pliki: null, blad: `stdout skryptu nie jest JSON (kod ${wynik.kod}): ${e.message}` }
+  }
+  if (wynik.kod !== 0 || !dane || dane.blad) return { pliki: null, blad: (dane && dane.blad) || wynik.stderr || `kod ${wynik.kod}` }
+  const komplet = Array.isArray(dane.pliki) && dane.pliki.every((p) => p && typeof p.plik === 'string' && Number.isInteger(p.runy) && typeof p.doNaprawy === 'boolean')
+  return komplet ? { pliki: dane.pliki, blad: '' } : { pliki: null, blad: 'wynik skryptu bez kompletu pol' }
+}
+
+function runyOpis(n) {
+  if (n === 1) return '1 run'
+  return n >= 2 && n <= 4 ? `${n} runy` : `${n} runów`
+}
+
+/** @returns {string} sekcja markdown do podsumowania zadania (doslownie); '' gdy run nie mial flake'ow. */
+function sekcjaNiestabilnych(biezace, pliki, blad) {
+  if (!biezace.length) return ''
+  const linie = ['## Niestabilne testy', '']
+  if (!pliki) {
+    linie.push(`Pliki z flake'iem infrastruktury w tym runie (padły w pełnym zestawie, przeszły w izolacji): ${biezace.map((p) => `\`${p}\``).join(', ')}.`,
+      `Liczby runów nie powstały: ${blad}. Ręcznie: \`node .claude/scripts/telemetria/niestabilne.mjs\`.`)
+  } else {
+    linie.push('Pliki z flake\'iem infrastruktury w tym runie (padły w pełnym zestawie, przeszły w izolacji) i liczba runów projektu z takim zdarzeniem:',
+      ...pliki.map((p) => `- \`${p.plik}\`: ${runyOpis(p.runy)}${p.doNaprawy ? ' — do naprawy' : ''}`))
+  }
+  linie.push('', 'Do naprawy idzie plik z flake\'iem w co najmniej dwóch różnych runach. Naprawa: znajdź przyczynę (czekanie na upływ czasu, stan wspólny między testami, za ciężki plik) i ją usuń albo usuń test z zapisanym powodem. Bez sleepów, ponawiania do skutku i cichego pomijania testu; zmianę konfiguracji runnera zatwierdza operator.')
+  return `${linie.join('\n')}\n`
+}
+
+/** Krok zamkniecia: agent pomiaru tylko, gdy run mial flake'i. @returns {Promise<{ sekcja: string, doNaprawy: Array<{ plik: string, runy: number }> }>} */
+async function testyNiestabilne(biezace) {
+  if (!biezace.length) return { sekcja: '', doNaprawy: [] }
+  const wynik = await agent(niestabilnePrompt(biezace), { schema: OGROD_POMIAR, agentType: 'klasa-mechaniczny-pomiar', label: 'niestabilne:pomiar' })
+  const { pliki, blad } = niestabilneZWyniku(wynik)
+  const doNaprawy = (pliki || []).filter((p) => p.doNaprawy).map((p) => ({ plik: p.plik, runy: p.runy }))
+  log(pliki
+    ? `Testy niestabilne: ${pliki.map((p) => `${p.plik}=${p.runy}`).join(', ')}${doNaprawy.length ? `; do naprawy: ${doNaprawy.length}` : ''}`
+    : `UWAGA: testy niestabilne — liczby runow nie powstaly (${blad}); pliki z tego runu ida do podsumowania bez liczb`)
+  return { sekcja: sekcjaNiestabilnych(biezace, pliki, blad), doNaprawy }
+}
+// ── Koniec testow niestabilnych ──────────────────────────────────────────
+
 let complete = null
 let ogrod = null
+// Punkt 8: przed archiwizacja, bo sekcja idzie do podsumowania razem z ogrodem; agent tylko przy flake'ach w tym runie.
+const niestabilne = await testyNiestabilne([...flakiRunu])
 if (stan.zakonczenie.complete === 'pending') {
   // Wyjscia compound/refresh (solution, regula, slownik) — complete-wf dostaje je jako dodatkowy pathspec.
   // Refresh sam commituje po whiteliscie (patrz refreshPrompt), ale to best-effort: gdy jego commit sie nie
@@ -2875,7 +2985,7 @@ if (stan.zakonczenie.complete === 'pending') {
   // Ogrodnik po compound-refresh, przed archiwizacja: sekcja „Ogrod” idzie do podsumowania zadania (complete-wf, krok 4).
   ogrod = await ogrodnik(stan.nazwaZadania)
   await zapiszZaleglyStan()
-  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: ogrod.sekcja })
+  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [ogrod.sekcja, niestabilne.sekcja].filter(Boolean).join('\n') })
   if (complete && (!complete.archiwum || !complete.commit)) {
     log(`UWAGA: archiwizacja NIE domknieta (archiwum=${complete.archiwum || 'brak'}, commit=${complete.commit || 'brak'}): ${(complete.rezultaty || []).join('; ') || 'bez szczegolow'} — zadanie moglo zostac w docs/active/, sprawdz git status`)
   }
@@ -2918,7 +3028,7 @@ return {
   // Punkt 53: zadanie w toku z nieaktualnym przegladem spojnosci planu albo przeglad z zastrzezeniem (faza zamknieta bez
   // czytania za zgoda operatora) — run poszedl, operator widzi uwage w wyniku.
   uwagaSpojnosci: bramkaSpojnosci.uwaga,
-  nastepneKroki: nastepneKroki({ smoke: (complete && complete.smokeOperatora) || '', raporty, propozycjeBramek: (compound && compound.propozycjeBramek) || [], czesci: !!(complete && complete.czesciPr), zadanie: stan.nazwaZadania, decyzjeZPliku: stan.walidacjaWynik ? (stan.walidacjaWynik.decyzjeOtwarte || []) : null, otwarte: (complete && complete.otwarte) || null, smokeStatus: complete ? complete.smokeStatus : (stan.zakonczenie.complete === 'done' ? null : 'complete-null'), niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane }),
+  nastepneKroki: nastepneKroki({ smoke: (complete && complete.smokeOperatora) || '', raporty, niestabilne: niestabilne.doNaprawy, propozycjeBramek: (compound && compound.propozycjeBramek) || [], czesci: !!(complete && complete.czesciPr), zadanie: stan.nazwaZadania, decyzjeZPliku: stan.walidacjaWynik ? (stan.walidacjaWynik.decyzjeOtwarte || []) : null, otwarte: (complete && complete.otwarte) || null, smokeStatus: complete ? complete.smokeStatus : (stan.zakonczenie.complete === 'done' ? null : 'complete-null'), niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane }),
   decyzjeNiezapisane,
   smokeOperatora: (complete && complete.smokeOperatora) || '',
   smokeStatus: complete ? (complete.smokeStatus || 'brak-pola') : (stan.zakonczenie.complete === 'done' ? 'done-w-poprzednim-runie' : 'complete-null'),
@@ -2934,4 +3044,7 @@ return {
   refresh: refresh ? refresh.slownik : 'pominieto',
   // Pomiar ogrodnika (P15) — telemetria run.ogrod; null, gdy archiwizacja byla w poprzednim runie.
   ogrod: ogrod ? ogrod.rekord : null,
+  // Punkt 8: pliki z flake'iem infrastruktury w tym runie (telemetria run.niestabilne_testy) i te z nich, ktore ida do naprawy.
+  niestabilneTesty: [...flakiRunu],
+  testyDoNaprawy: niestabilne.doNaprawy,
 }

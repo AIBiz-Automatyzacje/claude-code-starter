@@ -27,7 +27,8 @@ function wytnij(kotwica, koniec, z = zrodlo) {
 
 // eslint-disable-next-line no-new-func -- ekstrakcja z pliku workflowu tego repo, nie z inputu
 const wf = new Function(
-  `${wytnij('const BLOK_DLUGIE_KOMENDY', '=== KONIEC BLOKU DLUGICH KOMEND ===`')}
+  `${wytnij('const BLOK_STEMPLA', 'jak podaje polecenie.`')}
+   ${wytnij('const BLOK_DLUGIE_KOMENDY', '=== KONIEC BLOKU DLUGICH KOMEND ===`')}
    ${wytnij('const IU_PLAN = {', '\n}')}
    ${wytnij('const NAZWY_BRAMEK', "required: ['fazaNumer', 'status', 'iu', 'stanZapisany'],\n}")}
    ${wytnij('function bazaFazy(', '\n}')}

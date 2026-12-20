@@ -48,7 +48,7 @@ const OPCJE_Z_ARGUMENTEM = { grep: 'efmABCdD', egrep: 'efmABCdD', fgrep: 'efmABC
 const czyPlikEnv = (t) => PLIK_ENV.test(t) && !WZORZEC.test(t)
 
 /** @param {string} komenda @returns {string} komenda bez tresci heredoc (cialo to dane programu, nie komendy powloki) */
-function bezHeredoc(komenda) {
+export function bezHeredoc(komenda) {
   return komenda.replace(/<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, (m) => m.slice(0, m.indexOf('\n')))
 }
 
@@ -57,7 +57,7 @@ function bezHeredoc(komenda) {
  * @param {string} s
  * @returns {{ zewnetrzna: string, podstawienia: string[] }}
  */
-function wytnijPodstawienia(s) {
+export function wytnijPodstawienia(s) {
   /** @type {string[]} */
   const podstawienia = []
   let wynik = ''
@@ -91,7 +91,7 @@ const OPERATOR = /^(?:\d*>&\d+|\d*>[>|]?|&>>?|<|\|\||&&|[|;&()\n])$/
  * @param {string} s
  * @returns {{ tokeny: string[], reszta: string }} reszta = tekst, ktorego tokenizer nie przeczytal (niedomkniety cudzyslow)
  */
-function tokeny(s) {
+export function tokeny(s) {
   /** @type {string[]} */
   const wynik = []
   // Odstep bez nowej linii: nowa linia rozdziela komendy jak `;`; `\` + nowa linia to kontynuacja.
@@ -108,7 +108,7 @@ function tokeny(s) {
 }
 
 /** @param {string[]} t @returns {string[][][]} komendy (lista potokow, potok = lista komend) */
-function potoki(t) {
+export function potoki(t) {
   /** @type {string[][][]} */
   const wynik = [[[]]]
   for (const tok of t) {
@@ -141,7 +141,7 @@ function bezOpakowan(argumenty) {
 }
 
 /** @param {string[]} k @returns {Komenda} */
-function rozbierz(k) {
+export function rozbierz(k) {
   /** @type {string[]} */
   const argumenty = []
   /** @type {string[]} */

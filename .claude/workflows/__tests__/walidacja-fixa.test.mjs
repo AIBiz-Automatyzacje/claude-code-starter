@@ -29,16 +29,16 @@ function wytnij(zrodlo, kotwica, koniec) {
 const komendaCommitowFixa = new Function(`${wytnij(autopilot, 'function komendaCommitowFixa(', '\n}\n')}
   return komendaCommitowFixa`)()
 // eslint-disable-next-line no-new-func -- jw.
-const finalValidationPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'komendaCommitowFixa', `${wytnij(autopilot, 'function finalValidationPrompt(', '\n}\n')}
-  return finalValidationPrompt`)('', komendaCommitowFixa)
+const finalValidationPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'komendaCommitowFixa', 'BLOK_STEMPLA', `${wytnij(autopilot, 'function finalValidationPrompt(', '\n}\n')}
+  return finalValidationPrompt`)('', komendaCommitowFixa, '')
 // eslint-disable-next-line no-new-func -- jw.
-const fixPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'blokZwinieciaDoPoprawy', `${wytnij(autopilot, 'function fixPrompt(', '\n}\n')}
-  return fixPrompt`)('', () => '')
+const fixPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'blokZwinieciaDoPoprawy', 'BLOK_STEMPLA', `${wytnij(autopilot, 'function fixPrompt(', '\n}\n')}
+  return fixPrompt`)('', () => '', '')
 // eslint-disable-next-line no-new-func -- jw.
-const fixPoprawkaPrompt = new Function('BLOK_DLUGIE_KOMENDY', `${wytnij(autopilot, 'function zakresFixa(', '\n}\n')}
+const fixPoprawkaPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'BLOK_STEMPLA', `${wytnij(autopilot, 'function zakresFixa(', '\n}\n')}
   ${wytnij(autopilot, 'function plikiPozycji(', '\n}\n')}
   ${wytnij(autopilot, 'function fixPoprawkaPrompt(', '\n}\n')}
-  return fixPoprawkaPrompt`)('')
+  return fixPoprawkaPrompt`)('', '')
 
 const ZADANIE = 'etap-2-poprawki-bezpieczenstwa'
 const TEST_STARY = "it('limit', () => expect(status).toBe(429))\n"

@@ -15,9 +15,9 @@ test('STOP przy zywym srodowisku E2E dopisuje do powodu UWAGE z komenda e2e.mjs 
   const koniec = zrodlo.indexOf('\n}\n', zrodlo.indexOf('async function stopRun(obj) {')) + 3
   assert.ok(poczatek > 0 && koniec > poczatek)
   const fragment = zrodlo.slice(poczatek, koniec)
-  const uruchom = (/** @type {boolean} */ zywe) => new AsyncFunction('sciezka', 'stan', 'log', 'zacommitujArtefaktyStop', 'potwierdzStan', 'zapiszZaleglyStan', 'fazyUkonczone', 'poleNiezapisanych', 'decyzjeNiezapisane',
+  const uruchom = (/** @type {boolean} */ zywe) => new AsyncFunction('sciezka', 'stan', 'log', 'zacommitujArtefaktyStop', 'potwierdzStan', 'zapiszZaleglyStan', 'fazyUkonczone', 'poleNiezapisanych', 'decyzjeNiezapisane', 'flakiRunu',
     `${fragment}\n${zywe ? 'srodowiskoZostawione = true' : ''}\nreturn stopRun({ powod: 'canary na iPhone: kod 1' })`)(
-    'docs/active/x', null, () => {}, async () => null, async () => {}, async () => {}, () => null, () => ({}), [])
+    'docs/active/x', null, () => {}, async () => null, async () => {}, async () => {}, () => null, () => ({}), [], new Set())
   const zZywym = await uruchom(true)
   assert.match(zZywym.powod, /^canary na iPhone: kod 1 UWAGA: srodowisko E2E dziala dalej/)
   assert.match(zZywym.powod, /`node \.claude\/scripts\/e2e\/e2e\.mjs stop --zadanie "docs\/active\/x"`\.$/)

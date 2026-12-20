@@ -36,8 +36,8 @@ const A = new Function(`${wytnij(autopilot, '// ── Bramka wejscia (P4)', '//
 const R = new Function(`${wytnij(review, 'const SYGNATURY_BLOKERA = [', '// ── Koniec E2E po testerze')}
   return { PRZYCZYNY_SKIP, liczManualE2e, komendaKsiegowania, wykryjBlokerSrodowiska }`)()
 // eslint-disable-next-line no-new-func -- jw.
-const fixPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'blokZwinieciaDoPoprawy', `${wytnij(autopilot, 'function fixPrompt(', '\n}\n')}
-  return fixPrompt`)('', () => '')
+const fixPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'blokZwinieciaDoPoprawy', 'BLOK_STEMPLA', `${wytnij(autopilot, 'function fixPrompt(', '\n}\n')}
+  return fixPrompt`)('', () => '', '')
 
 const ZADANIE = 'docs/active/zadanie-x'
 /** @param {Partial<Record<string, unknown>>} p */

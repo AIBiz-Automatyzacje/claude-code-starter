@@ -36,9 +36,9 @@ const zrodlaBlok = new Function(`${wytnij(zrodloReview, 'function zrodlaBlok(', 
 
 /** @type {(sciezka: string, faza: number, findingi: unknown[]) => string} */
 // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
-const fixPrompt = new Function('BLOK_DLUGIE_KOMENDY', `${wytnij(zrodloAutopilot, 'function blokZwinieciaDoPoprawy(', '\n}')}
+const fixPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'BLOK_STEMPLA', `${wytnij(zrodloAutopilot, 'function blokZwinieciaDoPoprawy(', '\n}')}
 ${wytnij(zrodloAutopilot, 'function fixPrompt(', '\n}')}
-return fixPrompt`)('')
+return fixPrompt`)('', '')
 
 const planner = plannerPrompt('docs/active/x', 2)
 
