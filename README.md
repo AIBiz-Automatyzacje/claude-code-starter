@@ -145,6 +145,11 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
 
 ## Sprawdziany poza bramkami
 
+- **CI na każdym PR-ze** (`.claude/templates/ci/`): typecheck, lint, testy, build i bramki domknięcia na zmianach PR-a,
+  niezależnie od tego, co zrobił agent. Kopiujesz plik raz do `.github/workflows/` i włączasz ochronę gałęzi `main`
+  wymagającą zielonego checka `sprawdzenie` (bez wymaganej akceptacji). Kroki: [`.claude/templates/ci/README.md`](.claude/templates/ci/README.md).
+- **Test przed poprawką**: przy P1 oraz P2 z osi poprawności i bezpieczeństwa fix najpierw pisze test, który pada na kodzie
+  sprzed poprawki. Kontrola fixa to sprawdza, a podsumowanie zadania podaje, ile napraw ma taki dowód.
 - **Blokada plików, które oceniają pracę** (hook `blokady-bramek`): Claude nie zmienia hooków, ustawień `.claude/`,
   workflowów, skryptów bramek ani istniejących konfiguracji ESLint, Strykera, knipa i size-limit, także przez Bash.
   Zmianę robisz sam albo przez `/sync-template`. Na jedną sesję wyłączysz blokadę zmienną `CLAUDE_BLOKADY_BRAMEK=wylaczone`.
