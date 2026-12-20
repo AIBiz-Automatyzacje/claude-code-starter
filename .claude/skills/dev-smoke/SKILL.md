@@ -33,7 +33,7 @@ czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człow
 3. Gałąź: `feature/<zadanie>`. Inna gałąź i czyste drzewo → `git switch feature/<zadanie>`; brudne drzewo → pokaż pliki
    i zapytaj operatora, zanim cokolwiek zmienisz. PR zadania już zmergowany (`gh pr list --state merged --head feature/<zadanie>`
    niepusty) → **tryb po wdrożeniu**: zostajesz na gałęzi głównej (`git pull --ff-only`), decyzje są już rozstrzygnięte,
-   przechodzisz tylko otwarte pozycje z dopiskiem „(po deployu)” (sekcja 3, punkt 6). W kopii repo koordynatora (`.claude/worktrees/<zadanie>`) gałęzi głównej nie da się otworzyć: tryb po wdrożeniu robisz w głównym katalogu projektu i mówisz to operatorowi jednym zdaniem.
+   przechodzisz tylko otwarte pozycje z dopiskiem „(po deployu)” (sekcja 3, punkt 6).
 4. Przeczytaj cały plik smoke'u i `docs/completed/<zadanie>/known-issues.md` (sekcja `## Decyzje operatora`). Pozycje
    odhaczone `[x]` i wiersze decyzji z dopiskiem `→ ROZSTRZYGNIĘTA` pomijasz: sesja mogła być przerwana i wznowiona.
    Stan punktów wizualnych, także odhaczonych, czytasz według slotu `references/stack.md`, sekcja „Punkty wizualne”.
