@@ -1,6 +1,7 @@
 # Równoległe etapy z koordynatorem: projekt kroku 1 (punkt 10)
 
-Stan: projekt do akceptacji Kacpra, 20.12.2026. Nic z tego nie jest jeszcze wdrożone.
+Stan: wdrożone 20.12.2026 po akceptacji Kacpra (decyzje na końcu: wszystkie według rekomendacji). Różnice wdrożenia
+wobec pierwszej wersji projektu opisuje sekcja „Co wyszło przy wdrożeniu”.
 Źródło: punkt 10 z `docs/plans/2026-12-20-testy-i-orkiestracja-LISTA.md` i rozmowa z 20.12 (jedna sesja-koordynator,
 najwyżej dwa autopiloty, każdy w swoim worktree i na swojej gałęzi, smoke i merge po kolei robisz Ty).
 
@@ -58,8 +59,8 @@ podpowiedź na start: ostateczny werdykt daje skrypt po napisaniu obu planów, b
 
 ### 2. `/dev-plan`
 
-- Gdy inne zadanie jest w toku (gałąź `feature/*` z `docs/active/`, bez `docs/completed/` na `main`), `/dev-plan` tworzy
-  gałąź od `main` i zapisuje w planie pole `rownolegle_z: <zadanie>`. Plan nie może opierać się na kodzie tamtego zadania.
+- Gdy sesja stoi na gałęzi innego zadania w toku, `/dev-plan` przełącza się na `main` i tworzy gałąź od niej. Plan nie może
+  opierać się na kodzie tamtego zadania; skrypt wykrywa wspólne commity gałęzi.
 - Na koniec (po bramce gotowości) uruchamia sprawdzenie pary i wpisuje werdykt do handoffu. Przy „po kolei” podaje powód
   i proponuje: czekać albo przenieść wspólną zmianę do jednego z etapów.
 - Po zakończeniu planowania przełącza główny katalog z powrotem na `main`, bo gałęzi otwartej w jednym miejscu nie da się
@@ -106,11 +107,22 @@ Ochrona gałęzi zostaje bez zmian („Require branches to be up to date” dale
 
 ### 6. Drobne
 
-- `.claude/worktrees/` w `.gitignore` szablonu i w `/sync-template`.
-- `.worktreeinclude` w szablonie: `.env`, `.env.local`, `.env.e2e` (kopiowane tylko do kopii z „pełnym miejscem”).
-- `.gitattributes` z `merge=union` dla plików, do których oba etapy tylko dopisują: `docs/operator/odlozone.md`,
-  `.claude/skills/weryfikacja/mapa-funkcji.md`. Dociągnięcie `main` łączy wtedy dopiski bez konfliktu.
-- Te same zmiany w nakładce mobilnej (`stacks/expo/nakladka/`), gdzie pliki się różnią.
+- Wykluczenie `.claude/worktrees/` i łączenie dopisków (`merge=union`) dla `docs/operator/odlozone.md`
+  i `.claude/skills/weryfikacja/mapa-funkcji.md` skrypt wpisuje lokalnie (`.git/info/exclude`, `.git/info/attributes`), bez
+  zmiany plików projektu.
+- Pliki env skrypt kopiuje sam według profilu stacku (`.env`, `.env.local`, przy pełnym miejscu `.env.e2e`), bo
+  `.worktreeinclude` działa tylko dla kopii zakładanych przez Claude Code.
+- Nakładka mobilna nie potrzebuje zmian: skrypt czyta pliki env z profilu stacku.
+
+## Co wyszło przy wdrożeniu
+
+- **Merge w kopii repo.** `gh pr merge --delete-branch` próbuje przełączyć kopię na główną, a ta jest otwarta w głównym
+  katalogu. W kopii `/dev-pr` scala bez kasowania gałęzi lokalnej, kasuje gałąź zdalną i przełącza kopię na `po-merge/<zadanie>`.
+- **Dociągnięcie tylko przy nowym kodzie.** Etap `main` w `/dev-pr` dociąga główną tylko wtedy, gdy od rozejścia doszły pliki
+  spoza `docs/` i `CLAUDE.md`. Same commity compoundu poprzedniego zadania nie wymuszają kolejnego CI.
+- **`/dev-smoke` po wdrożeniu** (pozycje „po deployu”) idzie w głównym katalogu, bo kopia nie otworzy głównej gałęzi.
+- **Roadmapa.** `/dev-brainstorm` zapisuje `Zależy od:` przy każdym etapie i sekcję „Kolejność etapów” z grupami, które
+  mogą iść naraz.
 
 ## Czego krok 1 nie robi i na co uważać
 

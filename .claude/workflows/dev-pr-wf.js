@@ -424,14 +424,16 @@ const COMPOUND_PR = {
 // commitowal na lokalnym main po \`gh pr merge --delete-branch\` i nie pushowal; nastepny PR wiozl ten commit, a po squashu
 // lokalny main rozjezdzal sie z origin i \`git pull --ff-only\` kroku claude-md dawal STOP.
 const KROK_PUSH = `PUSH: \`git remote\` pusty = push false, pushDetal "brak remote". ciGlownej "w-toku" = push false, pushDetal "CI commitu
-   <SHA> w toku po ~36 min — push wstrzymany, zeby nie anulowac deployu". Inaczej \`git push origin "$(git branch --show-current)"\`; blad = push false i tresc bledu
+   <SHA> w toku po ~36 min — push wstrzymany, zeby nie anulowac deployu". Inaczej \`git push origin "$(git branch --show-current)"\`, a na galezi
+   \`po-merge/<zadanie>\` (kopia repo koordynatora, etap merge) \`git push origin HEAD:<glowna>\`; blad = push false i tresc bledu
    w pushDetal — bez --force i bez innej galezi. Udany push = pushDetal "OK".`
 
 // Push na glowna zaraz po merge'u uruchamia CI od nowa, a CI z `concurrency: cancel-in-progress` anuluje wtedy przebieg (i deploy)
 // commitu merge'a: dashboard PR #104 (commit compoundu) i PR #107 (commit CLAUDE.md), 02.11. Raport podawal „deploy ruszyl”
 // bez sprawdzenia. Etapy po merge'u czekaja wiec na CI czubka glownej i oddaja jego wynik do raportu (POLE_CI_GLOWNEJ).
 const KROK_CI_GLOWNEJ = `CI GLOWNEJ (przed pushem, takze bez commita do wypchniecia): \`git remote\` pusty = ciGlownej "brak-remote".
-   glowna = \`gh repo view --json defaultBranchRef -q .defaultBranchRef.name\`; \`git branch --show-current\` inna = ciGlownej "nie-dotyczy".
+   glowna = \`gh repo view --json defaultBranchRef -q .defaultBranchRef.name\`; \`git branch --show-current\` (galaz \`po-merge/<zadanie>\`
+   w kopii repo koordynatora liczy sie jak glowna) inna = ciGlownej "nie-dotyczy".
    Inaczej \`git fetch origin\`, SHA = \`git rev-parse origin/<glowna>\`, przebiegi = \`gh run list --branch <glowna> --commit <SHA>
    --json databaseId,status,conclusion\`. Pusta lista = \`sleep 30\` i ponownie, najwyzej 4 razy; dalej pusta = "brak-ci". Przebieg ze
    statusem innym niz completed = \`timeout 540 gh run watch <databaseId> --interval 30 > /dev/null\`, najwyzej 4 razy; dalej w toku =
@@ -901,6 +903,15 @@ if (!zadanie) {
 phase('PR')
 
 const KOMENDA_STANU = `node .claude/scripts/pr/stan-pr.mjs`
+
+// Kopia repo koordynatora (punkt 10, .claude/worktrees/<zadanie>): glowna jest otwarta w glownym katalogu, wiec gh nie przelaczy
+// tu na nia po merge'u, a compound i CLAUDE.md musza pushowac na glowna. Merge bez kasowania galezi lokalnej, a kroki po merge'u
+// na tymczasowej galezi z origin/<glowna> z pushem HEAD:<glowna> (KROK_PUSH, KROK_CI_GLOWNEJ, etap claude-md).
+const GALAZ_PO_MERGE = `po-merge/${zadanie}`
+const PO_MERGE_W_KOPII = `KOPIA REPO: gdy \`git rev-parse --git-dir\` rozni sie od \`git rev-parse --git-common-dir\` (kopia koordynatora), zamiast komendy
+wyzej: \`gh pr merge --squash\` (bez --delete-branch: gh nie przelaczy kopii na glowna otwarta w glownym katalogu), po sukcesie
+\`git push origin --delete feature/${zadanie}\` (blad tylko do detalu), \`git fetch origin\` i \`git switch -c ${GALAZ_PO_MERGE} origin/<glowna>\`
+(glowna = \`gh repo view --json defaultBranchRef -q .defaultBranchRef.name\`). zmergowany wynika z \`gh pr merge\`, nie z krokow po nim.`
 
 // ── Etap: start (Faza 0 — bramka wejscia + utworzenie PR) ─────────────────
 
@@ -1437,7 +1448,9 @@ Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
     `Decyzje o merge'u pull requesta zadania "${zadanie}" podjal operator, a warunki bramki zweryfikowal kod orkiestratora
 (mergeable, mergeStateStatus, watki, CI${bezBota ? '' : ', recenzja czubka'}). Nie oceniasz tej decyzji i nie sprawdzasz jej z dokumentami projektu.
 Wykonaj: \`gh pr merge --squash --delete-branch\`. Gdy komenda zwroci blad — NIE probuj innych strategii
-ani \`--admin\`: zwroc zmergowany=false z trescia bledu. Zwroc obiekt zgodny ze schematem.${BLOK_GH}`,
+ani \`--admin\`: zwroc zmergowany=false z trescia bledu.
+${PO_MERGE_W_KOPII}
+Zwroc obiekt zgodny ze schematem.${BLOK_GH}`,
     // Klasa bez CLAUDE.md: agent z dokumentami projektu odmowil merge'a po decyzji operatora (aa-exam PR #48).
     { schema: MERGE_WYNIK, agentType: 'klasa-mechaniczny', label: `pr:merge:${zadanie}` }
   )
@@ -1462,7 +1475,8 @@ nastepny krok, po bramce rozmiaru liczonej w orkiestratorze.
 
 1. GALAZ: glowna = \`gh repo view --json defaultBranchRef -q .defaultBranchRef.name\`; bez remote albo bez gh: main, gdy
    \`git rev-parse --verify --quiet refs/heads/main\` zwraca SHA, inaczej master. naGlownej = false (i koniec, nic nie zmieniaj),
-   gdy \`git branch --show-current\` to inna galaz. Inne zmienione pliki w drzewie nie blokuja, bo commit idzie jawnymi sciezkami: wymien je w uwagi.
+   gdy \`git branch --show-current\` to inna galaz niz glowna i niz ${GALAZ_PO_MERGE} (kopia repo koordynatora po merge'u; tam
+   pull ponizej to \`git pull --ff-only origin <glowna>\`). Inne zmienione pliki w drzewie nie blokuja, bo commit idzie jawnymi sciezkami: wymien je w uwagi.
    Gdy \`git remote\` jest niepusty: \`git pull --ff-only\`; blad = naGlownej false i tresc bledu w uwagi.
 2. PLIK DECYZJI: \`ls docs/decisions/*-${zadanie}.md\`. Brak = plikDecyzji null, prZmergowany = \`gh pr list --state merged --limit 200
    --json headRefName -q '[.[] | select(.headRefName == "feature/${zadanie}" or (.headRefName | startswith("feature/${zadanie}-cz")))] | length'\`
@@ -1617,4 +1631,66 @@ Zwroc obiekt zgodny ze schematem.`,
   return { status: 'OK', etap, ...wynik, propozycjeBramek: bramki, bramkiWdrozone: wdrozone, uwagaIndeksu: wynik.indeks === 'bramka' ? INDEKS_PELNY : '', pushMimoBezPusha: naruszenie }
 }
 
-return { status: 'BLAD', powod: `Nieznany etap "${etap}". Dozwolone: start, stan, decyzja, zbierz, napraw, merge, claude-md, compound.` }
+// ── Etap: main (punkt 10, rownolegle etapy — dociagniecie glownej przed bramka merge'a) ─
+// Dwa zadania ida naraz w kopiach repo; po merge'u pierwszego drugi PR ma testy i CI tylko na swoim kodzie. Ochrona galezi nie
+// wymaga aktualnosci (README CI), wiec skill woła ten etap przed bramka merge'a: glowna z kodem spoza docs/ i CLAUDE.md = merge
+// glownej do galezi zadania (bez rebase'u i force-pusha), typecheck i testy, push, a bramka czeka na CI na kodzie obu zadan.
+// Glowna z samymi commitami dokumentow (compound, CLAUDE.md poprzedniego zadania) nie wymusza kolejnego przebiegu CI.
+const DOCIAGNIECIE = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    status: { type: 'string', enum: ['BEZ-ZMIAN', 'DOCIAGNIETO', 'KONFLIKT', 'STOP'] },
+    glowna: { type: 'string' },
+    plikiKodu: { type: 'array', items: { type: 'string' }, description: 'pliki glownej od punktu rozejscia spoza docs/ i CLAUDE.md' },
+    konflikty: { type: 'array', items: { type: 'string' } },
+    commit: { type: ['string', 'null'] },
+    walidacja: { type: 'string', enum: ['PASS', 'FAIL', 'BRAK-KOMEND', 'nie-dotyczy'] },
+    walidacjaDetal: { type: 'string' },
+    push: { type: 'boolean' },
+    pushDetal: { type: 'string' },
+    powod: { type: 'string' },
+  },
+  required: ['status', 'glowna', 'plikiKodu', 'konflikty', 'commit', 'walidacja', 'walidacjaDetal', 'push', 'pushDetal', 'powod'],
+}
+
+if (etap === 'main') {
+  const d = await agent(
+    `Dociagasz galaz glowna do galezi zadania "${zadanie}" przed bramka merge'a jej pull requesta. Nie mergeujesz PR.
+
+1. Galaz biezaca = \`git branch --show-current\`; inna niz feature/${zadanie} albo niepuste \`git status --porcelain\` = status STOP,
+   powod z nazwa galezi albo lista plikow, nic nie zmieniaj.
+2. glowna = \`gh repo view --json defaultBranchRef -q .defaultBranchRef.name\` (bez gh: main). \`git fetch origin\`.
+   BAZA = \`git merge-base HEAD origin/<glowna>\`; plikiKodu = \`git diff --name-only BAZA origin/<glowna>\` bez sciezek zaczynajacych sie
+   od \`docs/\` i bez \`CLAUDE.md\`. Pusta lista = status BEZ-ZMIAN, walidacja "nie-dotyczy", koniec bez zmian.
+3. \`git merge --no-edit origin/<glowna>\`. Konflikty = \`git diff --name-only --diff-filter=U\`:
+   - wylacznie ${INDEKS_WIEDZY} i ${SUMA_MIGRACJI}: ${SUMA_MIGRACJI} przez \`node .claude/scripts/bramki/bramki.mjs --scal-sume\` (pole \`scalony\`
+     JSON-a; false = jak inny konflikt nizej), ${INDEKS_WIEDZY} przez \`git checkout --theirs -- ${INDEKS_WIEDZY}\` i
+     \`node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz\`; \`git add\` obu, \`git commit --no-edit\`;
+   - inny plik = \`git merge --abort\`, status KONFLIKT z pelna lista konfliktow, koniec bez pusha.
+4. Walidacja na drzewie po merge'u: typecheck i testy wg bloku komend nizej (build tylko, gdy plikiKodu zawieraja package.json albo
+   konfiguracje buildu). walidacjaDetal = komendy i liczby z wyjscia. FAIL = status STOP, powod "testy czerwone po dociagnieciu glownej",
+   commit merge'a zostaje lokalnie, bez pusha.
+5. PASS albo BRAK-KOMEND: \`git commit --amend -m "Merge <glowna> do feature/${zadanie}" -m "Sprawdzono: <komendy i wynik>"\` (sam
+   komunikat commita merge'a, bez zmian w plikach), commit = krotki hash. \`git push origin feature/${zadanie}\` bez --force; blad = push false
+   i tresc w pushDetal, status STOP. Udany = push true, pushDetal "OK", status DOCIAGNIETO.
+
+Pola bez wartosci: konflikty [], commit null, push false, pushDetal "", powod "". Zwroc obiekt zgodny ze schematem.${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
+    { schema: DOCIAGNIECIE, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `pr:main:${zadanie}` }
+  )
+  if (!d) return { status: 'BLAD', etap, powod: 'Dociagniecie glownej zwrocilo null — sprawdz `git status` (merge moze byc w toku) przed ponowieniem.' }
+  const ponow = 'etap main jeszcze raz'
+  if (d.status === 'KONFLIKT') {
+    return { status: 'KONFLIKT', etap, konflikty: d.konflikty, glowna: d.glowna,
+      naprawa: `Merge przerwany, galaz bez zmian. Konflikt z kodem drugiego zadania: rozwiaz go recznie (\`git merge origin/${d.glowna}\`, popraw ${d.konflikty.join(', ')}, testy, commit, push) albo zleć sesji, potem ${ponow}.` }
+  }
+  if (d.status === 'STOP' || (d.status === 'DOCIAGNIETO' && !d.push)) {
+    return { ...d, status: 'STOP', etap, powod: d.powod || d.pushDetal, naprawa: d.walidacja === 'FAIL'
+      ? `Commit merge'a ${d.commit || ''} jest lokalnie: popraw testy na galezi (kod obu zadan razem), commit, potem ${ponow}.`
+      : `Usun przyczyne (${d.powod || d.pushDetal}), potem ${ponow}.` }
+  }
+  log(`/dev-pr main: ${d.status === 'BEZ-ZMIAN' ? 'glowna bez nowego kodu — bez dociagania' : `glowna dociagnieta (${d.plikiKodu.length} plikow kodu), ${d.walidacjaDetal}, commit ${d.commit}`}`)
+  return { status: d.status, etap, glowna: d.glowna, plikiKodu: d.plikiKodu, commit: d.commit, walidacja: d.walidacja, walidacjaDetal: d.walidacjaDetal }
+}
+
+return { status: 'BLAD', powod: `Nieznany etap "${etap}". Dozwolone: start, stan, decyzja, zbierz, napraw, main, merge, claude-md, compound.` }
