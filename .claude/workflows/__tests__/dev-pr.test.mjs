@@ -1282,3 +1282,46 @@ test('punkty 66–67: CI z samym botem nazwane wprost, przerwanie sesji nie zatr
 test('punkt 66: etap merge kaze ustalic ciTylkoBot', () => {
   assert.match(wytnij("if (etap === 'merge') {", 'Zwroc obiekt zgodny ze schematem.'), /ciTylkoBot = true, gdy jedynym checkiem PR jest check bota recenzji \(CodeRabbit\)/)
 })
+
+// ── Punkt 10: rownolegle etapy (dociagniecie glownej, kroki po merge'u w kopii repo) ─
+
+/** @param {Record<string, unknown>} pola */
+const DOCIAGNIECIE = (pola) => ({ status: 'DOCIAGNIETO', glowna: 'main', plikiKodu: ['src/a.ts'], konflikty: [], commit: 'abc1234',
+  walidacja: 'PASS', walidacjaDetal: 'typecheck OK, testy 10/10', push: true, pushDetal: 'OK', powod: '', ...pola })
+
+test('etap main: glowna bez kodu = BEZ-ZMIAN, dociagnieta z PASS i pushem = DOCIAGNIETO, polecenie bez rebase\'u i force-pusha', async () => {
+  const bez = await uruchom({ etap: 'main', zadanie: 'z' }, [DOCIAGNIECIE({ status: 'BEZ-ZMIAN', plikiKodu: [], commit: null, walidacja: 'nie-dotyczy', push: false, pushDetal: '' })])
+  assert.equal(bez.wynik.status, 'BEZ-ZMIAN')
+  const ok = await uruchom({ etap: 'main', zadanie: 'z' }, [DOCIAGNIECIE({})])
+  assert.equal(ok.wynik.status, 'DOCIAGNIETO')
+  assert.equal(ok.wynik.commit, 'abc1234')
+  assert.match(ok.prompty[0], /git merge --no-edit origin\/<glowna>/)
+  assert.match(ok.prompty[0], /bez sciezek zaczynajacych sie\s+od `docs\/` i bez `CLAUDE\.md`/)
+  assert.doesNotMatch(ok.prompty[0], /git rebase|push --force/)
+  assert.match(ok.prompty[0], /bez --force/)
+})
+
+test('etap main: konflikt w kodzie = KONFLIKT z lista i naprawa; testy czerwone albo push odrzucony = STOP', async () => {
+  const k = await uruchom({ etap: 'main', zadanie: 'z' }, [DOCIAGNIECIE({ status: 'KONFLIKT', konflikty: ['src/routes.tsx'], commit: null, walidacja: 'nie-dotyczy', push: false })])
+  assert.equal(k.wynik.status, 'KONFLIKT')
+  assert.deepEqual(k.wynik.konflikty, ['src/routes.tsx'])
+  assert.match(k.wynik.naprawa, /src\/routes\.tsx/)
+  const fail = await uruchom({ etap: 'main', zadanie: 'z' }, [DOCIAGNIECIE({ status: 'STOP', walidacja: 'FAIL', push: false, powod: 'testy czerwone po dociagnieciu glownej' })])
+  assert.equal(fail.wynik.status, 'STOP')
+  assert.match(fail.wynik.naprawa, /popraw testy/)
+  const push = await uruchom({ etap: 'main', zadanie: 'z' }, [DOCIAGNIECIE({ push: false, pushDetal: 'rejected' })])
+  assert.equal(push.wynik.status, 'STOP')
+  assert.equal(push.wynik.powod, 'rejected')
+  const nul = await uruchom({ etap: 'main', zadanie: 'z' }, [null])
+  assert.equal(nul.wynik.status, 'BLAD')
+})
+
+test('kopia repo koordynatora: merge bez kasowania galezi lokalnej, kroki po merge\'u na po-merge/<zadanie> z pushem HEAD:<glowna>', async () => {
+  const stan = JSON.stringify({ ...STAN_PR, watki: [], liczniki: { otwarty: 0, rozstrzygniety: 0, 'naprawiony-czeka-na-bota': 0 } })
+  const m = await uruchom({ etap: 'merge', zadanie: 'z', auto: true }, [{ ...MERGE_CZYSTY, stanPr: stan }, { zmergowany: true, detal: 'ok' }])
+  assert.match(m.prompty[1], /git rev-parse --git-common-dir/)
+  assert.match(m.prompty[1], /`gh pr merge --squash` \(bez --delete-branch/)
+  assert.match(m.prompty[1], /git switch -c po-merge\/z origin\/<glowna>/)
+  assert.ok(zrodlo.includes('(kopia repo koordynatora, etap merge) \\`git push origin HEAD:<glowna>\\`'))
+  assert.match(zrodlo, /inna galaz niz glowna i niz \$\{GALAZ_PO_MERGE\}/)
+})

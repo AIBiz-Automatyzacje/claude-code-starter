@@ -346,7 +346,7 @@ Po zielonym `sprawdz`, przed przeglądem spójności. Przegląd trwa kilka tur i
 1. `git status --short --untracked-files=all` i podział pozycji:
    - **(a) artefakty planowania** pod `docs/plans/`, `docs/operator/`, `docs/brainstorms/` — stan oczekiwany; to one idą do commitu roboczego (`git checkout -b` przenosi je na nowy branch, więc plan ląduje na `feature/<zadanie>`, nie na `main`);
    - **(b) każda inna pozycja** (kod, `e2e/`, `.env*`, `package.json`, inne docs) → stop i pytanie: zacommitować te pliki na bieżącym branchu, schować je (`git stash push -u -- <ścieżki z (b)>` — gołe `git stash` nie chowa nieśledzonych, a `-u` bez ścieżek schowałby też plan) albo przerwać. Ścieżek z (a) nie stashujesz i nie commitujesz na `main`.
-2. Branch: `git branch --show-current` = `feature/<zadanie>` → zostajesz; `git branch --list feature/<zadanie>` niepuste → najpierw sprawdź, czy to nie gałąź zakończonego zadania o tym samym slugu (`git merge-base --is-ancestor feature/<zadanie> main` albo istniejące `docs/completed/<zadanie>/`) — wtedy zapytaj o inną nazwę zadania; inaczej `git checkout feature/<zadanie>`; brak gałęzi → `git checkout -b feature/<zadanie>` z `main` albo `develop` (z innego brancha — zapytaj).
+2. Branch: `git branch --show-current` = `feature/<zadanie>` → zostajesz; `git branch --list feature/<zadanie>` niepuste → najpierw sprawdź, czy to nie gałąź zakończonego zadania o tym samym slugu (`git merge-base --is-ancestor feature/<zadanie> main` albo istniejące `docs/completed/<zadanie>/`) — wtedy zapytaj o inną nazwę zadania; inaczej `git checkout feature/<zadanie>`; brak gałęzi → `git checkout -b feature/<zadanie>` z `main` albo `develop` (z innego brancha — zapytaj). Bieżąca gałąź to `feature/<inne zadanie>` w toku (np. zaraz po planie poprzedniego etapu) → nie pytasz: `git switch main` (nieśledzone pliki planu przechodzą razem z tobą), potem `git checkout -b feature/<zadanie>`. Plan powstaje od głównej i nie korzysta z kodu tamtej gałęzi, bo tylko wtedy oba zadania mogą iść równolegle (6.7, „Równoległość”).
 3. Commit roboczy: `git add` dokładnie ścieżek z punktu 1 (a), bez `git add -A` i bez całego `docs/plans/`: plan techniczny, `docs/plans/<feature-slug>-figma/`, `docs/plans/<feature-slug>-badania/`, checklista z `operator_prep:` (dokładna ścieżka z frontmattera), zmieniony dokument źródłowy, `docs/operator/odlozone.md` (gdy zmieniło go 0.3 albo podział zadania). Wiadomość: `docs: plan roboczy <zadanie>`. Zadanie w toku (istnieje `docs/active/<zadanie>/`) → przed commitem uruchom `plan.mjs odswiez docs/active/<zadanie> --zapisz` i dołącz ten katalog do commitu: skrypt porównuje plan z `HEAD`, więc zmiana zacommitowana bez niego nie trafi do pliku zadań.
 
 #### 6.2b Przegląd spójności planu
@@ -373,6 +373,10 @@ Wykonaj według `references/przeglad-i-zadanie.md`.
 
 Wykonaj według `references/przeglad-i-zadanie.md` (`plan.mjs gotowosc`).
 
+#### 6.6b Równoległość
+
+Wykonaj według `references/przeglad-i-zadanie.md` (`rownolegle.mjs w-toku` i `sprawdz`).
+
 #### 6.7 Handoff
 
 Wykonaj według `references/przeglad-i-zadanie.md`, razem z formatem wyjściowym.
@@ -380,11 +384,11 @@ Wykonaj według `references/przeglad-i-zadanie.md`, razem z formatem wyjściowym
 ## Referencje
 
 - `references/szablon-planu.md` — szablon planu z przykładową IU (Faza 4)
-- `references/przeglad-i-zadanie.md` — kroki 6.2b–6.7: przegląd spójności, pliki zadania, commit, bramka gotowości, handoff; czyta go też nowa sesja, której przekazano przegląd
+- `references/przeglad-i-zadanie.md` — kroki 6.2b–6.7: przegląd spójności, pliki zadania, commit, bramka gotowości, równoległość, handoff; czyta go też nowa sesja, której przekazano przegląd
 - `references/podzial-zadania.md` — cięcie na dwa zadania, zapis szkicu drugiego i jego planowanie (0.2, 0.6, 3.3)
 - `references/mapa-kodu.md` — format mapy kodu; czyta go agent badawczy z 1.1, nie ta sesja
 - `references/kontekst-designerski.md` — kroki B–F kontekstu designerskiego (1.6)
 - `references/przygotowanie-operatora.md` — kategorie, delta wobec `/dev-prep`, szablon checklisty (3.7, 5.2b)
 - `references/stack.md` — fragmenty stacku dla planowania (przykłady do 3.7); routing builderów i scenariusze E2E: `.claude/stack/buildery.md`, `.claude/stack/plan-e2e.md`
-- `.claude/scripts/plan/plan.mjs` — nagłówek pliku opisuje polecenia i kody wyjścia
+- `.claude/scripts/plan/plan.mjs` i `.claude/scripts/rownolegle/rownolegle.mjs` — nagłówki plików opisują polecenia i kody wyjścia
 - Konsumenci `docs/active/`: `.claude/workflows/dev-autopilot-wf.js`, `dev-docs-execute-wf.js`, `dev-docs-review-wf.js`, `dev-docs-complete-wf.js` — kontrakt pilnuje `.claude/workflows/__tests__/kontrakt-docs-active.test.mjs`
