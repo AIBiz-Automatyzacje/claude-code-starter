@@ -53,13 +53,6 @@ Całość jest zestrojona pod stack **React 19 + TypeScript + Supabase + Vite + 
    Bot recenzji (CodeRabbit, konfiguruje go `/coderabbit-setup`) jest opcjonalny: `/dev-pr --bez-bota` prowadzi PR do merge'a bez niego
    (PR, CI, krótkie review zmian po archiwizacji, merge).
 
-**Dwa etapy naraz.** Gdy dwa zaplanowane etapy nie dotykają tych samych plików, `/dev-plan` mówi to w handoffie, a
-`/dev-koordynator start <A> <B>` w sesji w głównym katalogu projektu zakłada im kopie repo (`.claude/worktrees/<zadanie>`)
-i uruchamia dwa autopiloty w tle (podgląd: `claude agents`). `/dev-koordynator stan` pokazuje oba w jednej tabeli i mówi,
-który etap jest gotowy do smoke'u. Smoke i merge robisz po kolei; `/dev-pr` drugiego etapu przed merge'em dociąga główną
-i czeka na CI na kodzie obu etapów. Warunki: CI w projekcie, najwyżej dwa autopiloty, migracje albo scenariusze `[E2E]`
-ma najwyżej jeden etap z pary.
-
 Szczegóły każdego kroku są w plikach skilli (`.claude/skills/<nazwa>/SKILL.md`) i workflowów (`.claude/workflows/`).
 
 ## Instalacja

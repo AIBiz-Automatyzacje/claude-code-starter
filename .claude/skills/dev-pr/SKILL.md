@@ -68,7 +68,7 @@ CodeRabbit jest opcjonalny: zmienia tylko to, kto recenzuje PR jako pierwszy. Pr
 - **Krok 1** idzie jak zwykle: czyste drzewo, zmiany po archiwizacji, P3 z realnym scenariuszem, zgoda na wysłanie, krótkie
   review. Krótkie review jest tu jedynym review zmian po archiwizacji; każda faza przeszła własne review w autopilocie.
 - **Kroki 2–5 pomijasz**: nie czekasz na bota i nie wołasz etapów `zbierz`, `napraw` ani `decyzja`. Tur nie ma.
-- **Krok 6, merge**: najpierw etap `main` (dociągnięcie głównej, jak w kroku 6), potem etap `merge` z `bezBota: true`. Warunki: `mergeable = MERGEABLE`, `mergeStateStatus = CLEAN`, zero otwartych
+- **Krok 6, merge**: etap `merge` z `bezBota: true`. Warunki: `mergeable = MERGEABLE`, `mergeStateStatus = CLEAN`, zero otwartych
   wątków (recenzja człowieka na GitHubie też je tworzy), CI zielone i PR ma choć jeden check CI. `niespelnione` z warunkiem
   „CI istnieje albo zgoda operatora (tryb bez bota)” → `AskUserQuestion` w każdym trybie, także autonomicznym: „PR nie ma CI ani
   recenzji bota, więc przed merge'em nie sprawdziło go nic poza naszym pipeline'em. Mergować?” z opcjami „Merguj” (ten sam
@@ -325,27 +325,6 @@ kolejnej naprawy: `zbierz` i krok 6 (uwagi trafiają do raportu i `odlozone`).
 
 ### 6. Domknięcie
 
-**Dociągnięcie głównej** (przed każdym pierwszym wywołaniem bramki merge'a w tej sesji, także w trybie bez bota). Główna mogła
-dostać kod innego zadania, które szło równolegle (`/dev-koordynator`), a ochrona gałęzi nie wymaga aktualności PR-a:
-
-```
-Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js", args: {etap: "main", zadanie}})
-```
-
-- `BEZ-ZMIAN` → główna nie ma nowego kodu (najwyżej dokumenty), idziesz do bramki.
-- `DOCIAGNIETO` → główna jest w gałęzi, testy przeszły lokalnie (`walidacjaDetal`), push poszedł. CI i bot oceniają teraz kod obu
-  zadań razem: czekasz jak po pushu tury (krok 2, przy `--bez-bota` tylko na CI), potem bramka. W raporcie linia
-  „Główna: dociągnięta (<N> plików kodu), <walidacjaDetal>”.
-- `KONFLIKT` → merge przerwany, gałąź bez zmian. Pokaż `konflikty` i `naprawa` i zapytaj operatora przez `AskUserQuestion`:
-  „Rozwiąż konflikt w tej sesji” (rozwiązujesz z zachowaniem zachowania obu zadań, testy, commit ze stemplem, push, etap `main`
-  jeszcze raz) albo „Rozwiążę sam” (raport, koniec). Merge'a z konfliktem nie robisz.
-- `STOP` → wypisz `powod` i `naprawa`, koniec.
-
-**Kopia repo koordynatora.** W kopii (`.claude/worktrees/<zadanie>`) etap `merge` scala bez kasowania gałęzi lokalnej i przełącza
-kopię na tymczasową gałąź `po-merge/<zadanie>` z najnowszej głównej, a compound i krok CLAUDE.md pushują z niej na główną
-(`HEAD:<główna>`). Nic nie robisz inaczej; po raporcie końcowym przypominasz operatorowi `/dev-koordynator sprzataj` w sesji
-koordynatora.
-
 **Bramka merge'a** (JS liczy warunki, nie Ty):
 
 ```
@@ -509,7 +488,7 @@ reviewerów" to informacja; brak sekcji to luka, której operator nie zauważy.
 ## Referencje kontekstowe
 
 - `.claude/scripts/pr/stan-pr.mjs` — tury, decyzje o wątkach i recenzja czubka z PR; `.claude/scripts/pr/kontrakt-bota.mjs` — kontrakt `.coderabbit.yaml`
-- `.claude/workflows/dev-pr-wf.js` — mechanika; etapy `start` / `stan` / `decyzja` / `zbierz` / `napraw` / `main` / `merge` / `claude-md` / `compound`
+- `.claude/workflows/dev-pr-wf.js` — mechanika; etapy `start` / `stan` / `decyzja` / `zbierz` / `napraw` / `merge` / `claude-md` / `compound`
 - `.claude/rules/coding-rules.md` i `.claude/rules/stack.md` — reguły kodu i mechanizmy stacku, których naprawy muszą przestrzegać
 - `.claude/skills/dev-compound/SKILL.md` — procedura bazy wiedzy używana przez etap `compound`
 - `.coderabbit.yaml` w repo projektu — gdy ma `auto_incremental_review: true`, każda tura poprawek

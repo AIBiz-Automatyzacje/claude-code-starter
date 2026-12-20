@@ -28,19 +28,15 @@ przy niskim koszcie, na końcu te, które wymagają, żeby poprzednie już dzia�
 | 6 | Skuteczność recenzentów w telemetrii | Review liczy dla każdej osi, ile uwag P1/P2 zgłosiła, ile obroniło się przed sceptykiem, ile obalił i ile obniżył. Fix zwraca numery uwag, które zostały otwarte, więc autopilot liczy naprawione per oś. Skan PR przypisuje wątki bota do osi: błąd w kodzie buildu, którego oś nie zgłosiła, to „przepuszczone”, a wątek przy zarzucie obalonym przez sceptyka to błąd sceptyka. Raport telemetrii (sekcja 4) ma zestawienie per oś i wiersz sceptyka. Liczby pojawią się dla faz i PR-ów po tej zmianie. |
 | 5 | Testy własności | Nowy typ scenariusza `[Własność]`: jedno zdanie reguły dla każdego wejścia, przy migracji danych w wersji różnicowej (stara i nowa wersja dają ten sam wynik). `plan.mjs sprawdz` daje uwagę przy IU z pieniędzmi, uprawnieniami, migracją danych albo parsowaniem i datami bez `[Własność]`, wymaga pliku testu i fast-check w projekcie (albo wiersza `package.json` w IU). Builder pisze test na fast-check razem z kodem, a recenzent testów zgłasza P2 przy braku testu, generatorze bez granic albo obniżonej liczbie przebiegów. |
 
-## Zrobione (PR z 20.12.2026, gałąź `claude/project-thread-hwbewi`)
-
-| Nr | Co | Jak działa |
-|---|---|---|
-| 10, krok 1 | Dwa etapy naraz z koordynatorem | Skrypt `.claude/scripts/rownolegle/rownolegle.mjs` liczy z tabel „Pliki” dwóch planów, czy zadania mogą iść razem (wspólne pliki poza punktami styku, migracje albo `[E2E]` w obu, zależności w obu, brak CI, wspólne commity gałęzi = po kolei). `/dev-plan` podaje werdykt w handoffie. `/dev-koordynator` zakłada kopie repo `.claude/worktrees/<zadanie>`, uruchamia autopiloty w tle (`claude --bg`), zbiera stan i sprząta. `/dev-pr` przed merge'em dociąga główną (etap `main`), a w kopii repo robi kroki po merge'u na gałęzi `po-merge/<zadanie>`. Projekt: `docs/plans/2026-12-20-rownolegle-etapy-KROK1-PROJEKT.md`. |
-
 ## Do zrobienia, w kolejności
 
 1. **Decyzja o trybie „blokada” testów na koniec odpowiedzi** (ok. 3.01.2027). Po dwóch tygodniach obserwacji:
    `node .claude/hooks/stop-testy.mjs --podsumowanie` w projektach. Gdy testy rzadko padają bez powodu, w `.claude/projekt.json`
    ustawiasz `"testyNaKoniec": "blokada"`. To domknięcie punktu 3, nie nowa praca.
-2. **Punkt 10, krok 2: dwa etapy z E2E naraz.** Osobny port i osobna baza e2e na kopię repo. Po próbie kroku 1 na co najmniej
-   dwóch parach w prawdziwym projekcie (opis w `docs/plans/2026-12-20-rownolegle-etapy-KROK1-PROJEKT.md`).
+2. **Punkt 10: kilka zadań naraz — odłożony.** Krok 1 (koordynator, dwa etapy w osobnych kopiach repo) był w main
+   w PR #12 i został wycięty 20.12.2026: plan powstaje zawsze dla jednego etapu, a plan następnego zwykle wymaga
+   wykonanego poprzedniego, więc para gotowych planów w praktyce się nie zdarza. Kod i projekt leżą na gałęzi
+   `claude/archiwum-rownolegle-etapy`, do wzięcia, gdy znajdzie się zastosowanie (np. dwa tory w obrębie jednego etapu).
 
 ## Co musisz pamiętać jako operator
 

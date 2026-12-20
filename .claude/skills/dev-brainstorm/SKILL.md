@@ -289,13 +289,6 @@ Dla bardzo małych docs z 1-3 prostymi wymaganiami, zwykłe bullet pointy są ak
 
 Gdy praca jest prosta, łącz sekcje zamiast je nadmuchiwać. Krótki requirements doc jest lepszy od rozdętego.
 
-**Dokument z etapami** (MVP, roadmapa, kilka etapów dowożonych osobno): każdy etap dostaje pod nagłówkiem linię
-`**Zależy od:** E1, E3` (albo `**Zależy od:** —`), bo `/dev-prep` sprawdza z niej stan poprzednich etapów. Etap zależy od innego,
-gdy potrzebuje jego tabel, ekranów, funkcji albo danych, a nie tylko dlatego, że stoi dalej na liście. Pod listą etapów dodaj
-sekcję `## Kolejność etapów`: grupy etapów, które mogą iść naraz (wszystkie ich zależności są w grupach wcześniejszych), np.
-`1. E1` / `2. E2, E3` / `3. E4, E5` / `4. E6`. To podpowiedź dla operatora: dwa etapy z jednej grupy może puścić równolegle
-(`/dev-koordynator`), a ostateczny werdykt daje skrypt po napisaniu obu planów, bo dopiero plan zna pliki.
-
 Przed finalizacją sprawdź:
 - Co planowanie musiałoby jeszcze wymyślić gdyby ten brainstorm się teraz skończył?
 - Czy jakieś wymagania zależą od czegoś uznanego za out of scope?

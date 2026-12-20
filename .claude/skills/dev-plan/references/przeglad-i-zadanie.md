@@ -73,20 +73,6 @@ Wynik ma dziewięć pozycji, każdą wypisujesz w handoffie:
 
 Czerwona pozycja usuwana w tej sesji (odhaczenie checklisty, opt-out, `.gitignore` po setupie e2e) zmienia śledzone pliki: zacommituj je jawnymi ścieżkami (`git add <ścieżki> && git commit -m "docs(<zadanie>): przygotowanie operatora"`) i uruchom `gotowosc` ponownie. Autopilota nie uruchamiasz przy czerwonej bramce.
 
-#### 6.6b Równoległość
-
-Sprawdzasz, czy to zadanie może iść naraz z innym zadaniem w toku (punkt 10, krok 1: najwyżej dwa autopiloty, każdy w swojej kopii repo):
-
-```bash
-node .claude/scripts/rownolegle/rownolegle.mjs w-toku <zadanie>
-node .claude/scripts/rownolegle/rownolegle.mjs sprawdz <inne zadanie> <zadanie>   # dla każdego zadania z listy
-```
-
-Werdykt liczy skrypt z tabel „Pliki” obu planów: wspólny plik (poza punktami styku z `.claude/projekt.json`, `rownolegle.styki`), migracje albo `[E2E]` w obu zadaniach, zmiany zależności w obu, brak CI w projekcie albo wspólne commity gałęzi spoza głównej dają „po kolei”. Każdy `powody[]` wypisujesz w handoffie prostym językiem. Pusta lista `w-toku` = linii „Równolegle” w handoffie nie ma.
-
-- **Razem** (`razem: true`) → `➡️ Następny krok` proponuje dwie drogi: równolegle przez koordynatora (`/dev-koordynator start <inne zadanie> <zadanie>` w sesji w głównym katalogu projektu) albo po kolei jak dotąd. Przy drodze równoległej autopilota w tej sesji nie uruchamiasz: na koniec przełączasz główny katalog na główną gałąź (`git switch main`), bo gałęzi otwartej tutaj nie da się otworzyć w kopii repo. `pelneMiejsce` (zadanie z migracjami albo `[E2E]`) podajesz w linii „Równolegle”.
-- **Po kolei** → autopilot tego zadania rusza dopiero po merge'u tamtego. Gdy jedynym powodem jest wspólny plik, podajesz go i proponujesz przeniesienie wspólnej zmiany do jednego z zadań albo wpis punktu styku w `.claude/projekt.json` (plik, do którego oba zadania tylko dopisują, np. trasy albo menu).
-
 #### 6.7 Handoff
 
 Wypisz wynik w formacie poniżej. Gdy bramka jest zielona i użytkownik wybiera start, uruchom autopilota narzędziem `Workflow` w tej sesji — chyba że ta sesja zmieniła `.claude/`.
@@ -110,7 +96,6 @@ Start to osobna wiadomość z samym poleceniem startu. Wiadomość, która uruch
    - <X> checkboxów impl., <Y> Test:, <Z> Weryfikacja:, <E> [E2E], <M> operator
 📝 Commit: docs: inicjalizacja planu dla <zadanie>
 🔎 Uwagi skryptu: <lista albo brak>
-🔀 Równolegle (tylko przy zadaniach w toku): <z <inne zadanie>: razem, pełne miejsce: <zadanie albo brak> / po kolei: <powody>>
 ✂️ Drugie zadanie (tylko gdy istnieje szkic z podziału): <nazwa> — po zakończeniu tego zadania, w nowej sesji: /dev-plan docs/plans/<feature-slug>-badania/drugie-zadanie.md
 
 🚦 Bramka gotowości (plan.mjs gotowosc):
