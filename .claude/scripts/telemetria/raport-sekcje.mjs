@@ -396,3 +396,87 @@ export function findingiPerOs(fazy) {
   }
   return perOs
 }
+
+// Punkt 6 listy testow: os bota (OSIE_UWAG w dev-pr-wf.js) -> os reviewera pipeline'u; `brak` (bot spoza osi) nie ma reviewera.
+const OS_REVIEWERA = new Map([['spec', 'spec-compliance'], ['test', 'test-coverage']])
+// Kubelki ucieczek liczone przy osi: `nowy` = blad w kodzie buildu, ktorego os nie zglosila; `review-P1P2` = os zglosila,
+// a bot znalazl to samo po fixie; `obalone-sceptyk` = os zglosila, a sceptyk obalil zarzut.
+/** @type {Map<string, 'przepuszczone' | 'wrocily' | 'obalone_u_bota'>} */
+const UCIECZKI_OSI = new Map([['nowy', 'przepuszczone'], ['review-P1P2', 'wrocily'], ['obalone-sceptyk', 'obalone_u_bota']])
+
+/**
+ * @typedef {{ os: string, zgloszone: number, obronione: number, obalone: number, obnizone: number, bez_glosow: number,
+ *   do_naprawy: number, naprawione: number, przepuszczone: number, wrocily: number, obalone_u_bota: number,
+ *   fazy_z_danymi: number, fazy_z_fixem: number }} SkutecznoscOsi
+ */
+
+/**
+ * Skutecznosc recenzentow (punkt 6 listy testow) per os review: ile uwag zglosila, ile obronilo sie przed sceptykiem,
+ * ile naprawil fix i ile bledow przepuscila (bot znalazl je potem na PR w kodzie buildu). Do tego wiersz sceptyka:
+ * ile zarzutow obalil i ile z nich bot zglosil pozniej. Watek bota liczony raz na zadanie, kubelek z pierwszej wersji (jak ucieczkiBota).
+ * @param {Rekord[]} fazy
+ * @param {Rekord[]} runy
+ * @returns {{ osie: SkutecznoscOsi[], sceptyk: { obalone: number, obalone_u_bota: number } }}
+ */
+export function skutecznoscRecenzentow(fazy, runy) {
+  /** @type {Map<string, SkutecznoscOsi>} */
+  const perOs = new Map()
+  /** @param {string} os */
+  const wiersz = (os) => {
+    let w = perOs.get(os)
+    if (!w) {
+      w = { os, zgloszone: 0, obronione: 0, obalone: 0, obnizone: 0, bez_glosow: 0, do_naprawy: 0, naprawione: 0,
+        przepuszczone: 0, wrocily: 0, obalone_u_bota: 0, fazy_z_danymi: 0, fazy_z_fixem: 0 }
+      perOs.set(os, w)
+    }
+    return w
+  }
+  for (const f of fazy) {
+    for (const [os, v] of Object.entries(obiekt(f.osie))) {
+      const d = obiekt(v)
+      const w = wiersz(os)
+      if (liczba(d.zgloszone) !== null) {
+        w.fazy_z_danymi++
+        w.zgloszone += liczba(d.zgloszone) ?? 0
+        w.obronione += liczba(d.obronione) ?? 0
+        w.obalone += liczba(d.obalone) ?? 0
+        w.obnizone += liczba(d.obnizone) ?? 0
+        w.bez_glosow += liczba(d.bez_glosow) ?? 0
+      }
+      if (liczba(d.do_naprawy) !== null) {
+        w.fazy_z_fixem++
+        w.do_naprawy += liczba(d.do_naprawy) ?? 0
+        w.naprawione += liczba(d.naprawione) ?? 0
+      }
+    }
+  }
+  /** @type {Map<string, Map<string, { os: string | null, kubelek: string | null }>>} */
+  const watkiZadan = new Map()
+  for (const r of [...runy].sort((a, b) => String(a.start ?? '').localeCompare(String(b.start ?? '')))) {
+    const pr = obiekt(r.pr)
+    if (!Array.isArray(pr.klasy) || typeof r.zadanie !== 'string') continue
+    const watki = watkiZadan.get(r.zadanie) ?? new Map()
+    for (const k of pr.klasy.map(obiekt)) {
+      if (typeof k.id !== 'string') continue
+      const kubelek = obiekt(k.ucieczka).kubelek
+      const dotad = watki.get(k.id)
+      watki.set(k.id, {
+        os: typeof k.os === 'string' ? k.os : null,
+        kubelek: dotad?.kubelek ?? (typeof kubelek === 'string' ? kubelek : null),
+      })
+    }
+    watkiZadan.set(r.zadanie, watki)
+  }
+  let obaloneUBota = 0
+  for (const watki of watkiZadan.values()) {
+    for (const { os, kubelek } of watki.values()) {
+      const pole = kubelek ? UCIECZKI_OSI.get(kubelek) : undefined
+      if (!pole) continue
+      if (pole === 'obalone_u_bota') obaloneUBota++
+      if (!os || os === 'brak') continue
+      wiersz(OS_REVIEWERA.get(os) ?? os)[pole]++
+    }
+  }
+  const osie = [...perOs.values()].sort((a, b) => a.os.localeCompare(b.os))
+  return { osie, sceptyk: { obalone: osie.reduce((s, w) => s + w.obalone, 0), obalone_u_bota: obaloneUBota } }
+}

@@ -155,6 +155,23 @@ const METRYKI_FAZY = {
           },
         },
         tiery: { type: ['object', 'null'], additionalProperties: { type: ['string', 'null'] }, description: 'tier rozumowania per rola (plan B4)' },
+        // Punkt 6 listy testow: bilans sceptyka per os reviewera -> telemetria `faza.osie`. Poza required: stany sprzed punktu 6.
+        osie: {
+          type: ['object', 'null'],
+          additionalProperties: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              zgloszone: { type: 'integer', description: 'findingi P1/P2 osi po dedupie (do sceptyka i E2E testera bez sceptyka)' },
+              obronione: { type: 'integer', description: 'potwierdzone przez sceptyka (takze z waga obnizona)' },
+              obalone: { type: 'integer', description: 'obalone dowodem sceptyka' },
+              obnizone: { type: 'integer', description: 'czesc obronionych z waga obnizona o stopien' },
+              bezGlosow: { type: 'integer', description: 'sceptyk nie oddal werdyktu' },
+              bezSceptyka: { type: 'integer', description: 'E2E testera — nie ida do verify' },
+            },
+          },
+          description: 'skutecznosc osi review: per os reviewera',
+        },
       },
       required: ['pominieci', 'znalezione', 'poDedupJs', 'poDedupSem', 'weryfikowane', 'obalone'],
     },
@@ -544,6 +561,9 @@ const FIX_RESULT = {
     walidacjaPrzyczyna: { type: 'string', description: 'przy NIE-URUCHOMIONO: co zablokowalo i ktore komendy zostaly do uruchomienia' },
     commity: { type: 'array', items: { type: 'string' }, description: 'hashe commitow utworzonych w tym przebiegu — zakres kontroli fixa' },
     nienaprawione: { type: 'array', items: { type: 'string' } },
+    // Punkt 6 listy testow: numery `nr` findingow z listy fixa, ktorych przebieg nie zamknal — JS liczy z nich naprawione per os reviewera.
+    // Poza required: wyniki sprzed punktu 6 i tura poprawkowa (jej lista nie ma numerow).
+    zostaly: { type: 'array', items: { type: 'integer' }, description: 'nr findingow z listy, ktore zostaja otwarte: P1 nierozwiazane, P2 do known-issues, OPERATOR; zamkniete jako nieaktualne i przeniesione na reczne nie wchodza' },
     nierozwiazaneP1: { type: 'integer', description: 'P1 ktorych fix NIE zamknal (krytyczne -> STOP)' },
     nierozwiazaneP2: { type: 'integer', description: 'P2 przeniesione do known-issues (graceful)' },
     // Guard plikow binarnych (run team-os-onboarding-instalatory, 2026-07-26): fix wpisal do
@@ -856,6 +876,21 @@ do domkniecia zadania i do smoke'u operatora. Pozostale sekcje pliku, w tym "## 
 Plik zadan czytaja kolejne fazy, a pelna tresc findingow jest w raporcie review — w pliku zadan wystarczy slad cyklu fix.`
 }
 
+// Naprawione per os reviewera z listy fixa i zostaly[] wyniku. Finding bez osi (E2E z przerwanego review, stan sprzed punktu 4) idzie
+// pod `bez-osi`. Wynik bez zostaly[] (agent sprzed punktu 6 albo pominal pole) = null: brak danych, nie „wszystko naprawione”.
+function naprawionePerOs(otwarteFindingi, zostaly) {
+  if (!Array.isArray(zostaly)) return null
+  const otwarte = new Set(zostaly)
+  const perOs = {}
+  // Numer `nr` = pozycja na liscie fixa od 1, ten sam, ktory fixPrompt dopisuje do findingu.
+  for (const [i, f] of (otwarteFindingi || []).entries()) {
+    const s = (perOs[typeof f.os === 'string' && f.os ? f.os : 'bez-osi'] ??= { doNaprawy: 0, naprawione: 0 })
+    s.doNaprawy++
+    if (!otwarte.has(i + 1)) s.naprawione++
+  }
+  return perOs
+}
+
 function fixPrompt(sciezka, numerFazy, otwarteFindingi, srodowiskoE2E) {
   // Usterka szerokosci okna (przeglad w testerze E2E) nie ma scenariusza [E2E], wiec ma wlasne reguly sprawdzenia i zamkniecia. Blok
   // tylko przy takim findingu: wariant stacku bez przegladu go nie dostaje.
@@ -885,7 +920,11 @@ Folder zadania: ${sciezka}
 Numer fazy: ${numerFazy}
 
 OTWARTE FINDINGI DO NAPRAWY (lista autorytatywna — przekazana przez orkiestratora):
-${JSON.stringify(otwarteFindingi, null, 2)}
+${JSON.stringify((otwarteFindingi || []).map((f, i) => ({ nr: i + 1, ...f })), null, 2)}
+
+Kazdy finding ma numer \`nr\`. W polu zostaly[] wyniku podajesz numery findingow, ktore po tym przebiegu zostaja otwarte: P1 nierozwiazane,
+P2 przeniesione do known-issues i pozycje wpisane do nienaprawione[] z prefiksem OPERATOR. Finding naprawiony, zamkniety jako nieaktualny
+albo przeniesiony na reczne poleceniem e2e.mjs manual nie trafia do zostaly[]. Z tej listy orkiestrator liczy, ile uwag kazdej osi review naprawiono.
 
 FINDINGI Z PREFIKSEM "[z przerwanego review tej fazy — potwierdz, czy nadal aktualny]": to findingi
 z POPRZEDNIEGO podejscia do tej fazy, ktore zatrzymalo sie na awarii srodowiska (nie na jakosci kodu).
@@ -1795,6 +1834,8 @@ function skrotPrzebiegu(p) {
         }
       : null,
     tiery: p.tiery || null,
+    // Punkt 6: bilans sceptyka per os; null = przebieg sprzed punktu 6.
+    osie: p.osie && typeof p.osie === 'object' ? p.osie : null,
   }
 }
 
@@ -2451,7 +2492,7 @@ for (const numerFazy of kolejka) {
       return await stopRun({ ...stopBrakOdpowiedzi(`fix fazy ${numerFazy} zwrocil null`, sciezka), faza: numerFazy, raporty })
     }
     cykle = 1
-    fixInfo = { naprawione: fix.naprawione, nierozwiazaneP2: fix.nierozwiazaneP2 }
+    fixInfo = { naprawione: fix.naprawione, nierozwiazaneP2: fix.nierozwiazaneP2, perOs: naprawionePerOs(faza.otwarteFindingi, fix.zostaly) }
     log(`Fix fazy ${numerFazy}: naprawiono ${fix.naprawione}, nierozwiazane P1=${fix.nierozwiazaneP1} P2=${fix.nierozwiazaneP2}, walidacja ${fix.walidacja}`)
     if (fix.serwerE2e === 'martwy') {
       srodowiskoE2E = 'martwe'

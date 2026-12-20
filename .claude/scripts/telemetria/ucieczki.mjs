@@ -9,10 +9,14 @@ import { join } from 'node:path'
 import { blameLinii, czasArchiwum } from './git.mjs'
 
 // Kolejnosc kubelkow w raporcie: najpierw to, co pipeline juz widzial, na koncu nieustalone.
-export const KUBELKI = ['review-P3', 'review-P1P2', 'kod-fixa', 'kod-tury-PR', 'kod-smoke', 'nowy', 'sprzed-zadania', 'nieustalone']
+// `obalone-sceptyk` (punkt 6 listy testow): review mialo zarzut, a sceptyk obalil go dowodem — blad przepuscil sceptyk, nie os.
+export const KUBELKI = ['review-P3', 'review-P1P2', 'obalone-sceptyk', 'kod-fixa', 'kod-tury-PR', 'kod-smoke', 'nowy', 'sprzed-zadania', 'nieustalone']
 // Linie dryfuja miedzy review fazy a PR (analiza etapu 5: przesuniecia do 8 linii przy tej samej poprawce).
 const OKNO_LINII = 10
 const NAGLOWEK_REVIEW = /^### (P[123]) · \w+ · `([^`:]+):(\d+)`/
+// Sekcja „## Obalone przez verify” raportu review: `- [P2/KOD] plik:linia — opis · obalone: … (zrodlo: correctness)`.
+const SEKCJA_OBALONYCH = /^## Obalone przez verify/
+const WPIS_OBALONY = /^- \[(P[123])\/\w+\] ([^\s:]+):(\d+) .*\(zrodlo: ([\w-]+)\)\s*$/
 const WPIS_KNOWN_ISSUES = /^- \S+ \[(P[123])(?:\/([\w-]+))?\] ([^\s:]+):(\d+)/
 // Review zapisuje os nazwa reviewera (`_zrodlo`), bot — os ze slownika OSIE_UWAG dev-pr-wf.js (spec, test).
 const OS_BOTA = new Map([['spec-compliance', 'spec'], ['test-coverage', 'test']])
@@ -20,23 +24,30 @@ const OS_BOTA = new Map([['spec-compliance', 'spec'], ['test-coverage', 'test']]
 const MIEJSCE_WATKU = /(?:^|\s)([^\s:()]+):(\d+)(?:-\d+)?(?=$|[\s,;)])/
 
 /**
- * @typedef {{ zrodlo: string, waga: string, os: string | null, plik: string, linia: number }} Finding
+ * @typedef {{ zrodlo: string, waga: string, os: string | null, plik: string, linia: number, obalony?: boolean }} Finding
  * @typedef {{ temat: string, czas: number }} Blame temat i czas (s) commitu, ktory ostatni zmienil linie watku
  * @typedef {{ kubelek: string, pochodzenie: string, znane: string | null }} Ucieczka
  */
 
 /**
- * Findingi z raportow review fazy (naglowek `### P<n> · <TYP> · \`plik:linia\``, bez osi) i known-issues (`[P3]` albo `[P3/<os>]`).
+ * Findingi z raportow review fazy (naglowek `### P<n> · <TYP> · \`plik:linia\``, bez osi), z sekcji obalonych przez sceptyka
+ * (z osia reviewera, punkt 6 listy testow) i known-issues (`[P3]` albo `[P3/<os>]`).
  * @param {Array<{ nazwa: string, tresc: string }>} raporty
  * @returns {Finding[]}
  */
 export function findingiRaportow(raporty) {
-  return raporty.flatMap(({ nazwa, tresc }) => tresc.split('\n').flatMap(/** @returns {Finding[]} */ (wiersz) => {
-    const r = wiersz.match(NAGLOWEK_REVIEW)
-    if (r) return [{ zrodlo: nazwa, waga: r[1], os: null, plik: r[2], linia: Number(r[3]) }]
-    const k = wiersz.match(WPIS_KNOWN_ISSUES)
-    return k ? [{ zrodlo: nazwa, waga: k[1], os: k[2] ? OS_BOTA.get(k[2]) ?? k[2] : null, plik: k[3], linia: Number(k[4]) }] : []
-  }))
+  return raporty.flatMap(({ nazwa, tresc }) => {
+    let wObalonych = false
+    return tresc.split('\n').flatMap(/** @returns {Finding[]} */ (wiersz) => {
+      if (wiersz.startsWith('## ')) wObalonych = SEKCJA_OBALONYCH.test(wiersz)
+      const o = wObalonych ? wiersz.match(WPIS_OBALONY) : null
+      if (o) return [{ zrodlo: nazwa, waga: o[1], os: OS_BOTA.get(o[4]) ?? o[4], plik: o[2], linia: Number(o[3]), obalony: true }]
+      const r = wiersz.match(NAGLOWEK_REVIEW)
+      if (r) return [{ zrodlo: nazwa, waga: r[1], os: null, plik: r[2], linia: Number(r[3]) }]
+      const k = wiersz.match(WPIS_KNOWN_ISSUES)
+      return k ? [{ zrodlo: nazwa, waga: k[1], os: k[2] ? OS_BOTA.get(k[2]) ?? k[2] : null, plik: k[3], linia: Number(k[4]) }] : []
+    })
+  })
 }
 
 /**
@@ -75,7 +86,8 @@ export function pochodzenieKodu(blame, zadanie, archiwum) {
  * @param {{ plik: string, linia: number, os: string | null }} watek @param {Finding[]} findingi
  */
 function dopasujFinding(watek, findingi) {
-  const pasujace = findingi.filter((f) => f.plik === watek.plik && (f.os === null || watek.os === null
+  // Obalony zarzut dotyczy konkretnych linii (sceptyk obalal go na kodzie), wiec tylko w oknie linii, takze przy znanej osi.
+  const pasujace = findingi.filter((f) => f.plik === watek.plik && (f.os === null || watek.os === null || f.obalony
     ? Math.abs(f.linia - watek.linia) <= OKNO_LINII
     : f.os === watek.os))
   return pasujace.sort((a, b) => Math.abs(a.linia - watek.linia) - Math.abs(b.linia - watek.linia))[0] ?? null
@@ -96,6 +108,7 @@ export function kubelekWatku(watek, blame, kontekst) {
     ? dopasujFinding({ ...m, os: watek.os }, kontekst.findingi)
     : null
   const opis = znane ? `${znane.zrodlo} ${znane.waga}${znane.os ? `/${znane.os}` : ''} ${znane.plik}:${znane.linia}` : null
+  if (znane?.obalony) return { kubelek: 'obalone-sceptyk', pochodzenie, znane: `${opis} (obalony przez sceptyka)` }
   if (znane) return { kubelek: znane.waga === 'P3' || znane.zrodlo === 'known-issues.md' ? 'review-P3' : 'review-P1P2', pochodzenie, znane: opis }
   return { kubelek: pochodzenie === 'kod-buildu' ? 'nowy' : pochodzenie, pochodzenie, znane: null }
 }

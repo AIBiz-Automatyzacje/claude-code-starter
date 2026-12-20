@@ -193,6 +193,28 @@ function sceptykFazy(przebieg) {
   }
 }
 
+/**
+ * Skutecznosc osi review w fazie (punkt 6 listy testow): bilans sceptyka per os z przebiegu review i naprawione per os
+ * z wyniku fixa. Os bez danych w jednym zrodle ma tam null; faza sprzed punktu 6 (oba zrodla puste) = null.
+ * @param {Record<string, unknown>} przebieg
+ * @param {Record<string, unknown>} raport
+ */
+function osieFazy(przebieg, raport) {
+  const verify = obiekt(przebieg.osie)
+  const naprawa = obiekt(obiekt(raport.fix).perOs)
+  const nazwy = [...new Set([...Object.keys(verify), ...Object.keys(naprawa)])].sort()
+  if (!nazwy.length) return null
+  return Object.fromEntries(nazwy.map((os) => {
+    const v = obiekt(verify[os])
+    const n = obiekt(naprawa[os])
+    return [os, {
+      zgloszone: liczbaLubNull(v.zgloszone), obronione: liczbaLubNull(v.obronione), obalone: liczbaLubNull(v.obalone),
+      obnizone: liczbaLubNull(v.obnizone), bez_glosow: liczbaLubNull(v.bezGlosow), bez_sceptyka: liczbaLubNull(v.bezSceptyka),
+      do_naprawy: liczbaLubNull(n.doNaprawy), naprawione: liczbaLubNull(n.naprawione),
+    }]
+  }))
+}
+
 // Bramki domkniecia (P6): nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs i w EXECUTE_RESULT dev-docs-execute-wf.
 const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
 
@@ -285,6 +307,7 @@ export function rekordyFaz(we) {
       review_rundy: rundyReview(agenci),
       bramki: domkniecie.bramki,
       sceptyk: sceptykFazy(przebieg),
+      osie: osieFazy(przebieg, raport),
       wiedza: wiedzaFazy(dossier),
       dossier_zn: liczbaLubNull(dossier.ctxZnaki),
       testy_usuniete: domkniecie.testyUsuniete,

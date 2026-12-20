@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_KODU_SESJI, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kodWPlanowaniu, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
+import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_KODU_SESJI, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kodWPlanowaniu, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skutecznoscRecenzentow, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
 import { otwarteTrafienia, plikKluczy } from './klucze.mjs'
 import { zbierzWszystko } from './zbieranie.mjs'
 import { LIMIT_CZEKANIA_S } from './zatrzymania.mjs'
@@ -87,6 +87,18 @@ const opisBota = (b) => b.bez_wagi === b.watki
 out.push('   uwagi bota (unikalne watki per zadanie): ' + (bot.map(opisBota).join('; ') || 'brak rekordow run.pr'))
 out.push('   ucieczki do bota (skad watek: review fazy go mial / kod fixa / tura PR / smoke / nowy; w nawiasie P1/P2):')
 for (const u of ucieczkiBota(runy)) out.push(`     ${u.zadanie}: ${u.watki} watkow — ${u.kubelki.map((k) => `${k.kubelek} ${k.razem} (${k.p1p2})`).join(', ')}`)
+
+const sk = skutecznoscRecenzentow(fazy, runy)
+/** @param {number} x @param {number} z */
+const proc = (x, z) => (z ? `${Math.round((x / z) * 100)}%` : '—')
+out.push('   skutecznosc recenzentow per os (P1/P2: zgloszone; obronione przed sceptykiem; naprawione przez fix; bledy przepuszczone do bota):')
+for (const w of sk.osie) {
+  out.push(`     ${w.os.padEnd(16)} zgloszone ${w.zgloszone}, obronione ${w.obronione} (${proc(w.obronione, w.zgloszone)}, obnizone ${w.obnizone}), obalone ${w.obalone}`
+    + `, naprawione ${w.naprawione}/${w.do_naprawy}, przepuszczone do bota ${w.przepuszczone}, wrocily po fixie ${w.wrocily}`
+    + ` (faz z danymi review ${w.fazy_z_danymi}, z fixem ${w.fazy_z_fixem})`)
+}
+if (!sk.osie.length) out.push('     brak danych (fazy sprzed punktu 6)')
+out.push(`   sceptyk: obalil ${sk.sceptyk.obalone} zarzutow, z nich bot zglosil pozniej ${sk.sceptyk.obalone_u_bota}`)
 
 const nz = niezawodnosc(runy)
 out.push('', '5. Niezawodnosc')
