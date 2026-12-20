@@ -101,7 +101,7 @@ export function checkboxyIu(iu) {
   const linie = [
     `### ${iu.id}: ${iu.nazwa} (${iu.delegate})`, '',
     ...iu.pliki.map((p) => `- [ ] ${p.akcja || 'Plik'}: \`${p.sciezka}\``),
-    ...iu.scenariusze.filter((s) => s.typ === 'Unit' || s.typ === 'E2E').map((s) => `- [ ] Test: [${s.typ}] ${s.tresc}`),
+    ...iu.scenariusze.filter((s) => s.typ === 'Unit' || s.typ === 'Własność' || s.typ === 'E2E').map((s) => `- [ ] Test: [${s.typ}] ${s.tresc}`),
     ...iu.weryfikacja.map((w) => `- [ ] Weryfikacja: ${w.e2e ? '[E2E] ' : ''}${w.tresc}`), '',
   ]
   const operator = [
@@ -146,7 +146,7 @@ function bilans(plan, zadania) {
     fazy: plan.fazy.length,
     iu: iu.length,
     implementacyjne: suma((j) => j.pliki.length),
-    testy: suma((j) => j.scenariusze.filter((s) => s.typ === 'Unit' || s.typ === 'E2E').length),
+    testy: suma((j) => j.scenariusze.filter((s) => s.typ === 'Unit' || s.typ === 'Własność' || s.typ === 'E2E').length),
     weryfikacje: suma((j) => j.weryfikacja.length),
     e2e,
     operator: suma((j) => j.operator.length + j.scenariusze.filter((s) => s.typ === 'Manual').length),

@@ -21,16 +21,19 @@ przy niskim koszcie, na końcu te, które wymagają, żeby poprzednie już dzia�
 | 4 | Test przed poprawką także przy P2 | Fix pisze test odtwarzający defekt przed poprawką przy P1 i przy P2 typu KOD z osi correctness i security (review oddaje oś findingu). K-6 uruchamia te testy na kodzie sprzed poprawki; brak dowodu idzie do tury poprawek. Liczby w sekcji „Test przed poprawką” podsumowania zadania i w telemetrii (`fix.p2_z_testem`). |
 | 9 | Ostrzeżenie przy planie UI bez `[E2E]` | `plan.mjs sprawdz` dodaje uwagę (nie błąd), gdy plan ma `dotyka_ui: tak` albo IU u buildera UI/fullstack, a nie ma żadnej linii `[E2E]`. `/dev-plan` dopisuje scenariusz albo podaje powód w handoffie. |
 
+## Zrobione (PR z 20.12.2026, gałąź `claude/skutecznosc-recenzentow`)
+
+| Nr | Co | Jak działa |
+|---|---|---|
+| 6 | Skuteczność recenzentów w telemetrii | Review liczy dla każdej osi, ile uwag P1/P2 zgłosiła, ile obroniło się przed sceptykiem, ile obalił i ile obniżył. Fix zwraca numery uwag, które zostały otwarte, więc autopilot liczy naprawione per oś. Skan PR przypisuje wątki bota do osi: błąd w kodzie buildu, którego oś nie zgłosiła, to „przepuszczone”, a wątek przy zarzucie obalonym przez sceptyka to błąd sceptyka. Raport telemetrii (sekcja 4) ma zestawienie per oś i wiersz sceptyka. Liczby pojawią się dla faz i PR-ów po tej zmianie. |
+| 5 | Testy własności | Nowy typ scenariusza `[Własność]`: jedno zdanie reguły dla każdego wejścia, przy migracji danych w wersji różnicowej (stara i nowa wersja dają ten sam wynik). `plan.mjs sprawdz` daje uwagę przy IU z pieniędzmi, uprawnieniami, migracją danych albo parsowaniem i datami bez `[Własność]`, wymaga pliku testu i fast-check w projekcie (albo wiersza `package.json` w IU). Builder pisze test na fast-check razem z kodem, a recenzent testów zgłasza P2 przy braku testu, generatorze bez granic albo obniżonej liczbie przebiegów. |
+
 ## Do zrobienia, w kolejności
 
 1. **Decyzja o trybie „blokada” testów na koniec odpowiedzi** (ok. 3.01.2027). Po dwóch tygodniach obserwacji:
    `node .claude/hooks/stop-testy.mjs --podsumowanie` w projektach. Gdy testy rzadko padają bez powodu, w `.claude/projekt.json`
    ustawiasz `"testyNaKoniec": "blokada"`. To domknięcie punktu 3, nie nowa praca.
-2. **Punkt 6: skuteczność recenzentów w telemetrii.** Dla każdej z 7 osi review: ile uwag obronił sceptyk, ile naprawiono,
-   ile błędów przepuściła, a znalazł je potem bot na PR. Pokaże, które osie warto wzmocnić, a które kosztują bez efektu.
-3. **Punkt 5: testy własności i różnicowe.** Nowe rodzaje scenariuszy w planie (np. fast-check). `/dev-plan` proponuje je
-   przy pieniądzach, uprawnieniach i migracjach, a recenzent testów pilnuje. Większa zmiana w planowaniu i review.
-4. **Punkt 10: kilka zadań naraz.** Osobny worktree, autopilot i PR na zadanie. Dopiero gdy blokady, testy na koniec odpowiedzi i CI działają w projektach,
+2. **Punkt 10: kilka zadań naraz.** Osobny worktree, autopilot i PR na zadanie. Dopiero gdy blokady, testy na koniec odpowiedzi i CI działają w projektach,
    bo równoległa praca bez CI i blokad mnoży ryzyko.
 
 ## Co musisz pamiętać jako operator

@@ -57,7 +57,7 @@ Plan zadania, które już ma `docs/active/<zadanie>/` (zaplanowane przed tymi po
 | `**Teksty (verbatim):**` | etykiety i komunikaty dosłownie | gdy IU renderuje zatwierdzone treści |
 | `**Znika z obecnej wersji:**` | `- <element obecnej wersji> (<plik:linia>) — znika \| zostaje (<ID wymagania albo decyzji>)`; `—` = nic nie znika | IU z makietami i wierszem `Modyfikuj`; builder nie przenosi tych elementów z obecnego pliku ani ze wzorca |
 | `**Wzorce do naśladowania:**` | ścieżki istniejącego kodu | |
-| `**Scenariusze testowe:**` | `- [Unit] …`, `- [E2E] \`<flow>\` … → …`, `- [Manual] …` | typ na początku każdej pozycji |
+| `**Scenariusze testowe:**` | `- [Unit] …`, `- [Własność] dla dowolnego … — …`, `- [E2E] \`<flow>\` … → …`, `- [Manual] …` | typ na początku każdej pozycji |
 | `**Weryfikacja:**` | `- <komenda w backtickach> <oczekiwany wynik>`; `- [E2E] \`.maestro/<runner>.sh\` — <stan>` dla runnera niebędącego scenariuszem | |
 | `**Operator checklist:**` | `- [ ] <krok człowieka po implementacji>` | opcjonalne |
 | `**Rozmiar:**` | `zostaje w całości (<P> plików, <S> scenariuszy) — <powód>` | obowiązkowe przy IU z co najmniej 8 scenariuszami albo 12 plikami, które zostaje niepodzielona; liczby z chwili decyzji — `sprawdz` daje uwagę, gdy jednostka urośnie ponad nie |
@@ -160,6 +160,7 @@ Brak — autopilot może startować od razu.
 | Stwórz | `src/services/notatki-limity.ts` | 0 → 3 | — | nowy |
 | Stwórz | `src/services/notatki-service.ts` | 0 → 70 | — | nowy |
 | Test (unit) | `src/services/notatki-service.test.ts` | 0 → 90 | — | nowy |
+| Modyfikuj | `package.json` | 40 → 41 | — | zostaje |
 
 **Delegate to:** feature-builder-data
 
@@ -168,6 +169,7 @@ Brak — autopilot może startować od razu.
 **Podejście:**
 - Walidacja zod na granicy serwisu z limitem z rejestru stałych: `MAKS_DLUGOSC_NOTATKI = 500` w `src/services/notatki-limity.ts` (to źródło stałej).
 - Lista sortowana w zapytaniu (decyzja z „Rozwiązane podczas planowania”: po `created_at` malejąco, nie w komponencie).
+- `fast-check` jako devDependency (`pnpm add -D fast-check`) dla scenariusza [Własność]; projekt go jeszcze nie ma.
 
 **Wzorce do naśladowania:**
 - `src/services/klienci-service.ts`
@@ -175,6 +177,7 @@ Brak — autopilot może startować od razu.
 **Scenariusze testowe:**
 - [Unit] notatka o długości limitu zapisuje się, o jeden znak dłuższa zwraca błąd walidacji
 - [Unit] lista zwraca notatki klienta od najnowszej
+- [Własność] dla dowolnej treści zapis przechodzi wtedy i tylko wtedy, gdy długość po przycięciu spacji mieści się w 1…`MAKS_DLUGOSC_NOTATKI`
 
 **Weryfikacja:**
 - `npx jest src/services/notatki-service.test.ts --watchAll=false` przechodzi

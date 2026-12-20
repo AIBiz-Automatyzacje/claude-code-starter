@@ -161,7 +161,7 @@ test('klucz testowy dostawcy (E5-7 + P27(3)): test-coverage — atrapa bez waria
   assert.match(atrapy, /kluczem testowym[^.]*wariantu odpowiedzi tego klucza[^.]*P2 TEST/)
   const sekrety = pozycja(rola('security-sentinel'), /^- Przeszukaj diff fazy pod kątem sekretów/)
   assert.match(sekrety, /[Kk]lucz testowy dostawcy[^.]*bez warunku środowiska[^.]*P1/)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 18)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
   assert.equal(liczbaPolecen(rola('security-sentinel')), 33)
 })
 
@@ -170,7 +170,7 @@ test('test-coverage (E5-22(b)): test wyscigu — kolejnosc rozwiazywania obietni
   assert.match(niefalsyfikowalne, /teście wyścigu/)
   assert.match(niefalsyfikowalne, /Promise\.resolve/)
   assert.match(niefalsyfikowalne, /odroczon/)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 18)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
 })
 
 // E5-12: propozycje compoundu vibersi (etap 5, docs/reviews/propozycje-do-reviewerow.md) wpiete w istniejace pozycje
@@ -208,7 +208,7 @@ test('waga (6a pkt 111): falszywy sukces skryptu celu prod to P2, nie P3 — cor
   const testy = pozycja(rola('test-coverage-reviewer'), /^- Nadaj P1/)
   assert.match(testy, /pustej albo niepoprawnej odpowiedzi[^.]*`prod`[^.]*P2, nie P3/)
   assert.equal(liczbaPolecen(rola('correctness-reviewer')), 19)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 18)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
 })
 
 // 6a pkt 113: propozycja compoundu vibersi PR #16 (correctness ← spojnosc-dwoch-systemow, strażnik jq) wpieta w pozycje
@@ -237,4 +237,11 @@ test('correctness (PR #20 vibersi): przerwany odczyt ciala po fetch z AbortSigna
 test('rola spec-compliance: niezaznaczony [E2E] w chwili przeglądu nie jest findingiem', () => {
   const rola = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'agents', 'spec-compliance-reviewer.md'), 'utf8')
   assert.match(rola, /^- Pomijaj stan checkboxów `\[E2E\]`: scenariusze odgrywa tester w tym samym review, po reviewerach/m)
+})
+
+test('test-coverage (punkt 5 listy testow): scenariusz [Własność] ma test na fast-check z granicami, bez obnizonych przebiegow — inaczej P2 TEST', () => {
+  const wlasnosc = pozycja(rola('test-coverage-reviewer'), /^- \(scenariusz `\[Własność\]` w sekcji planu\)/)
+  assert.match(wlasnosc, /fc\.property/)
+  assert.match(wlasnosc, /zero, wartości ujemne, puste teksty i listy, skrajne daty/)
+  assert.match(wlasnosc, /`numRuns` obniżone[^.]*P2 TEST/)
 })
