@@ -165,14 +165,15 @@ test('rekomendacja: odrzuc bez naszej odpowiedzi = KOLEJNA TURA (tylko odpowiedz
 })
 
 test('zbierz: watkiOdrzucBezOdpowiedzi z pola naszaOdpowiedz watkow odrzuc (po przeklasyfikowaniu bez cytatu); pole wymagane w schemacie', () => {
-  const zbierz = wytnij("if (etap === 'zbierz') {", '\n}\n')
+  const zbierz = wytnij('async function etapZbierz(tura) {', '\n}\n')
   assert.match(zbierz, /watkiOdrzucBezOdpowiedzi: watki\.filter\(\(w\) => w\.klasa === 'odrzuc' && w\.naszaOdpowiedz !== true && !czyOgolna\(w\)\)\.length/)
   assert.ok(zbierz.indexOf('odrzuconeBezCytatu.length') < zbierz.indexOf('watkiOdrzucBezOdpowiedzi'))
   assert.match(zbierz, /\\`naszaOdpowiedz\\` = true, gdy w watku po pierwszym komentarzu bota jest komentarz autora innego niz bot/)
   assert.match(zrodlo, /required: \['id', 'plik', 'url', 'streszczenie', 'klasa', 'uzasadnienie', 'wplywNaProjekt', 'klasaBledu', 'os', 'waga', 'naszaOdpowiedz'\]/)
-  const skill = readFileSync(resolve(KATALOG, '../../skills/dev-pr/SKILL.md'), 'utf8')
+  // Kroki 2–5 etapami: plik trybu interaktywnego. W trybie autonomicznym to samo liczy petla `tury` (dev-pr-tury.test.mjs).
+  const skill = readFileSync(resolve(KATALOG, '../../skills/dev-pr/references/tury-interaktywne.md'), 'utf8')
   assert.match(skill, /Wyjątek: tura bez commita \(sama odpowiedź w wątkach\s+`odrzuć`, np\. `KOLEJNA TURA \(tylko odpowiedzi\)`\) nie ma czego recenzować — przechodzisz od razu do kroku 3\./)
-  assert.match(wytnij("if (etap === 'napraw') {", '\n}\n'), /const doOdrzucenia = zTury\.watki\.filter\(\(w\) => w\.klasa === 'odrzuc' && w\.naszaOdpowiedz !== true && !doNaprawy\.includes\(w\)\)/)
+  assert.match(wytnij('async function etapNapraw(tura, tokenZbierz, watkiZbierz, wybor) {', '\n}\n'), /const doOdrzucenia = zTury\.watki\.filter\(\(w\) => w\.klasa === 'odrzuc' && w\.naszaOdpowiedz !== true && !doNaprawy\.includes\(w\)\)/)
   assert.match(skill, /`KOLEJNA TURA \(tylko odpowiedzi\)` → wątki `odrzuć` czekają na naszą odpowiedź[\s\S]*do kroku 5 z `wybor: \[\]`: tura wysyła odpowiedzi/)
 })
 
@@ -590,7 +591,12 @@ test('start --czesc 2: suma nie do scalenia = KONFLIKT do operatora po jednej pr
 // P22 B1, B2, B4: tekst skilla /dev-pr — zgoda operatora przed etapem start (push + PR), krotkie review commitow po archiwum
 // i /clear miedzy czesciami. vibersi etap 4: sesja uznala wklejone „Po smoke'u: /dev-pr --czesc 1” i „reszta ok” za zgode.
 const skillPr = readFileSync(resolve(KATALOG, '../../skills/dev-pr/SKILL.md'), 'utf8')
-const krok1 = skillPr.slice(skillPr.indexOf('### 1. Start'), skillPr.indexOf('### 2. Czekanie'))
+const krok1 = skillPr.slice(skillPr.indexOf('### 1. Start'), skillPr.indexOf('### 2–5. Tury'))
+// Analiza autopilota 2026-12, punkt 3: tryby czytane tylko w swoim przypadku leza w references/ (verbatim z dawnego SKILL.md).
+const trybPr = (/** @type {string} */ nazwa) => readFileSync(resolve(KATALOG, `../../skills/dev-pr/references/${nazwa}.md`), 'utf8')
+const startStop = trybPr('start-stop')
+const turyInteraktywne = trybPr('tury-interaktywne')
+const bezBotaPr = trybPr('bez-bota')
 
 test('skill /dev-pr: przed etapem start AskUserQuestion; zgoda tylko z biezacej wiadomosci operatora, nie z wklejonej instrukcji', () => {
   const zgoda = krok1.indexOf('**Zgoda na wysłanie.**')
@@ -642,9 +648,10 @@ test('skill /dev-pr: commity po archiwum ze skryptu; pliki kodu = pytanie o krot
   assert.match(krok1, /`archiwum: null`, puste `plikiKodu` albo `wTejCzesci: false` → bez pytania o review/)
   assert.match(krok1, /PR gałęzi już istnieje \(`gh pr view --json number` zwraca numer\) → oba pytania\npomijasz/)
   assert.match(krok1, /P1\/P2 → `AskUserQuestion`: „Naprawiam przed PR”/)
-  assert.match(krok1, /Konflikt rebase'u wyłącznie w `docs\/learned-patterns\.md` \(indeks generowany z `docs\/solutions\/`\) workflow rozwiązuje sam/)
-  assert.match(krok1, /Tak samo `supabase\/migrations\.sum`: workflow scala wpisy obu stron \(`bramki\.mjs --scal-sume`\)/)
-  assert.match(krok1, /Gdy jest wśród\nnich `supabase\/migrations\.sum`: `node \.claude\/scripts\/bramki\/bramki\.mjs --scal-sume` przed `git add`/)
+  assert.match(krok1, /`status: "KONFLIKT"` \(rebase części\) albo zadanie\nz tabelą „Części PR” wywołane bez `--czesc` → czytasz `\.claude\/skills\/dev-pr\/references\/start-stop\.md`/)
+  assert.match(startStop, /Konflikt rebase'u wyłącznie w `docs\/learned-patterns\.md` \(indeks generowany z `docs\/solutions\/`\) workflow rozwiązuje sam/)
+  assert.match(startStop, /Tak samo `supabase\/migrations\.sum`: workflow scala wpisy obu stron \(`bramki\.mjs --scal-sume`\)/)
+  assert.match(startStop, /Gdy jest wśród\nnich `supabase\/migrations\.sum`: `node \.claude\/scripts\/bramki\/bramki\.mjs --scal-sume` przed `git add`/)
 })
 
 test('skill /dev-pr: czesc nieostatnia konczy sie linia „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc <N+1>” bez startu kolejnej', () => {
@@ -679,6 +686,7 @@ test('punkt 38: gotowe komendy /dev-pr w raportach i handoffach to `3 --bez-merg
     const plik = join(katalogSkilli, s, 'SKILL.md')
     if (existsSync(plik)) teksty[`skills/${s}/SKILL.md`] = readFileSync(plik, 'utf8')
   }
+  for (const [nazwa, tekst] of Object.entries({ 'start-stop': startStop, 'tury-interaktywne': turyInteraktywne, 'bez-bota': bezBotaPr })) teksty[`skills/dev-pr/references/${nazwa}.md`] = tekst
   const tryby = skillPr.slice(skillPr.indexOf('## Tryby'), skillPr.indexOf('## Przebieg'))
   assert.match(tryby, /\| `\/dev-pr 3` \|/, 'tabela trybow definiuje tryb z merge\'em')
   assert.match(tryby, /\| `\/dev-pr 3 --bez-merge` \| .*Tę komendę podają raporty i handoffy pipeline'u: tury idą same, a merge, czyli często deploy, zostaje decyzją operatora\. \|/)
@@ -692,11 +700,11 @@ test('punkt 38: gotowe komendy /dev-pr w raportach i handoffach to `3 --bez-merg
   assert.doesNotMatch(zrodlo, /\/dev-pr --czesc/, 'dev-pr-wf.js: kazda komenda czesci z liczba tur i --bez-merge')
   assert.match(zrodlo, /niezmergowana — najpierw \/dev-pr 3 --bez-merge --czesc \$\{cz\.czesc - 1\} \(dokonczy ture i zapyta o merge\)”/)
   assert.match(skillPr, /poleceniem dla nowej sesji \(`\/dev-pr 3 --bez-merge --czesc N`, przy jednym PR `\/dev-pr 3 --bez-merge`; stan: `etap stan`\)/)
-  assert.match(skillPr, /znów krok 1 \(`\/dev-pr 3 --bez-merge --czesc N`, przy jednym PR `--czesc 1`\)/)
-  assert.match(skillPr, /„Rozwiążę sam” \(koniec; operator wraca `\/dev-pr 3 --bez-merge --czesc N`\)/)
-  assert.match(skillPr, /→ `STOP` z poleceniem `\/dev-pr 3 --bez-merge --czesc 1`/)
+  assert.match(startStop, /znów krok 1 \(`\/dev-pr 3 --bez-merge --czesc N`, przy jednym PR `--czesc 1`\)/)
+  assert.match(startStop, /„Rozwiążę sam” \(koniec; operator wraca `\/dev-pr 3 --bez-merge --czesc N`\)/)
+  assert.match(startStop, /→ `STOP` z poleceniem `\/dev-pr 3 --bez-merge --czesc 1`/)
   assert.match(skillPr, /operator wraca `\/dev-pr 3 --bez-merge` \(z `--czesc N` przy części\) i przechodzi ją od początku/)
-  assert.match(skillPr, /operator wraca po resecie limitu \(`\/dev-pr 3 --bez-merge`, z `--czesc N` przy części, albo komentarz/)
+  for (const tekst of [skillPr, turyInteraktywne]) assert.match(tekst, /operator wraca po resecie limitu\s+\(`\/dev-pr 3 --bez-merge`, z `--czesc N` przy części, albo komentarz/)
   // Tryb interaktywny jako komenda czesci zostaje w jednym miejscu: przy watkach do-operatora.
   const interaktywne = [...teksty['skills/dev-pr/SKILL.md'].matchAll(/`\/dev-pr --czesc [^`]*`[^\n]*/g)].map((m) => m[0])
   assert.deepEqual(interaktywne, ['`/dev-pr --czesc <N+1>`) wspomnij tylko wtedy, gdy są wątki `do-operatora`.'])
@@ -768,10 +776,12 @@ test('start --czesc: rozmiar czubka czesci przeliczany rozmiar.mjs przed przygot
 })
 
 test('skill /dev-pr: STOP rozmiaru czesci = pytanie operatora o droge (osobny PR commitow po archiwum albo dodatkowa czesc)', () => {
-  assert.match(krok1, /`status: "STOP"` z polem `rozmiar`/)
-  assert.match(krok1, /opcjami „Dodatkowa część” i „Jeszcze nie”/)
-  assert.match(krok1, /cięcie na commicie archiwizacji \(pole `archiwum`\nz `po-archiwum\.mjs`\)/)
-  assert.doesNotMatch(krok1, /osobnym PR/, 'droga bez mechaniki w pipeline (recenzja P2-3)')
+  assert.match(krok1, /`status: "STOP"` z polem `niewypchnieteGlowna`, `konfigBota` albo `rozmiar`, `status: "KONFLIKT"`/)
+  assert.match(krok1, /Konfliktu nie rozwiązujesz i niczego nie wysyłasz bez tej decyzji\./)
+  assert.match(startStop, /`status: "STOP"` z polem `rozmiar`/)
+  assert.match(startStop, /opcjami „Dodatkowa część” i „Jeszcze nie”/)
+  assert.match(startStop, /cięcie na commicie archiwizacji \(pole `archiwum`\nz `po-archiwum\.mjs`\)/)
+  for (const tekst of [krok1, startStop]) assert.doesNotMatch(tekst, /osobnym PR/, 'droga bez mechaniki w pipeline (recenzja P2-3)')
   // P3-6: P3 krotkiego review w sekcji liczonej przy czesci ostatniej (filtr czesci czyta sekcje, nie caly plik).
   assert.match(krok1, /w sekcji `## P3 po archiwizacji`/)
   assert.match(krok1, /przy części\nostatniej, sekcja `## P3 po archiwizacji`/)
@@ -1159,7 +1169,11 @@ test('tryb bez bota: compound pominiety bez agenta (nie ma uwag bota do opisania
 
 test('skill /dev-pr: tryb bez bota wlacza operator; kroki 2–5 odpadaja, merge bez CI to pytanie w kazdym trybie', () => {
   const skill = readFileSync(resolve(KATALOG, '../../skills/dev-pr/SKILL.md'), 'utf8')
-  const tryb = skill.slice(skill.indexOf('## Tryb bez bota'), skill.indexOf('## Przebieg'))
+  // Wyzwalacz trybu stoi w rdzeniu skilla, reguly w references/bez-bota.md (czytane tylko w projekcie bez bota).
+  const rdzen = skill.slice(skill.indexOf('## Tryb bez bota'), skill.indexOf('## Przebieg'))
+  assert.match(rdzen, /\*\*Włącza go operator, nigdy Ty\.\*\* Przed krokiem 1 w każdym wywołaniu uruchamiasz `node \.claude\/scripts\/pr\/tryb-recenzji\.mjs`\./)
+  assert.match(rdzen, /Brak `\.coderabbit\.yaml` ani brak check-runu bota po pushu nie dowodzą, że bota nie ma\./)
+  const tryb = bezBotaPr
   assert.match(skill, /^argument-hint: ".*\[--bez-bota\].*"$/m)
   assert.match(skill, /\| `--bez-bota` \(z każdym trybem\) \| \*\*Projekt bez bota recenzji\*\* \(CodeRabbit jest opcjonalny\)/)
   assert.match(tryb, /\*\*Włącza go operator, nigdy Ty\.\*\* Trzy źródła: zapis w pliku projektu/)
@@ -1170,7 +1184,7 @@ test('skill /dev-pr: tryb bez bota wlacza operator; kroki 2–5 odpadaja, merge 
   assert.match(tryb, /`AskUserQuestion` w każdym trybie, także autonomicznym/)
   assert.match(tryb, /etap z `zgodaBezCi: true` i `auto: true`\) i „Jeszcze nie” \(raport\)\. Sam tej zgody nie przekazujesz\./)
   assert.match(tryb, /\*\*Compound PR pomijasz\*\*/)
-  assert.match(skill, /albo „Projekt bez bota recenzji”\n\(zapis wyboru i krok 1 z `bezBota: true` wg sekcji „Tryb bez bota”/)
+  assert.match(startStop, /albo „Projekt bez bota recenzji”\n\(zapis wyboru i krok 1 z `bezBota: true` wg `references\/bez-bota\.md`/)
 })
 
 // Weryfikacja partii 26–45, punkt 51: po `--bez-merge` nie bylo opisanej drogi do merge'a — status GOTOWY-DO-MERGE mial
@@ -1280,5 +1294,5 @@ test('punkty 66–67: CI z samym botem nazwane wprost, przerwanie sesji nie zatr
 })
 
 test('punkt 66: etap merge kaze ustalic ciTylkoBot', () => {
-  assert.match(wytnij("if (etap === 'merge') {", 'Zwroc obiekt zgodny ze schematem.'), /ciTylkoBot = true, gdy jedynym checkiem PR jest check bota recenzji \(CodeRabbit\)/)
+  assert.match(wytnij('async function etapMerge(auto) {', 'Zwroc obiekt zgodny ze schematem.'), /ciTylkoBot = true, gdy jedynym checkiem PR jest check bota recenzji \(CodeRabbit\)/)
 })

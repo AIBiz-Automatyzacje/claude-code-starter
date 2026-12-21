@@ -326,8 +326,10 @@ describe('CLI', () => {
   })
 })
 
+// Kroki 2–5 prowadzone etapami opisuje plik trybu interaktywnego; w trybie autonomicznym te same reguly liczy petla `tury`
+// workflowu (dev-pr-tury.test.mjs).
 test('skill /dev-pr: gotowa z recenzja: brak nie odsyla do kroku 2 przy recenzjaAktualna: false', () => {
-  const skill = readFileSync(join(KATALOG, '..', '..', '..', 'skills', 'dev-pr', 'SKILL.md'), 'utf8')
+  const skill = readFileSync(join(KATALOG, '..', '..', '..', 'skills', 'dev-pr', 'references', 'tury-interaktywne.md'), 'utf8')
   assert.match(skill, /`\{stan, powod, sha, minuty, pr, recenzja\}`/)
   assert.match(skill, /`recenzja: brak` znaczy, że 2 min po statusie recenzji czubka nie było[\s\S]*`recenzjaAktualna: false` z kroku 3 nie odsyła wtedy do kroku 2/)
   assert.match(skill, /`recenzjaAktualna: false` przy `recenzja: jest` → recenzja nie dotyczy czubka gałęzi\. Wróć do kroku 2/)

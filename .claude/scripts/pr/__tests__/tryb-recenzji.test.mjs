@@ -184,7 +184,12 @@ test('archiwizacja (complete-wf): wynik czesci.mjs z bezBota nie daje uwagi o pr
 test('skille: /dev-pr czyta i zapisuje wybor, /dev-prep pyta o recenzje PR, /dev-plan i archiwizacja znaja projekt bez bota', () => {
   const skill = (/** @type {string} */ nazwa) => readFileSync(join(REPO, `.claude/skills/${nazwa}/SKILL.md`), 'utf8')
   const pr = skill('dev-pr')
-  const tryb = pr.slice(pr.indexOf('## Tryb bez bota'), pr.indexOf('## Przebieg'))
+  // Rdzen skilla niesie wyzwalacz (sprawdzenie w kazdym wywolaniu), a reguly trybu plik references/bez-bota.md.
+  const rdzen = pr.slice(pr.indexOf('## Tryb bez bota'), pr.indexOf('## Przebieg'))
+  assert.match(rdzen, /Przed krokiem 1 w każdym wywołaniu uruchamiasz `node \.claude\/scripts\/pr\/tryb-recenzji\.mjs`\./)
+  assert.match(rdzen, /przed krokiem 1 czytasz\n`\.claude\/skills\/dev-pr\/references\/bez-bota\.md` i prowadzisz PR według niego/)
+  assert.match(rdzen, /Pole `blad` w wyniku\nskryptu pokazujesz operatorowi i idziesz trybem z botem\./)
+  const tryb = readFileSync(join(REPO, '.claude/skills/dev-pr/references/bez-bota.md'), 'utf8')
   assert.match(tryb, /zapis w pliku projektu \(`node \.claude\/scripts\/pr\/tryb-recenzji\.mjs` zwraca\n\s+`recenzjaPr: "bez-bota"` — sprawdzasz to przed krokiem 1 w każdym wywołaniu\)/)
   assert.match(tryb, /\*\*Zapis wyboru\.\*\* Po odpowiedzi „Projekt bez bota recenzji”: `node \.claude\/scripts\/pr\/tryb-recenzji\.mjs --ustaw bez-bota`/)
   assert.match(tryb, /commit tego pliku jawną ścieżką\n\s+na `feature\/<zadanie>` i znów krok 1/)

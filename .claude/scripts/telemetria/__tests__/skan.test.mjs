@@ -97,6 +97,20 @@ test('etap zbierz dev-pr: ucieczka watku z blame linii na czubku PR i findingow 
     }))
     const r = rekordyRunu(run, { terazMs: Date.now(), sesjeWToku: new Set() })
     assert.deepEqual(r?.run.pr?.klasy.map((k) => k.ucieczka?.kubelek), ['review-P3', 'kod-tury-PR'])
+    // Petla `tury`: watek zebrany w turze 1 liczony jest na swoim czubku, a nie na czubku po poprawce. Tura 1 przepisala a.ts,
+    // wiec na czubku koncowym linia nosi commit tury, a na czubku z tokenu watku nadal kod buildu z findingiem review.
+    const przed = git(['rev-parse', 'HEAD'])
+    writeFileSync(join(repo, 'a.ts'), 'x\ny poprawione\n')
+    git(['add', '.']); git(['commit', '-q', '-m', 'fix(pr): tura 2 — poprawki po review bota'])
+    writeFileSync(join(katalog, '-Users-u-Kodowanie-projekt', 'sesja-1', 'workflows', 'wf_aaa-111.json'), JSON.stringify({
+      runId: 'wf_aaa-111', status: 'completed', workflowName: 'dev-pr-wf', durationMs: 1000, startTime: 1000, args: { zadanie: 'z1', etap: 'tury' },
+      result: { status: 'OK', etap: 'tury', headRefOid: git(['rev-parse', 'HEAD']), watki: [
+        { id: 'A', plik: 'a.ts:2', klasaBledu: 'sciezka-bledu', os: 'correctness', waga: 'P2', token: `tura-2@${przed.slice(0, 12)}` },
+        { id: 'C', plik: 'a.ts:2', klasaBledu: 'sciezka-bledu', os: 'correctness', waga: 'P2', token: `tura-3@${git(['rev-parse', 'HEAD']).slice(0, 12)}` },
+      ] },
+    }))
+    const petla = rekordyRunu(run, { terazMs: Date.now(), sesjeWToku: new Set() })
+    assert.deepEqual(petla?.run.pr?.klasy.map((k) => k.ucieczka?.kubelek), ['review-P3', 'kod-tury-PR'])
   } finally {
     rmSync(katalog, { recursive: true, force: true })
     rmSync(repo, { recursive: true, force: true })
