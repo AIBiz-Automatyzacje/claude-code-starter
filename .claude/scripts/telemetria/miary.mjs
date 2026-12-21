@@ -98,7 +98,12 @@ function notatkiJednostek(buildery) {
  * @param {Map<string, WynikJournala>} journal
  */
 export function budowanieFazy(agenci, journal) {
-  const buildery = agenci.filter((a) => a.rola === 'build')
+  const wszyscy = agenci.filter((a) => a.rola === 'build')
+  // Jednostka ponowiona po kolizji w fali ma dwoch builderow: liczy sie wynik ostatniego, a czas i koszt obu.
+  /** @type {Map<string, AgentMiary>} */
+  const ostatni = new Map()
+  for (const a of wszyscy) ostatni.set(kluczIu(obiekt(journal.get(a.id)?.wynik).id) || a.id, a)
+  const buildery = [...ostatni.values()]
   const planner = agenci.filter((a) => a.rola === 'planner').at(-1)
   const fale = obiekt(planner ? journal.get(planner.id)?.wynik : null).fale
   const wyniki = buildery.map((a) => obiekt(journal.get(a.id)?.wynik))
@@ -106,8 +111,10 @@ export function budowanieFazy(agenci, journal) {
     jednostki: buildery.length,
     // Liczba fal z planu fazy; null = planner sprzed fal budowania (pole strategia) albo bez wyniku.
     fale: Array.isArray(fale) ? fale.length : null,
-    rownolegle: budowaneRownolegle(buildery),
-    sekundy: czasBudowania(buildery),
+    // Jednostki zbudowane drugi raz po fali, bo potrzebowaly pliku sasiada (audyt pod Opus 5.6, punkt 3).
+    ponowione: wszyscy.length - buildery.length,
+    rownolegle: budowaneRownolegle(wszyscy),
+    sekundy: czasBudowania(wszyscy),
     testy: testyBuilderow(wyniki),
     // Uwagi builderow, ktore rozlicza review (doPodjecia i nastepneKroki), bez notatek zwroconych autorowi.
     uwagi_do_review: wyniki.reduce((s, w) => s + lista(w.doPodjecia).length + (Array.isArray(w.nastepneKroki) ? w.nastepneKroki.length : typeof w.nastepneKroki === 'string' && w.nastepneKroki.trim() ? 1 : 0), 0),
