@@ -1,7 +1,7 @@
 export const meta = {
   name: 'dev-pr-wf',
-  description: "Mechanika obslugi pull requesta: bramka wejscia i utworzenie PR (etap 'start') -> zebranie i klasyfikacja nierozwiazanych watkow bota (etap 'zbierz') -> naprawa wybranych watkow + odpowiedzi + commit i push (etap 'napraw') -> bramka merge'a (etap 'merge') -> compound z petla zwrotna do reviewerow (etap 'compound'). Decyzje operatora i czekanie na bota naleza do skilla /dev-pr — tutaj sa wylacznie bramki liczone w JS.",
-  whenToUse: "Wolany przez skill /dev-pr, jeden etap na wywolanie. Nie uruchamiaj samodzielnie — skill trzyma licznik tur i pyta operatora.",
+  description: "Mechanika obslugi pull requesta: bramka wejscia i utworzenie PR (etap 'start') -> zebranie i klasyfikacja nierozwiazanych watkow bota (etap 'zbierz') -> naprawa wybranych watkow + odpowiedzi + commit i push (etap 'napraw') -> bramka merge'a (etap 'merge') -> compound z petla zwrotna do reviewerow (etap 'compound'). W trybie autonomicznym odcinek od czekania na bota do bramki merge'a idzie jednym wywolaniem (etap 'tury'). Decyzje operatora naleza do skilla /dev-pr — tutaj sa wylacznie bramki liczone w JS.",
+  whenToUse: "Wolany przez skill /dev-pr, jeden etap na wywolanie. Nie uruchamiaj samodzielnie — skill pyta operatora.",
   phases: [{ title: 'PR' }],
 }
 
@@ -12,8 +12,8 @@ export const meta = {
 // a te same klasy bledow wracaly w kolejnym PR.
 //
 // Podzial rol jest ten sam co w dev-docs-execute i dev-docs-review: MECHANIKA w JS, DECYZJE w skillu.
-// Tylko glowna konwersacja moze zapytac operatora (AskUserQuestion) i tylko ona ma Monitor do czekania
-// na bota — dlatego workflow jest wolany ETAPAMI, a nie raz na caly przebieg.
+// Tylko glowna konwersacja moze zapytac operatora (AskUserQuestion) — dlatego workflow jest wolany ETAPAMI, a nie raz
+// na caly przebieg. Odcinek bez pytan do operatora (tury trybu autonomicznego) idzie jednym etapem `tury`.
 
 // ── Bloki wspolne ─────────────────────────────────────────────────────────
 
@@ -823,6 +823,52 @@ function claudeMdCzesci(czesc, czesci) {
     : null
 }
 
+// Petla tur (analiza autopilota 2026-12, punkt 3). Czekanie na bota idzie oknami: komenda agenta ma twardy limit 600 s,
+// wiec jedno okno to `--limit-min 8` pod `timeout 570`, a limit czekania to kilka okien pod rzad.
+const OKNO_CZEKANIA_MIN = 8
+const LIMIT_CZEKANIA_MIN = 20
+const LIMIT_CZEKANIA_NAJWYZEJ = 120
+
+function limitCzekania(minuty) {
+  return Number.isFinite(minuty) && minuty >= 1 ? Math.min(Math.round(minuty), LIMIT_CZEKANIA_NAJWYZEJ) : LIMIT_CZEKANIA_MIN
+}
+
+function oknaCzekania(limitMin) {
+  return Math.max(1, Math.ceil(limitMin / OKNO_CZEKANIA_MIN))
+}
+
+// Wynik czekaj-na-bota.mjs (ostatnia linia stdout agenta). Nieczytelny wynik to stan, ktory konczy petle bez zmian w kodzie.
+// `limit` po kilku oknach niesie w powodzie minuty ostatniego okna, wiec JS podaje laczny czas czekania.
+function odczytCzekania(stdout, limitMin) {
+  let wynik
+  try {
+    wynik = JSON.parse(String(stdout || '').trim().split('\n').pop() || 'null')
+  } catch {
+    wynik = null
+  }
+  if (!wynik || typeof wynik.stan !== 'string') {
+    return { stan: 'blad-odczytu', powod: `czekaj-na-bota.mjs bez czytelnego wyniku: ${String(stdout || '(pusto)').slice(0, 200)}`, sha: null }
+  }
+  if (wynik.stan === 'limit') return { ...wynik, powod: `bot nie odpowiedzial w ciagu ${oknaCzekania(limitMin) * OKNO_CZEKANIA_MIN} min (${wynik.powod || 'brak powodu'})` }
+  return wynik
+}
+
+// Watki wszystkich tur jednego wywolania petli: klasyfikacja z ostatniego zebrania, token z pierwszego. Token niesie czubek PR
+// z chwili, gdy bot skomentowal kod; telemetria liczy na nim blame linii watku (po turze napraw linia ma juz commit poprawki).
+function dolaczWatki(zebrane, watki) {
+  for (const w of watki) zebrane.set(w.id, { ...w, token: zebrane.get(w.id)?.token ?? w.token })
+  return zebrane
+}
+
+// Skrot tury do wyniku petli: liczby zamiast list id (sesja glowna dostaje tabele tury, nie surowe wyniki agentow).
+function skrotTury(tura, naprawa) {
+  const ile = (pole) => (Array.isArray(naprawa[pole]) ? naprawa[pole].length : 0)
+  return {
+    tura, status: naprawa.status, naprawione: ile('naprawione'), odrzucone: ile('odrzucone'), nieruszone: ile('nieruszone'),
+    walidacja: naprawa.walidacja ?? null, walidacjaDetal: naprawa.walidacjaDetal ?? null, commit: naprawa.commit ?? null, push: naprawa.push ?? null,
+  }
+}
+
 // ── Koniec decyzji dev-pr ─────────────────────────────────────────────────
 
 // ── Wejscie ───────────────────────────────────────────────────────────────
@@ -1188,7 +1234,8 @@ Zwroc obiekt zgodny ze schematem.${BLOK_GH}`,
   return { status: zapis.bledy.length ? 'BLAD' : 'OK', etap, ...zapis }
 }
 
-if (etap === 'zbierz') {
+/** Krok 3: zebranie i klasyfikacja watkow jednej tury. Wola go etap `zbierz` i petla `tury`. @param {number} tura */
+async function etapZbierz(tura) {
   const wynik = await agent(
     `Jestes klasyfikatorem uwag z code review bota dla pull requesta zadania "${zadanie}" (tura ${tura}).
 Czytasz i klasyfikujesz. NIE naprawiasz kodu, NIE odpowiadasz w watkach, NIE commitujesz.
@@ -1241,7 +1288,7 @@ Nie zgaduj tresci watku z samego tytulu — przeczytaj komentarze i zajrzyj do w
 Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
     { schema: ZEBRANE, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `pr:zbierz:tura-${tura}` }
   )
-  if (!wynik) return { status: 'BLAD', etap, powod: 'Zbieranie watkow zwrocilo null (agent padl).' }
+  if (!wynik) return { status: 'BLAD', etap: 'zbierz', powod: 'Zbieranie watkow zwrocilo null (agent padl).' }
   const ogolne = podzialOgolnych(wynik.watki || [], wynik.headRefOid)
   if (ogolne.stareOgolne.length || ogolne.rozstrzygnieteOgolne.length) log(`/dev-pr tura ${tura}: uwagi z recenzji ogolnej poza tura — starszy commit ${ogolne.stareOgolne.length}, z decyzja ${ogolne.rozstrzygnieteOgolne.length}`)
   const potwierdzone = await rozwiazPotwierdzone(wynik.potwierdzone || [])
@@ -1283,19 +1330,24 @@ Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
   log(`/dev-pr tura ${turaBiezaca}: ${watki.length} nierozwiazanych watkow (napraw ${licznik['napraw']}, szerzej ${licznik['napraw-szerzej']}, odrzuc ${licznik['odrzuc']}, do-operatora ${licznik['do-operatora']}), klastrow: ${klastry.length}${wynik.recenzjaAktualna ? '' : ' — UWAGA: recenzja NIE dotyczy biezacego czubka galezi'}`)
   // plikiPr i prNumer ida do wyniku runu — z niego telemetria buduje run.pr (miara: P1/P2 bota na 100 plikow PR);
   // headRefOid — czubek, na ktorym telemetria liczy blame linii watku (ucieczki do bota, E5-20).
-  return { status: 'OK', etap, tura: turaBiezaca, rekomendacja: rek, token, watki, licznik, klastry, potwierdzone, rozstrzygniete: poStanie.rozstrzygniete, czekajaNaBota: poStanie.czekajaNaBota, stareOgolne: ogolne.stareOgolne, rozstrzygnieteOgolne: ogolne.rozstrzygnieteOgolne, recenzjaAktualna: wynik.recenzjaAktualna, plikiPr: wynik.plikiPr, prNumer: wynik.prNumer ?? null, czesc, uwagi: wynik.uwagi || null, headRefOid: wynik.headRefOid ?? null }
+  return { status: 'OK', etap: 'zbierz', tura: turaBiezaca, rekomendacja: rek, token, watki, licznik, klastry, potwierdzone, rozstrzygniete: poStanie.rozstrzygniete, czekajaNaBota: poStanie.czekajaNaBota, stareOgolne: ogolne.stareOgolne, rozstrzygnieteOgolne: ogolne.rozstrzygnieteOgolne, recenzjaAktualna: wynik.recenzjaAktualna, plikiPr: wynik.plikiPr, prNumer: wynik.prNumer ?? null, czesc, uwagi: wynik.uwagi || null, headRefOid: wynik.headRefOid ?? null }
 }
+if (etap === 'zbierz') return etapZbierz(tura)
 
 // ── Etap: napraw (Faza 4 — naprawa, odpowiedzi, commit, push) ─────────────
 
-if (etap === 'napraw') {
+/**
+ * Krok 5: naprawa watkow tury, odpowiedzi, commit i push. Wola go etap `napraw` i petla `tury`.
+ * @param {number} tura @param {string | null} tokenZbierz @param {any[]} watkiZbierz @param {string[] | null} wybor
+ */
+async function etapNapraw(tura, tokenZbierz, watkiZbierz, wybor) {
   if (tura > SUFIT_TUR) {
-    return { status: 'STOP', etap, tura, powod: `sufit ${SUFIT_TUR} tur — tura ${tura} nie startuje`, naprawa: "Zamknij PR bramka merge'a (etap merge) i oddaj decyzje operatorowi." }
+    return { status: 'STOP', etap: 'napraw', tura, powod: `sufit ${SUFIT_TUR} tur — tura ${tura} nie startuje`, naprawa: "Zamknij PR bramka merge'a (etap merge) i oddaj decyzje operatorowi." }
   }
-  const zTury = watkiTury(watkiWejsciowe, tokenWejsciowy, tura)
+  const zTury = watkiTury(watkiZbierz, tokenZbierz, tura)
   if (zTury.blad) {
     log(`/dev-pr tura ${tura}: STOP — ${zTury.blad}`)
-    return { status: 'STOP', etap, tura, powod: zTury.blad, naprawa: `Wywolaj etap zbierz z tura ${tura}, potem napraw z jego watkami i tokenem.` }
+    return { status: 'STOP', etap: 'napraw', tura, powod: zTury.blad, naprawa: `Wywolaj etap zbierz z tura ${tura}, potem napraw z jego watkami i tokenem.` }
   }
   if (zTury.bezTokenu.length) log(`/dev-pr tura ${tura}: ${zTury.bezTokenu.length} watkow bez tokenu tej tury pominietych (${zTury.bezTokenu.join(', ')})`)
   // Wybor liczy JS, nie agent: w trybie autonomicznym rubryka jest deterministyczna (napraw +
@@ -1310,7 +1362,7 @@ if (etap === 'napraw') {
   if (!doNaprawy.length && !doOdrzucenia.length) {
     log(`/dev-pr tura ${tura}: nic do naprawy i nic do odrzucenia — tura pusta`)
     const tabela = tabelaTury(tura, zTury.watki, { naprawione: [], odrzucone: [], nieruszone: [] })
-    return { status: 'OK', etap, tura, pusta: true, tabela, doOperatora: doOperatora.map((w) => w.id) }
+    return { status: 'OK', etap: 'napraw', tura, pusta: true, tabela, doOperatora: doOperatora.map((w) => w.id) }
   }
 
   const wynik = await agent(
@@ -1359,14 +1411,14 @@ Watek, ktorego nie zamknales, wpisz do nieruszone[] — nie udawaj, ze zostal za
 ${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
     { schema: NAPRAWA, agentType: 'klasa-naprawiacz', effort: 'high', label: `pr:napraw:tura-${tura}` }
   )
-  if (!wynik) return { status: 'BLAD', etap, tura, powod: 'Agent naprawczy zwrocil null — zmiany moga byc czesciowo na dysku, sprawdz `git status`.' }
+  if (!wynik) return { status: 'BLAD', etap: 'napraw', tura, powod: 'Agent naprawczy zwrocil null — zmiany moga byc czesciowo na dysku, sprawdz `git status`.' }
   const tabela = tabelaTury(tura, zTury.watki, wynik)
 
   const plikiBinarne = wynik.plikiBinarne || []
   if (plikiBinarne.length) {
     log(`/dev-pr tura ${tura}: STOP — git widzi jako binarne pliki, ktore powinny byc tekstem: ${plikiBinarne.join(', ')}`)
     return {
-      status: 'STOP', etap, tura, plikiBinarne,
+      status: 'STOP', etap: 'napraw', tura, plikiBinarne,
       powod: `Po naprawie git widzi jako BINARNE pliki, ktore powinny byc tekstem: ${plikiBinarne.join(', ')}. Najprawdopodobniej wpisano do nich surowe bajty sterujace zamiast sekwencji ucieczki. Kazdy kolejny agent, ktory zrobi Read takiego pliku, rozlaczy sie na APIError.`,
       naprawa: 'Napraw te pliki POZA pipelinem i NIE otwieraj ich Readem: cofnij zmiane (`git checkout HEAD~1 -- <plik>`) albo przepisz plik z sekwencjami ucieczki. Potwierdz `file <plik>` = "... text", zacommituj, wypchnij i wroc do /dev-pr.',
     }
@@ -1374,7 +1426,7 @@ ${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
   if (wynik.walidacja === 'FAIL') {
     log(`/dev-pr tura ${tura}: walidacja FAIL — bez commita i bez pusha (${wynik.walidacjaDetal || 'brak detalu'})`)
     return {
-      status: 'STOP', etap, tura, ...wynik, tabela,
+      status: 'STOP', etap: 'napraw', tura, ...wynik, tabela,
       powod: `Tura ${tura}: walidacja po naprawach zakonczyla sie FAIL, wiec nic nie zostalo zacommitowane ani wypchniete. ${wynik.walidacjaDetal || ''}`,
       naprawa: 'Doprowadz walidacje do zieleni recznie (zmiany sa w drzewie roboczym), zacommituj, wypchnij — i wroc do /dev-pr po kolejna recenzje przyrostowa.',
     }
@@ -1383,12 +1435,14 @@ ${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
     log(`/dev-pr tura ${tura}: package.json nie ma skryptow walidacyjnych — poprawki poszly BEZ bramki jakosci (${wynik.walidacjaDetal || ''})`)
   }
   log(`/dev-pr tura ${tura}: naprawiono ${wynik.naprawione.length}, odrzucono ${wynik.odrzucone.length}, nieruszone ${wynik.nieruszone.length}, odpowiedzi ${wynik.odpowiedziWyslane}, commit ${wynik.commit || 'brak'}, push ${wynik.push ? 'tak' : 'NIE'}`)
-  return { status: 'OK', etap, tura, ...wynik, tabela, doOperatora: doOperatora.map((w) => w.id) }
+  return { status: 'OK', etap: 'napraw', tura, ...wynik, tabela, doOperatora: doOperatora.map((w) => w.id) }
 }
+if (etap === 'napraw') return etapNapraw(tura, tokenWejsciowy, watkiWejsciowe, wybor)
 
 // ── Etap: merge (Faza 6 — bramka merge'a) ─────────────────────────────────
 
-if (etap === 'merge') {
+/** Krok 6: bramka merge'a liczona w JS; merge tylko przy `auto`. Wola ja etap `merge` i petla `tury`. @param {boolean} auto */
+async function etapMerge(auto) {
   const stan = await agent(
     `Zbierz stan pull requesta zadania "${zadanie}" na potrzeby bramki merge'a. NICZEGO nie mergeuj,
 nie zmieniaj kodu i nie odpowiadaj w watkach — masz TYLKO odczytac fakty.
@@ -1400,7 +1454,7 @@ nie zmieniaj kodu i nie odpowiadaj w watkach — masz TYLKO odczytac fakty.
 Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
     { schema: MERGE_STAN, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `pr:merge-stan:${zadanie}` }
   )
-  if (!stan) return { status: 'BLAD', etap, powod: 'Odczyt stanu PR zwrocil null (agent padl).' }
+  if (!stan) return { status: 'BLAD', etap: 'merge', powod: 'Odczyt stanu PR zwrocil null (agent padl).' }
 
   const stanPr = odczytStanuPr(stan.stanPr)
   const tury = stanPr ? stanPr.tury : turyWykonane
@@ -1427,11 +1481,11 @@ Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
   log(`/dev-pr: rekomendacja ${rek}`)
   if (rek !== 'MERGUJ') {
     const niespelnione = warunki.filter((w) => !w.ok)
-    return { status: 'GOTOWY-DO-DECYZJI', etap, rekomendacja: rek, stan: faktyBramki, niespelnione, warunki, informacje, krotkieReview }
+    return { status: 'GOTOWY-DO-DECYZJI', etap: 'merge', rekomendacja: rek, stan: faktyBramki, niespelnione, warunki, informacje, krotkieReview }
   }
   if (!auto) {
     log("/dev-pr: wszystkie warunki merge'a spelnione — merge zostaje decyzja operatora (tryb interaktywny albo --bez-merge)")
-    return { status: 'GOTOWY-DO-MERGE', etap, rekomendacja: rek, stan: faktyBramki, warunki, informacje }
+    return { status: 'GOTOWY-DO-MERGE', etap: 'merge', rekomendacja: rek, stan: faktyBramki, warunki, informacje }
   }
   const merge = await agent(
     `Decyzje o merge'u pull requesta zadania "${zadanie}" podjal operator, a warunki bramki zweryfikowal kod orkiestratora
@@ -1441,9 +1495,163 @@ ani \`--admin\`: zwroc zmergowany=false z trescia bledu. Zwroc obiekt zgodny ze 
     // Klasa bez CLAUDE.md: agent z dokumentami projektu odmowil merge'a po decyzji operatora (aa-exam PR #48).
     { schema: MERGE_WYNIK, agentType: 'klasa-mechaniczny', label: `pr:merge:${zadanie}` }
   )
-  if (!merge) return { status: 'BLAD', etap, stan, powod: 'Merge zwrocil null — sprawdz stan PR recznie przed ponowieniem.' }
+  if (!merge) return { status: 'BLAD', etap: 'merge', stan, powod: 'Merge zwrocil null — sprawdz stan PR recznie przed ponowieniem.' }
   log(`/dev-pr: merge ${merge.zmergowany ? 'wykonany' : 'NIE wykonany'} — ${merge.detal}`)
-  return { status: merge.zmergowany ? 'ZMERGOWANY' : 'MERGE-NIEUDANY', etap, rekomendacja: rek, stan: faktyBramki, merge, warunki, informacje }
+  return { status: merge.zmergowany ? 'ZMERGOWANY' : 'MERGE-NIEUDANY', etap: 'merge', rekomendacja: rek, stan: faktyBramki, merge, warunki, informacje }
+}
+if (etap === 'merge') return etapMerge(auto)
+
+// ── Etap: tury (petla trybu autonomicznego: czekanie na bota -> zbierz -> napraw, az do bramki merge'a) ──
+// Analiza autopilota 2026-12, punkt 3 (telemetria 9.10–20.12): sesja glowna /dev-pr kosztowala 110 M jedn. przy 62 M workflowu,
+// ktory robi wlasciwa robote. Powod: sesja wolala kazdy etap osobno i sama czekala na bota (58 tur p50, rozmowa 106 -> 260 tys.
+// tokenow), a po kazdym czekaniu dluzszym niz kilka minut cala rozmowa liczyla sie od nowa po pelnej cenie. W trybie autonomicznym
+// operator o nic nie jest pytany miedzy startem a bramka merge'a, wiec caly ten odcinek idzie jednym wywolaniem. Czekanie w agencie
+// workflowu dziala juz w etapach po merge'u (KROK_CI_GLOWNEJ czeka na CI do ~36 min). Tryb interaktywny zostaje przy etapach.
+
+const CZEKANIE = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    wynik: { type: 'string', description: 'ostatnia linia stdout ostatniego uruchomienia czekaj-na-bota.mjs 1:1 (JSON w jednej linii); "" gdy skrypt nic nie wypisal' },
+    wywolan: { type: 'integer', description: 'ile razy komenda zostala uruchomiona' },
+  },
+  required: ['wynik', 'wywolan'],
+}
+const ODCZEKANIE = {
+  type: 'object',
+  additionalProperties: false,
+  properties: { sekundy: { type: 'integer', description: 'laczny czas wykonanych komend sleep' } },
+  required: ['sekundy'],
+}
+// Dwa powroty z bramki „CZEKAJ NA BOTA” mieszcza sie w 10 minutach, po ktorych bramka przepuszcza merge (punkt 64).
+const MAKS_POWROTOW_Z_BRAMKI = 2
+// Bezpiecznik petli: 3 tury z commitem, tury z samymi odpowiedziami, powroty na ten sam czubek i z bramki.
+const MAKS_OBROTOW_PETLI = 12
+
+/** Krok 2: czekanie na recenzje bota dla czubka galezi, oknami po OKNO_CZEKANIA_MIN. @param {number} limitMin */
+async function czekajNaRecenzje(limitMin) {
+  const okna = oknaCzekania(limitMin)
+  const o = await agent(
+    `Czekasz na recenzje bota dla czubka pull requesta biezacej galezi (zadanie "${zadanie}"). Niczego nie zmieniasz i nie piszesz na PR.
+Komenda, w korzeniu repo, na pierwszym planie (nie w tle):
+\`timeout 570 node .claude/scripts/pr/czekaj-na-bota.mjs --sha "$(git rev-parse HEAD)" --limit-min ${OKNO_CZEKANIA_MIN}\`
+Komenda milczy do konca, nawet ${OKNO_CZEKANIA_MIN} minut, i wypisuje jedna linie JSON z polem stan. To nie zwis: nie przerywaj jej i nie
+uruchamiaj drugiej obok. stan "limit" = uruchom te sama komende jeszcze raz, lacznie najwyzej ${okna} razy. Kazdy inny stan konczy
+czekanie od razu. Komenda bez linii JSON (kod 124 = limit czasu powloki) = wynik "" i koniec.
+wynik = ostatnia linia stdout ostatniego uruchomienia 1:1; wywolan = ile razy uruchomiles komende. Zwroc obiekt zgodny ze schematem.`,
+    { schema: CZEKANIE, agentType: 'klasa-mechaniczny-pomiar', label: `pr:czekaj:${zadanie}` }
+  )
+  const czekanie = odczytCzekania(o && o.wynik, limitMin)
+  log(`/dev-pr: czekanie na bota — ${czekanie.stan}${czekanie.recenzja ? `, recenzja czubka: ${czekanie.recenzja}` : ''} (${czekanie.powod || 'bez powodu'})`)
+  return czekanie
+}
+
+/** Bramka „CZEKAJ NA BOTA”: reszta 10 minut po recenzji czubka, w komendach po najwyzej 5 minut. @param {number} minuty */
+async function odczekaj(minuty) {
+  const sekundy = Math.min(Math.max(Math.ceil((Number.isFinite(minuty) ? minuty : 1) * 60), 30), 600)
+  const kroki = sekundy > 300 ? [300, sekundy - 300] : [sekundy]
+  await agent(
+    `Odczekaj ${sekundy} s: uruchom po kolei, na pierwszym planie, ${kroki.map((k) => `\`sleep ${k}\``).join(', potem ')}. Komendy milcza do konca, to nie zwis.
+Niczego innego nie uruchamiaj. sekundy = suma wykonanych. Zwroc obiekt zgodny ze schematem.`,
+    { schema: ODCZEKANIE, agentType: 'klasa-mechaniczny-pomiar', label: `pr:odczekaj:${zadanie}` }
+  )
+}
+
+if (etap === 'tury') {
+  if (bezBota) return { status: 'BLAD', etap, powod: 'Tryb bez bota nie ma tur: wolaj etap merge z bezBota: true.' }
+  const limitTur = Math.min(args && Number.isInteger(args.tury) && args.tury >= 1 ? args.tury : SUFIT_TUR, SUFIT_TUR)
+  const limitMin = limitCzekania(args && args.limitMin)
+  /** @type {Map<string, any>} */
+  const zebrane = new Map()
+  /** @type {any[]} */
+  const rundy = []
+  /** @type {string[]} */
+  const tabele = []
+  /** @type {any} */
+  let ostatnie = null
+  /** @type {any} */
+  let czekanie = null
+  let turyZCommitem = 0
+  // Numer tury dla klasyfikatora; rzadzi i tak stan PR (turaZeStanu liczy commity `fix(pr): tura N`).
+  let nastepnaTura = tura
+  let pominCzekanie = false
+  let powrotyZBramki = 0
+  /** @type {Set<string>} */
+  const czubkiPowtorzone = new Set()
+  /** @param {string} status @param {Record<string, unknown>} pola */
+  const wynikPetli = (status, pola) => ({
+    status, etap, tura: ostatnie ? ostatnie.tura : tura, rekomendacja: ostatnie ? ostatnie.rekomendacja : null,
+    rundy, tabele, watki: [...zebrane.values()],
+    doOperatora: ostatnie ? ostatnie.watki.filter((/** @type {any} */ w) => w.klasa === 'do-operatora').map((/** @type {any} */ w) => ({ id: w.id, plik: w.plik, wplywNaProjekt: w.wplywNaProjekt, url: w.url })) : [],
+    licznik: ostatnie ? ostatnie.licznik : null,
+    pozaTura: ostatnie ? { rozstrzygniete: ostatnie.rozstrzygniete.length, czekajaNaBota: ostatnie.czekajaNaBota.length, stareOgolne: ostatnie.stareOgolne.length, rozstrzygnieteOgolne: ostatnie.rozstrzygnieteOgolne.length, bledyPotwierdzonych: ostatnie.potwierdzone.bledy } : null,
+    bot: czekanie,
+    // Pola telemetrii run.pr (jak w etapie zbierz): numer PR, liczba plikow, czubek i czesc.
+    prNumer: ostatnie ? ostatnie.prNumer : null, plikiPr: ostatnie ? ostatnie.plikiPr : null, headRefOid: ostatnie ? ostatnie.headRefOid : null, czesc,
+    ...pola,
+  })
+
+  for (let obrot = 0; obrot < MAKS_OBROTOW_PETLI; obrot += 1) {
+    // Krok 2. Tura bez commita (same odpowiedzi w watkach) nie ma czego recenzowac, wiec petla od razu zbiera.
+    if (!pominCzekanie) {
+      czekanie = await czekajNaRecenzje(limitMin)
+      if (czekanie.stan !== 'gotowa') {
+        return wynikPetli('BOT', { powod: `bot nie zrecenzowal czubka: ${czekanie.stan} — ${czekanie.powod}`, naprawa: 'Kodu nie zmieniamy bez recenzji czubka. Po odpowiedzi bota: /dev-pr od nowa (stan PR jest na GitHubie).' })
+      }
+    }
+    pominCzekanie = false
+
+    // Krok 3.
+    const z = await etapZbierz(nastepnaTura)
+    if (z.status !== 'OK') return wynikPetli('BLAD', { powod: z.powod })
+    ostatnie = z
+    nastepnaTura = z.tura
+    dolaczWatki(zebrane, z.watki)
+    // Recenzja nie dotyczy czubka: czekamy na przyrostowa, na ten sam czubek najwyzej raz. `recenzja: brak` nie odsyla do czekania
+    // (bot bez uwag do czubka recenzji nie publikuje).
+    if (z.recenzjaAktualna === false && czekanie && czekanie.recenzja === 'jest') {
+      const czubek = String(czekanie.sha)
+      if (czubkiPowtorzone.has(czubek)) {
+        return wynikPetli('BOT', { powod: `status bota i recenzja sie nie zgadzaja (czubek ${czubek.slice(0, 8)}: ${czekanie.powod})`, naprawa: 'Kodu nie zmieniamy na podstawie nieaktualnych uwag. Sprawdz recenzje bota na PR.' })
+      }
+      czubkiPowtorzone.add(czubek)
+      continue
+    }
+
+    // Kroki 4–5: tryb autonomiczny bierze `napraw` i `napraw-szerzej`; watek `do-operatora` daje rekomendacje DECYZJA OPERATORA
+    // i konczy petle na bramce. Limit tur wywolania liczy tury z commitem, jak sufit.
+    if (String(z.rekomendacja).startsWith('KOLEJNA TURA') && turyZCommitem < limitTur) {
+      const n = await etapNapraw(z.tura, z.token, z.watki, null)
+      if (n.tabela) tabele.push(n.tabela)
+      rundy.push(skrotTury(z.tura, n))
+      if (n.status !== 'OK') return wynikPetli(n.status, { powod: n.powod, naprawa: n.naprawa || null, plikiBinarne: n.plikiBinarne || [] })
+      if (!n.pusta) {
+        if (!n.commit) {
+          pominCzekanie = true
+          continue
+        }
+        turyZCommitem += 1
+        nastepnaTura = z.tura + 1
+        if (n.push !== true) {
+          return wynikPetli('NIEWYPCHNIETA', { powod: `tura ${z.tura} niewypchnieta: commit ${n.commit} nie dotarl na GitHub, wiec bot go nie zrecenzuje`, naprawa: 'Wypchnij galaz i wroc do /dev-pr.' })
+        }
+        continue
+      }
+    }
+
+    // Krok 6: bramka merge'a. „CZEKAJ NA BOTA” = poprawka czeka na ocene bota do 10 min po recenzji czubka; potem zbierz jeszcze raz.
+    const m = await etapMerge(auto)
+    const reszta = m && m.stan && m.stan.czekanieNaBota ? m.stan.czekanieNaBota.resztaMin : null
+    if (String(m.rekomendacja || '').startsWith('CZEKAJ NA BOTA') && powrotyZBramki < MAKS_POWROTOW_Z_BRAMKI) {
+      powrotyZBramki += 1
+      await odczekaj(reszta)
+      pominCzekanie = true
+      continue
+    }
+    log(`/dev-pr tury: ${turyZCommitem} tur z commitem w tym wywolaniu, watkow zebranych ${zebrane.size}, bramka: ${m.status}`)
+    return wynikPetli('OK', { merge: m })
+  }
+  return wynikPetli('BLAD', { powod: `petla tur nie doszla do bramki merge'a w ${MAKS_OBROTOW_PETLI} obrotach — sprawdz stan PR (etap stan)` })
 }
 
 // ── Etap: claude-md (po potwierdzonym merge'u — CLAUDE.md uzgodniony z kodem) ─
@@ -1617,4 +1825,4 @@ Zwroc obiekt zgodny ze schematem.`,
   return { status: 'OK', etap, ...wynik, propozycjeBramek: bramki, bramkiWdrozone: wdrozone, uwagaIndeksu: wynik.indeks === 'bramka' ? INDEKS_PELNY : '', pushMimoBezPusha: naruszenie }
 }
 
-return { status: 'BLAD', powod: `Nieznany etap "${etap}". Dozwolone: start, stan, decyzja, zbierz, napraw, merge, claude-md, compound.` }
+return { status: 'BLAD', powod: `Nieznany etap "${etap}". Dozwolone: start, stan, decyzja, tury, zbierz, napraw, merge, claude-md, compound.` }

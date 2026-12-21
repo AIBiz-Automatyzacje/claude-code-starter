@@ -63,9 +63,9 @@ test('tura niesie numer PR i liczbe plikow PR (mianownik miary â€žna 100 plikowâ
   assert.ok(ZEBRANE.properties?.plikiPr)
   assert.ok(ZEBRANE.properties?.prNumer)
   assert.ok(ZEBRANE.required?.includes('plikiPr'))
-  assert.match(wytnij("if (etap === 'zbierz') {", "\n}\n"), /return \{[^}]*plikiPr: wynik\.plikiPr[^}]*prNumer: wynik\.prNumer/)
+  assert.match(wytnij('async function etapZbierz(tura) {', "\n}\n"), /return \{[^}]*plikiPr: wynik\.plikiPr[^}]*prNumer: wynik\.prNumer/)
 })
 
 test('prompt etapu zbierz wymienia kazda klase slownika (agent nie zgaduje nazw)', () => {
-  assert.match(wytnij("if (etap === 'zbierz') {", "\n}\n"), /Object\.entries\(KLASY_BLEDOW\)/)
+  assert.match(wytnij('async function etapZbierz(tura) {', "\n}\n"), /Object\.entries\(KLASY_BLEDOW\)/)
 })

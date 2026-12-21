@@ -138,19 +138,30 @@ function raportyZadania(repo, zadanie) {
 }
 
 /**
- * Ucieczki watkow etapu zbierz dev-pr: blame linii na czubku PR z chwili zbierania (kod, ktory bot skomentowal).
- * @template {{ plik: string | null, os: string | null }} K
+ * Ucieczki watkow etapu zbierz albo tury dev-pr: blame linii na czubku PR z chwili zbierania (kod, ktory bot skomentowal).
+ * Watek z wlasnym `head` (wczesniejsza tura petli `tury`) liczony jest na swoim czubku, pozostale na czubku rekordu.
+ * @template {{ plik: string | null, os: string | null, head?: string | null }} K
  * @param {{ repo: string | null, zadanie: string | null, head: string | null }} pr
  * @param {K[]} klasy
  * @returns {Array<K & { ucieczka: Ucieczka | null }>}
  */
 export function ucieczkiPr(pr, klasy) {
   const { repo, zadanie, head } = pr
-  if (!repo || !zadanie || !head) return klasy.map((k) => ({ ...k, ucieczka: null }))
-  return oznaczUcieczki(klasy, {
-    zadanie,
-    czasArchiwum: czasArchiwum(repo, head, zadanie),
-    findingi: findingiRaportow(raportyZadania(repo, zadanie)),
-    blame: (plik, linia) => blameLinii(repo, head, plik, linia),
+  if (!repo || !zadanie) return klasy.map((k) => ({ ...k, ucieczka: null }))
+  /** @type {Finding[] | null} */
+  let findingi = null
+  /** @type {Map<string, number | null>} */
+  const archiwa = new Map()
+  return klasy.map((k) => {
+    const czubek = k.head || head
+    if (!czubek) return { ...k, ucieczka: null }
+    if (!archiwa.has(czubek)) archiwa.set(czubek, czasArchiwum(repo, czubek, zadanie))
+    findingi ??= findingiRaportow(raportyZadania(repo, zadanie))
+    return oznaczUcieczki([k], {
+      zadanie,
+      czasArchiwum: archiwa.get(czubek) ?? null,
+      findingi,
+      blame: (plik, linia) => blameLinii(repo, czubek, plik, linia),
+    })[0]
   })
 }

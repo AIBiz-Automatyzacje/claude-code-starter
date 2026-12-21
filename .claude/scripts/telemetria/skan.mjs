@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { rekordyFaz } from './faza.mjs'
 import { zmianyCommitow } from './git.mjs'
-import { rekordRunu, statusBezHarnessu, statusRunu } from './run.mjs'
+import { ETAPY_Z_WATKAMI, rekordRunu, statusBezHarnessu, statusRunu } from './run.mjs'
 import { wersjaSzablonu } from './szablon.mjs'
 import { ucieczkiPr } from './ucieczki.mjs'
 import { klasyZRegula } from './wiedza.mjs'
@@ -53,7 +53,7 @@ export function rekordyRunu(run, kontekst) {
   const journal = czytajJournal(run.katalogRunu)
   const bootstrap = agenci.find((a) => a.rola === 'bootstrap')
   const repo = katalogProjektu(run)
-  const etapZbierz = harness?.workflowName === 'dev-pr-wf' && obiektWyniku(harness.result).etap === 'zbierz'
+  const etapZbierz = harness?.workflowName === 'dev-pr-wf' && ETAPY_Z_WATKAMI.includes(String(obiektWyniku(harness.result).etap))
   const rekord = rekordRunu({
     harness, status, agenci,
     bootstrap: bootstrap ? journal.get(bootstrap.id)?.wynik : null,

@@ -162,6 +162,29 @@ test('run.pr z etapu zbierz dev-pr: klasy uwag, wagi, liczba plikow PR', () => {
   })
 })
 
+// Petla `tury` (analiza autopilota 2026-12, punkt 3): jeden run niesie watki wszystkich tur; watek z wczesniejszej tury ma wlasny czubek.
+test('run.pr z etapu tury dev-pr: watki wszystkich tur, czubek watku z tokenu pierwszego zebrania', () => {
+  const czubek = 'b'.repeat(40)
+  const r = rekordRunu({
+    harness: {
+      workflowName: 'dev-pr-wf', args: { zadanie: 'z1', etap: 'tury' },
+      result: {
+        status: 'OK', etap: 'tury', tura: 2, plikiPr: 40, prNumer: 17, headRefOid: czubek, rekomendacja: 'MERGUJ',
+        watki: [
+          { id: 'PRRT_1', plik: 'a.ts:1', klasa: 'napraw', klasaBledu: 'sciezka-bledu', os: 'correctness', waga: 'P2', token: 'tura-1@aaaaaaaaaaaa' },
+          { id: 'PRRT_2', plik: 'b.ts:2', klasa: 'napraw', klasaBledu: 'seed-e2e', os: 'e2e', waga: 'P3', token: 'tura-2@bbbbbbbbbbbb' },
+        ],
+      },
+    },
+    status: { status: 'OK', powod: null }, agenci: [], bootstrap: null,
+  })
+  assert.deepEqual([r.pr?.numer, r.pr?.tura, r.pr?.pliki, r.pr?.head, r.pr?.uwagi_razem, r.pr?.rekomendacja], [17, 2, 40, czubek, 2, 'MERGUJ'])
+  assert.deepEqual(r.pr?.klasy.map((k) => [k.id, 'head' in k ? k.head : undefined]), [['PRRT_1', 'aaaaaaaaaaaa'], ['PRRT_2', undefined]])
+  // Inne etapy dev-pr nie daja rekordu PR.
+  const merge = rekordRunu({ harness: { workflowName: 'dev-pr-wf', args: { zadanie: 'z1', etap: 'merge' }, result: { status: 'GOTOWY-DO-MERGE', etap: 'merge' } }, status: { status: 'OK', powod: null }, agenci: [], bootstrap: null })
+  assert.equal(merge.pr, null)
+})
+
 // P20 S2: dwa PR jednego zadania (vibersi etap 3: PR #3 cz. 1, PR #4 cz. 2) — rekord niesie numer czesci z etapu zbierz.
 test('run.pr.czesc z wyniku etapu zbierz (PR wieloczesciowy); bez pola = null', () => {
   const zbierz = (/** @type {Record<string, unknown>} */ wynik) => rekordRunu({
