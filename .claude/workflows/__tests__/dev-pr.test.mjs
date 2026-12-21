@@ -291,6 +291,7 @@ test('CI glownej: czekanie na przebiegi czubka glownej przed pushem, push wstrzy
   const krok = wytnij('const KROK_CI_GLOWNEJ = `', 'nad success.`')
   assert.match(krok, /gh run list --branch <glowna> --commit <SHA>/)
   assert.match(krok, /timeout 540 gh run watch <databaseId>/)
+  assert.match(krok, /\$\{LIMIT_BASH\}/)
   assert.match(krok, /inna = ciGlownej "nie-dotyczy"/)
   assert.match(wytnij('const KROK_PUSH = `', '"OK".`'), /ciGlownej "w-toku" = push false/)
   const wpisy = { wpisy: [], odmowy: [], indeks: 'bez zmian', propozycjeDoReviewerow: [], plikPropozycji: null, commit: null, push: false, pushDetal: 'brak commita' }

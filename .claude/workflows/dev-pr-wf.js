@@ -430,12 +430,16 @@ const KROK_PUSH = `PUSH: \`git remote\` pusty = push false, pushDetal "brak remo
 // Push na glowna zaraz po merge'u uruchamia CI od nowa, a CI z `concurrency: cancel-in-progress` anuluje wtedy przebieg (i deploy)
 // commitu merge'a: dashboard PR #104 (commit compoundu) i PR #107 (commit CLAUDE.md), 02.11. Raport podawal „deploy ruszyl”
 // bez sprawdzenia. Etapy po merge'u czekaja wiec na CI czubka glownej i oddaja jego wynik do raportu (POLE_CI_GLOWNEJ).
+// Komenda, ktora czeka dluzej niz 2 minuty, potrzebuje parametru timeout w wywolaniu narzedzia Bash: domyslny limit to 120 s, a po nim
+// Claude Code przenosi komende w tlo i agent wraca bez jej wyniku. `timeout 570` w samej komendzie tego limitu nie podnosi.
+const LIMIT_BASH = 'Kazde takie wywolanie Bash z parametrem timeout 600000 (domyslny limit 120 s przeniesie komende w tlo, bez wyniku).'
+
 const KROK_CI_GLOWNEJ = `CI GLOWNEJ (przed pushem, takze bez commita do wypchniecia): \`git remote\` pusty = ciGlownej "brak-remote".
    glowna = \`gh repo view --json defaultBranchRef -q .defaultBranchRef.name\`; \`git branch --show-current\` inna = ciGlownej "nie-dotyczy".
    Inaczej \`git fetch origin\`, SHA = \`git rev-parse origin/<glowna>\`, przebiegi = \`gh run list --branch <glowna> --commit <SHA>
    --json databaseId,status,conclusion\`. Pusta lista = \`sleep 30\` i ponownie, najwyzej 4 razy; dalej pusta = "brak-ci". Przebieg ze
-   statusem innym niz completed = \`timeout 540 gh run watch <databaseId> --interval 30 > /dev/null\`, najwyzej 4 razy; dalej w toku =
-   "w-toku". Wszystkie zakonczone = ciGlownej z conclusion; kilka przebiegow — failure albo cancelled wygrywa nad success.`
+   statusem innym niz completed = \`timeout 540 gh run watch <databaseId> --interval 30 > /dev/null\`, najwyzej 4 razy.
+   ${LIMIT_BASH} Dalej w toku = "w-toku". Wszystkie zakonczone = ciGlownej z conclusion; kilka przebiegow — failure albo cancelled wygrywa nad success.`
 
 /** @param {string} nazwaEtapu @param {string | undefined} ci */
 function logCiGlownej(nazwaEtapu, ci) {
@@ -1535,6 +1539,7 @@ async function czekajNaRecenzje(limitMin) {
     `Czekasz na recenzje bota dla czubka pull requesta biezacej galezi (zadanie "${zadanie}"). Niczego nie zmieniasz i nie piszesz na PR.
 Komenda, w korzeniu repo, na pierwszym planie (nie w tle):
 \`timeout 570 node .claude/scripts/pr/czekaj-na-bota.mjs --sha "$(git rev-parse HEAD)" --limit-min ${OKNO_CZEKANIA_MIN}\`
+${LIMIT_BASH}
 Komenda milczy do konca, nawet ${OKNO_CZEKANIA_MIN} minut, i wypisuje jedna linie JSON z polem stan. To nie zwis: nie przerywaj jej i nie
 uruchamiaj drugiej obok. stan "limit" = uruchom te sama komende jeszcze raz, lacznie najwyzej ${okna} razy. Kazdy inny stan konczy
 czekanie od razu. Komenda bez linii JSON (kod 124 = limit czasu powloki) = wynik "" i koniec.
@@ -1552,6 +1557,7 @@ async function odczekaj(minuty) {
   const kroki = sekundy > 300 ? [300, sekundy - 300] : [sekundy]
   await agent(
     `Odczekaj ${sekundy} s: uruchom po kolei, na pierwszym planie, ${kroki.map((k) => `\`sleep ${k}\``).join(', potem ')}. Komendy milcza do konca, to nie zwis.
+${LIMIT_BASH}
 Niczego innego nie uruchamiaj. sekundy = suma wykonanych. Zwroc obiekt zgodny ze schematem.`,
     { schema: ODCZEKANIE, agentType: 'klasa-mechaniczny-pomiar', label: `pr:odczekaj:${zadanie}` }
   )

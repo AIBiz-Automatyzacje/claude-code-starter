@@ -68,6 +68,8 @@ test('tury: PR bez watkow — czekanie, zbierz i bramka merge\'a jednym wywolani
   const czekaj = String(prompty.get('pr:czekaj:etap-3'))
   assert.match(czekaj, /`timeout 570 node \.claude\/scripts\/pr\/czekaj-na-bota\.mjs --sha "\$\(git rev-parse HEAD\)" --limit-min 8`/)
   assert.match(czekaj, /stan "limit" = uruchom te sama komende jeszcze raz, lacznie najwyzej 3 razy/)
+  // Bez parametru timeout narzedzie Bash po 120 s przenosi komende w tlo i czekanie wraca bez wyniku.
+  assert.match(czekaj, /Bash z parametrem timeout 600000/)
 })
 
 test('tury: tura napraw, recenzja przyrostowa i bramka — watki z tokenem pierwszego zebrania, pola telemetrii z ostatniego', async () => {
@@ -174,6 +176,7 @@ test('tury: bramka „CZEKAJ NA BOTA” — odczekanie reszty 10 minut, zbierz j
   })
   assert.deepEqual(etykiety, ['pr:czekaj:etap-3', 'pr:zbierz:tura-1', 'pr:merge-stan:etap-3', 'pr:odczekaj:etap-3', 'pr:zbierz:tura-1', 'pr:merge-stan:etap-3'])
   assert.match(String(prompty.get('pr:odczekaj:etap-3')), /Odczekaj 420 s: uruchom po kolei, na pierwszym planie, `sleep 300`, potem `sleep 120`/)
+  assert.match(String(prompty.get('pr:odczekaj:etap-3')), /Bash z parametrem timeout 600000/)
   assert.deepEqual([wynik.status, wynik.merge.status], ['OK', 'GOTOWY-DO-MERGE'])
 })
 
