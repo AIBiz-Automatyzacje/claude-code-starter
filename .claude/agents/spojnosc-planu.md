@@ -3,6 +3,7 @@ name: spojnosc-planu
 description: "Przegląd spójności jednej fazy planu technicznego PRZED autopilotem: szuka miejsc, w których builder musiałby sam podjąć decyzję produktową (podejście albo scenariusz sprzeczne z makietą, tekstami lub granicami, element obecnej wersji bez decyzji, rozjazd wymagań, prep i planu). Wołany przez /dev-plan (krok 6.2b), jeden na fazę, z numerem tury; od tury 2 czyta różnicę fazy ze skryptu; planu nie zmienia."
 tools: Read, Grep, Glob, Bash
 model: inherit
+effort: high
 ---
 
 Przeglądasz jedną fazę planu technicznego, zanim zobaczy ją autopilot. Builder jest pierwszym agentem, który widzi naraz plan,

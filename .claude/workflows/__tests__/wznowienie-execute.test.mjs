@@ -86,7 +86,7 @@ test('planCzesciowegoDomkniecia: odmowa, gdy plikow nie da sie rozdzielic — dr
   // Osobne fale: builder zabity w trakcie pracy (brak wyniku, bez `blocked`) mogl zmienic pliki jednostek z wczesniejszej fali.
   const zabity = odmowa(ex.planCzesciowegoDomkniecia(serial, [gotowa('IU-1', ['src/a.ts'])]))
   assert.equal(zabity.mozna, false)
-  assert.match(zabity.powod, /^nie wiadomo, ktore pliki zmienila jednostka IU-2 \(brak wyniku albo listy plikow\), a mogla zmienic pliki jednostki ukonczonej z innej fali$/)
+  assert.match(zabity.powod, /^nie wiadomo, ktore pliki zmienila jednostka IU-2 \(brak wyniku albo listy plikow\), a mogla zmienic pliki jednostki ukonczonej$/)
   // Osobne fale: zablokowany builder bez listy plikow — to samo.
   assert.match(odmowa(ex.planCzesciowegoDomkniecia(serial, [gotowa('IU-1', ['src/a.ts']), { id: 'IU-2', status: 'blocked' }])).powod, /^nie wiadomo, ktore pliki zmienila jednostka IU-2/)
   // Jednostka ukonczona bez listy plikow: nie wiadomo, co commitowac.

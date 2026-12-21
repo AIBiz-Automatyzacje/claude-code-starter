@@ -155,7 +155,7 @@ test('planner: kontekst designerski dla UI i fullstack, warianty -figma przy mak
 })
 
 test('pola BUILD_RESULT czytane z workflowu', () => {
-  assert.deepEqual(polaWyniku(), ['id', 'status', 'pliki', 'odchylenia', 'nastepneKroki', 'doPodjecia', 'pytanie', 'decyzje', 'dlaJednostek', 'baza', 'testyJednostki'])
+  assert.deepEqual(polaWyniku(), ['id', 'status', 'pliki', 'odchylenia', 'nastepneKroki', 'doPodjecia', 'pytanie', 'kolizjaPlikow', 'decyzje', 'dlaJednostek', 'baza', 'testyJednostki'])
 })
 
 for (const builder of BUILDERY_ZE_SZKIELETEM) {

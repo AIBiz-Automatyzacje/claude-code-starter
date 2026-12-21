@@ -32,7 +32,7 @@ test('budowanieFazy: fale z planu, czas od pierwszego do ostatniego buildera, te
     ['b3', zWynikiem({ id: 'IU-3', status: 'blocked', baza: 'brak', testyJednostki: null, nastepneKroki: null })],
   ])
   assert.deepEqual(budowanieFazy(agenci, journal), {
-    jednostki: 3, fale: 2, rownolegle: true, sekundy: 25 * 60,
+    jednostki: 3, fale: 2, ponowione: 0, rownolegle: true, sekundy: 25 * 60,
     testy: { raporty: 2, stryker: { ok: 1, brak: 1, pominieta: 0, blad: 0, 'nie-uruchomiono': 0 }, mutanty: 4, dopisane: 4 },
     uwagi_do_review: 4,
     notatki: { wyslane: 4, doreczone: 1 },
@@ -43,7 +43,20 @@ test('budowanieFazy: fale z planu, czas od pierwszego do ostatniego buildera, te
 test('budowanieFazy: faza starego szablonu (planner ze strategia, buildery bez nowych pol) ma fale i testy null', () => {
   const agenci = [agent('p', 'planner', '09:58', '10:00'), agent('b1', 'build', '10:00', '10:10'), agent('b2', 'build', '10:10', '10:25')]
   const journal = new Map([['p', zWynikiem({ strategia: 'serial' })], ['b1', zWynikiem({ id: 'IU-1', status: 'completed' })]])
-  assert.deepEqual(budowanieFazy(agenci, journal), { jednostki: 2, fale: null, rownolegle: false, sekundy: 25 * 60, testy: null, uwagi_do_review: 0, notatki: { wyslane: 0, doreczone: 0 }, baza: null })
+  assert.deepEqual(budowanieFazy(agenci, journal), { jednostki: 2, fale: null, ponowione: 0, rownolegle: false, sekundy: 25 * 60, testy: null, uwagi_do_review: 0, notatki: { wyslane: 0, doreczone: 0 }, baza: null })
+})
+
+test('budowanieFazy: jednostka ponowiona po kolizji liczy sie raz, z wynikiem drugiego buildera', () => {
+  const agenci = [
+    agent('p', 'planner', '09:58', '10:00'), agent('b1', 'build', '10:00', '10:10'), agent('b2', 'build', '10:00', '10:12'), agent('b3', 'build', '10:12', '10:20'),
+  ]
+  const wynik = budowanieFazy(agenci, new Map([
+    ['p', zWynikiem({ fale: [['IU-1', 'IU-2']] })],
+    ['b1', zWynikiem({ id: 'IU-1', status: 'completed' })],
+    ['b2', zWynikiem({ id: 'IU-2', status: 'blocked', doPodjecia: ['z pierwszego podejscia'] })],
+    ['b3', zWynikiem({ id: 'IU-2', status: 'completed', doPodjecia: [] })],
+  ]))
+  assert.deepEqual([wynik.jednostki, wynik.ponowione, wynik.rownolegle, wynik.sekundy, wynik.uwagi_do_review], [2, 1, true, 20 * 60, 0])
 })
 
 test('rekord fazy niesie pole budowanie', () => {

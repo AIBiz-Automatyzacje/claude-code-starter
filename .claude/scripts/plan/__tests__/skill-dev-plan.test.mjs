@@ -344,6 +344,8 @@ test('SKILL.md 6.2b i agent: czytania faz, paczka technicznych do 5, oznaczenia 
   assert.match(PRZEGLAD, /`ok: true` z niepustym `zastrzezenie`/)
   const agent = readFileSync(join(REPO, '.claude/agents/spojnosc-planu.md'), 'utf8')
   assert.match(agent, /^model: inherit$/m)
+  // Opus 5.6 startuje sesje na medium, a agent bez wlasnego poziomu dziedziczy go z sesji.
+  assert.match(agent, /^effort: high$/m)
   assert.match(agent, /--faza <N> --roznica/)
   assert.match(agent, /`\(decyzja operatora RRRR-MM-DD\)` albo\n?\s*`\(przyjęte zbiorczo RRRR-MM-DD\)`/)
   assert.match(agent, /^S1 \[<sprzecznosc[^\]]*\] \[<widoczna \| techniczna>\] IU-<n>$/m)

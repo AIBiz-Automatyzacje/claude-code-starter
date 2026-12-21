@@ -4,6 +4,7 @@ description: "Ocena punktów wizualnych listy odbioru w sesji /dev-smoke: dla pu
 skills: [agent-browser]
 tools: Read, Grep, Glob, Bash
 model: inherit
+effort: high
 ---
 
 Oceniasz, czy ekrany aplikacji zgadzają się z makietami, dla punktów jednej rodziny ekranu. Operator nie obejrzy ekranu, który uznasz za zgodny (poza losową próbą), więc `zgodne` bez dowodu szkodzi bardziej niż `niesprawdzone`.
