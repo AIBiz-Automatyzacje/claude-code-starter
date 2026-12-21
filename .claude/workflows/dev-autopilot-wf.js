@@ -947,6 +947,12 @@ KOLEJNOSC PRACY (lista zawiera P1 i P2; P3 z tej fazy sa w ${sciezka}/known-issu
 
 MIEJSCE ZMIAN: zmieniasz kod wskazany przez findingi i testy do nich. Zmiana w pliku, ktorego nie wskazuje zaden
 finding, wraca do cofniecia — kontrola fixa porownuje pliki commitow z lista findingow (K-7); pliki w ${sciezka}/ to ksiegowosc.
+OPISY I STARE NAZWY (przed commitem, dla kazdej poprawki; kontrola fixa sprawdza to samo listami K-4 i K-5, a pominiecie wraca do tury poprawek):
+- Funkcja albo blok, ktory zmieniles: przeczytaj komentarz nad nim, JSDoc i akapit dokumentacji, ktory go opisuje
+  (\`git grep -n '<nazwa funkcji>' -- '*.md'\`), i popraw opis niezgodny z kodem po poprawce.
+- Nazwa, ktora zmieniles albo usunales (funkcja, stala, pole, trasa, klucz tekstu): \`git grep -n '<stara nazwa>'\` w calym repo,
+  w tym docs/ i CLAUDE.md. Kazde trafienie aktualizujesz w tym samym commicie.
+  W pliku, ktorego nie wskazuje finding, zmieniasz wtedy tylko linie z opisem albo ze stara nazwa.
 REGULY PROJEKTU dla poprawianych plikow, przed naprawa: \`node .claude/scripts/wiedza/wiedza.mjs wycinek --pliki <pliki z pola plik findingow, bez :linia, po przecinku>\`
 (pole tresc; pusta — brak regul dla tych plikow). To reguly z poprzednich zadan tego projektu, ktore builder dostal w prompcie;
 poprawka lamiaca ktorakolwiek z nich to nowy defekt w miejscu, ktorego po fixie nie przeglada zaden reviewer.
@@ -1165,6 +1171,14 @@ function pozycjeKontroliFixa(kontrola) {
   return [...zList, ...zBramek]
 }
 
+// Lista wdrozen 2026-12-21 (kontrola naprawy): z 424 pozycji kontroli fixa 227 to K-4 i K-5, czyli stare nazwy, komentarze
+// i opisy. Tura poprawek z samymi opisami (K-5 oraz stara nazwa w pliku dokumentacji) idzie na niskim eforcie; stara nazwa
+// w kodzie moze zmieniac zachowanie, wiec zostaje przy wysokim.
+const PLIK_DOKUMENTACJI = /\.mdx?(?::\d+)?$/i
+function tylkoOpisy(pozycje) {
+  return pozycje.length > 0 && pozycje.every((p) => p.zrodlo === 'K-5' || (p.zrodlo === 'K-4' && PLIK_DOKUMENTACJI.test(String(p.plik).trim())))
+}
+
 // Punkt 4: ile napraw z listy K-6 ma test czerwony przed poprawka, osobno P1 i P2 — do raportu fazy, podsumowania zadania
 // i telemetrii. Wymagane = findingi z listy K-6 (P1 i P2 osi poprawnosci i bezpieczenstwa); kontrola null = brak danych.
 function testyPrzedPoprawka(findingi, kontrola) {
@@ -1232,6 +1246,8 @@ node_modules pakietu z testem; Windows: \`ln -s\` kopiuje caly katalog, wiec wor
 czerwonyPrzedPoprawka: czy test padl na kodzie sprzed poprawki}. Czy wpis jest pozycja, liczy orkiestrator.
 K-7: wypisz pliki commitow fixa, ktorych nie wskazuje zaden finding z listy ani test do niego. Zmiana w takim pliku to
 pozycja do cofniecia. Pliki w ${sciezka}/ pomin: checkboxy, zwiniecie "Do poprawy" i known-issues to ksiegowosc zlecona fixowi.
+Pomin tez plik, w ktorym fix zmienil tylko odwolania do nazwy zmienionej przez fix albo opis kodu zmienionego przez fix
+(fix robi to sam wg list K-4 i K-5). Kazda inna zmiana w takim pliku zostaje pozycja.
 
 Bramki mechaniczne na plikach fixa (drzewo robocze = stan po fixie):
 \`node .claude/scripts/bramki/bramki.mjs --baza <najstarszy>^ --faza ${Number(numerFazy) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
@@ -2552,7 +2568,10 @@ for (const numerFazy of kolejka) {
     // druga tura zaczelaby scigac wlasny ogon i nie da sie jej ograniczyc niczym poza licznikiem.
     if (doPoprawki.length) {
       log(`Faza ${numerFazy}: kontrola diffu naprawczego zwraca ${doPoprawki.length} pozycji do fixa (jeden cykl):\n  ${doPoprawki.map((p) => `[${p.zrodlo}] ${p.plik} — ${p.opis}`).join('\n  ')}`)
-      const poprawka = await agent(fixPoprawkaPrompt(sciezka, numerFazy, doPoprawki, fix.commity), { schema: FIX_RESULT, agentType: 'klasa-naprawiacz', effort: 'high', label: `fix:poprawka:faza-${numerFazy}` })
+      const poleceniePoprawki = fixPoprawkaPrompt(sciezka, numerFazy, doPoprawki, fix.commity)
+      const poprawka = tylkoOpisy(doPoprawki)
+        ? await agent(poleceniePoprawki, { schema: FIX_RESULT, agentType: 'klasa-naprawiacz', effort: 'low', label: `fix:poprawka:opisy:faza-${numerFazy}` })
+        : await agent(poleceniePoprawki, { schema: FIX_RESULT, agentType: 'klasa-naprawiacz', effort: 'high', label: `fix:poprawka:faza-${numerFazy}` })
       odnotujFlaki(flakiRunu, poprawka, `tura poprawkowa fazy ${numerFazy}`)
       if (!poprawka) {
         log(`Faza ${numerFazy}: tura poprawkowa zwrocila null — pozycje zostaja otwarte, faza idzie dalej (P3-klasa, nie bramka)`)

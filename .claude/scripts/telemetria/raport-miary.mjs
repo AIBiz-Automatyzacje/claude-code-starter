@@ -33,6 +33,8 @@ export function miaryGrupy(fazy) {
   const bramka = (/** @type {string} */ nazwa) => fazy.map((f) => obiekt(obiekt(f.bramki)[nazwa])).filter((b) => typeof b.status === 'string')
   const akceptacja = bramka('akceptacja')
   const bazy = budowania.map((b) => obiekt(b.baza))
+  // Listy kontroli naprawy: liczba pozycji per lista K-1…K-7 i bramki; faza bez kontroli nie ma pola listy.
+  const kontrole = fazy.map((f) => obiekt(f.kontrolaFixa).listy).filter((l) => l !== null && typeof l === 'object').map(obiekt)
   return {
     fazy: fazy.length,
     wieloJednostkowe: wielo.length,
@@ -46,6 +48,9 @@ export function miaryGrupy(fazy) {
     notatkiWyslane: suma(budowania.map((b) => liczba(obiekt(b.notatki).wyslane) ?? 0)),
     notatkiDoreczone: suma(budowania.map((b) => liczba(obiekt(b.notatki).doreczone) ?? 0)),
     baza: { lokalna: suma(bazy.map((b) => liczba(b.lokalna) ?? 0)), tymczasowa: suma(bazy.map((b) => liczba(b.tymczasowa) ?? 0)), brak: suma(bazy.map((b) => liczba(b.brak) ?? 0)) },
+    fazyZKontrola: kontrole.length,
+    pozycjeKontroli: suma(kontrole.flatMap((l) => Object.values(l).map((x) => liczba(x) ?? 0))),
+    opisyKontroli: suma(kontrole.map((l) => (liczba(l['K-4']) ?? 0) + (liczba(l['K-5']) ?? 0))),
     akceptacja: {
       zZestawem: akceptacja.filter((b) => b.status !== 'brak').length,
       ok: akceptacja.filter((b) => b.status === 'ok').length,
@@ -84,6 +89,8 @@ export function miaryZmian(fazy, skille, terazMs = Date.now()) {
     `      po: fazy z zatwierdzonym zestawem ${po.akceptacja.zZestawem} z ${po.fazy}, zielone od razu ${po.akceptacja.ok}, porażki ${po.akceptacja.porazki} (po naprawie dalej czerwone: ${po.akceptacja.nienaprawione})`,
     '   f) /dev-pr z turami w workflowie (odniesienie: 58 tur sesji p50, sesja 110 M przy 62 M workflowu w 3 miesiące)',
     `      epizody ${pr.length}: tury sesji p50 ${kwantyl(pr.map((s) => liczba(s.tury)), 0.5) ?? '—'}, koszt sesji p50 ${mln(kwantyl(pr.map((s) => liczba(s.koszt_jedn)), 0.5))}, koszt agentów p50 ${mln(kwantyl(pr.map((s) => liczba(s.subagenci_jedn)), 0.5))}, wywołania workflowu p50 ${kwantyl(pr.map((s) => liczba(s.workflow_calls)), 0.5) ?? '—'}`,
+    '   g) kontrola naprawy: stare nazwy i opisy poprawia od razu naprawiacz (odniesienie: 227 z 424 pozycji kontroli to listy K-4 i K-5, 1,9 na fazę)',
+    `      ${obie((g) => `pozycje K-4 i K-5 ${naFaze(g.opisyKontroli, g.fazyZKontrola)} na fazę z kontrolą naprawy (${g.opisyKontroli} z ${g.pozycjeKontroli} pozycji, faz z kontrolą ${g.fazyZKontrola})`)}`,
   ]
   return linie
 }
