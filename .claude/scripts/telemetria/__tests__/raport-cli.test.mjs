@@ -126,7 +126,7 @@ test('sekcja pomiaru pominięć: liczniki z okresu, „pomiar nie rozstrzyga” 
       const w = spawnSync(process.execPath, [CLI, '--od', od, '--do', do_, '--bez-skanu', '--plik', plik, '--wyj', k], { encoding: 'utf8' })
       assert.equal(w.status, 0, w.stderr)
       const txt = readFileSync(w.stdout.trim(), 'utf8')
-      return txt.slice(txt.indexOf('\n9. ')).trim().split('\n').slice(1)
+      return txt.slice(txt.indexOf('\n9. '), txt.indexOf('\n\n10. ')).trim().split('\n').slice(1)
     }
     assert.deepEqual(raport('2026-12-01', '2026-12-31'), [
       '   2026-12-18 p sklep: krytyczne 5/5, drobne 3/5; pominięte: odstęp (drobna)',

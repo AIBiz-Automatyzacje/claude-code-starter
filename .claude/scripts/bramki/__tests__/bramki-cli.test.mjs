@@ -11,7 +11,7 @@ import { FIXTURES, atrapa, commit, git, noweRepo, usun, zapisz } from './repo-te
 
 const CLI = resolve(FIXTURES, '..', '..', 'bramki.mjs')
 const NODE_MODULES_SZABLONU = resolve(FIXTURES, '..', '..', '..', '..', '..', 'node_modules')
-const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
+const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const MIGRACJA = 'supabase/migrations/20260901000000_oferty.sql'
 const KOD = 'export function wczytaj(tekst: string): unknown {\n  try {\n    return JSON.parse(tekst)\n  } catch (e) {\n    throw new Error(\'zly JSON\', { cause: e })\n  }\n}\n'
 
@@ -62,7 +62,7 @@ test('faza czysta: kod 0, kazda bramka z polami status, sekundy, trafienia; nieo
     }
     assert.deepEqual(BRAMKI.map((b) => [b, wynik[b].status]), [
       ['typecheck', 'ok'], ['eslint', 'ok'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
-      ['migracjeSuma', 'brak'], ['testyUsuniete', 'ok'], ['stryker', 'pominieta'],
+      ['migracjeSuma', 'brak'], ['testyUsuniete', 'ok'], ['akceptacja', 'brak'], ['stryker', 'pominieta'],
     ])
   } finally {
     usun(repo)
@@ -151,5 +151,33 @@ test('zle argumenty: brak --baza albo baza spoza repo = kod 2 z komunikatem na s
     assert.match(zlaBaza.stderr, /nie-ma-takiej/)
   } finally {
     usun(repo)
+  }
+})
+
+// Tryb buildera (lista wdrozen 21.12, punkt 2): sam Stryker dla plikow jednostki, zawsze kod 0.
+test('--stryker-pliki: wynik tylko z bramka stryker dla plikow jednostki; bez narzedzia = brak; zle argumenty = kod 2', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/json.ts': KOD, 'src/json.test.ts': "it('slaby', () => expect(1).toBe(1))\n", 'src/inny.ts': 'export const inny = 1\n', 'src/inny.test.ts': 'slaby\n' })
+    const { kod, wynik, stderr } = cli(['--stryker-pliki', 'src/json.ts', '--baza', baza, '--projekt', repo])
+    assert.equal(kod, 0, stderr)
+    assert.deepEqual(Object.keys(wynik), ['stryker'])
+    assert.equal(wynik.stryker.status, 'ok')
+    assert.equal(typeof wynik.stryker.sekundy, 'number')
+    assert.equal(readFileSync(join(repo, 'node_modules', '.bin', 'stryker.argumenty'), 'utf8').trim(), 'run --mutate src/json.ts:1-7 --reporters json')
+    assert.equal(cli(['--stryker-pliki', 'src/json.ts', '--projekt', repo]).kod, 2)
+    assert.equal(cli(['--stryker-pliki', ' , ', '--baza', baza, '--projekt', repo]).kod, 2)
+  } finally {
+    usun(repo)
+  }
+  const pusty = noweRepo()
+  try {
+    const baza = git(pusty, ['rev-parse', 'HEAD'])
+    zapisz(pusty, { 'src/a.ts': 'export const a = 1\n' })
+    const { kod, wynik } = cli(['--stryker-pliki', 'src/a.ts', '--baza', baza, '--projekt', pusty])
+    assert.equal(kod, 0)
+    assert.equal(wynik.stryker.status, 'brak')
+  } finally {
+    usun(pusty)
   }
 })

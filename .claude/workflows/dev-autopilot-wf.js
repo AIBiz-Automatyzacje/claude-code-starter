@@ -1234,10 +1234,11 @@ K-7: wypisz pliki commitow fixa, ktorych nie wskazuje zaden finding z listy ani 
 pozycja do cofniecia. Pliki w ${sciezka}/ pomin: checkboxy, zwiniecie "Do poprawy" i known-issues to ksiegowosc zlecona fixowi.
 
 Bramki mechaniczne na plikach fixa (drzewo robocze = stan po fixie):
-\`node .claude/scripts/bramki/bramki.mjs --baza <najstarszy>^ > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
+\`node .claude/scripts/bramki/bramki.mjs --baza <najstarszy>^ --faza ${Number(numerFazy) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
 (Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`).
 Kazde trafienie bramki ze statusem porazka to pozycja w bramki.pozycje, opis "<bramka>: <regula> — <opis>" (migracje
-i migracjeSuma = edycja wypchnietej migracji). Status blad, brak i pominieta wpisz w bramki.sprawdzono; ostrzezenia
+i migracjeSuma = edycja wypchnietej migracji; akceptacja = fix zmienil zatwierdzony test akceptacyjny albo plan, albo test
+akceptacyjny fazy przestal przechodzic). Status blad, brak i pominieta wpisz w bramki.sprawdzono; ostrzezenia
 eslint i trafienia strykera pomijasz.
 
 Repo zostaje bez zmian: piszesz jedynie worktree K-6 i plik wyniku bramek w /tmp, nie commitujesz.

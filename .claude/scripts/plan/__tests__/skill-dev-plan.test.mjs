@@ -172,7 +172,7 @@ test('handoff: sesja, która zmieniła .claude/, wskazuje nową sesję i nie uru
 
 test('SKILL.md: wskazane pliki references/ istnieją', () => {
   const pliki = [...new Set([...SKILL_MD.matchAll(/`(references\/[\w.-]+)`/g)].map((m) => m[1]))]
-  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/mapa-kodu.md', 'references/podzial-zadania.md', 'references/przeglad-i-zadanie.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md'])
+  assert.deepEqual(pliki.sort(), ['references/kontekst-designerski.md', 'references/mapa-kodu.md', 'references/podzial-zadania.md', 'references/przeglad-i-zadanie.md', 'references/przygotowanie-operatora.md', 'references/stack.md', 'references/szablon-planu.md', 'references/testy-akceptacyjne.md'])
   for (const p of pliki) assert.ok(existsSync(join(SKILL, p)), p)
 })
 

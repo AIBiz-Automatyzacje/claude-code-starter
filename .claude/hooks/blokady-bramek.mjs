@@ -11,6 +11,10 @@
 // Komendy Bash: przekierowanie, tee, sed -i, perl -i, cp, mv, rm, ln, dd, git rm/mv i kod w `node -e`/`python -c` z zapisem.
 // Luka (jak w regulach deny): skrypt z pliku, ktory sam zapisuje chroniony plik, przejdzie, bo w komendzie nie ma sciezki.
 //
+// Testy akceptacyjne (lista wdrozen 2026-12-21, punkt 6): pliki z manifestu .claude/akceptacja.json i sam manifest sa chronione
+// jak konfiguracja bramek, a komendy `akceptacja.mjs zatwierdz` i `zdejmij` uruchamia tylko operator w terminalu. Zmiane zrobiona
+// skryptem z pliku lapie bramka `akceptacja` w domknieciu fazy, bo porownuje skroty.
+//
 // Wylaczenie: repo szablonu (ma stacks/zbuduj.mjs — tam te pliki rozwijamy) albo zmienna CLAUDE_BLOKADY_BRAMEK=wylaczone
 // w srodowisku, z ktorym operator uruchomil Claude Code. Komenda Bash tej zmiennej hookowi nie ustawi: hook dziedziczy
 // srodowisko procesu Claude Code, a ustawienia z `env` (settings.local.json) sa chronione.
@@ -28,7 +32,12 @@ export const ZMIENNA_WYLACZENIA = 'CLAUDE_BLOKADY_BRAMEK'
 export const ZNACZNIK_SZABLONU = 'stacks/zbuduj.mjs'
 
 const KATALOGI_ZAWSZE = ['.claude/hooks', '.claude/workflows', '.claude/scripts/bramki', '.claude/templates/bramki']
-const PLIKI_ZAWSZE = ['.claude/settings.json', '.claude/settings.local.json']
+export const PLIK_AKCEPTACJI = '.claude/akceptacja.json'
+const PLIKI_ZAWSZE = ['.claude/settings.json', '.claude/settings.local.json', PLIK_AKCEPTACJI]
+// Tryby skryptu akceptacji, ktore zmieniaja manifest: zatwierdza i zdejmuje tylko operator.
+const SKRYPT_AKCEPTACJI = /(?:^|\/)akceptacja\.mjs$/
+const TRYBY_OPERATORA = new Set(['zatwierdz', 'zdejmij'])
+export const SPOSOB_AKCEPTACJI = 'zatwierdzenie testów akceptacyjnych'
 // Konfiguracje bramek w dowolnym katalogu projektu (monorepo ma je w pakietach).
 const KONFIGURACJE = [
   /^eslint\.config\.[cm]?[jt]s$/,
@@ -58,6 +67,21 @@ const TERMINAL = /^\/dev\//
 const ukosniki = (s) => s.split(sep).join('/').replace(/\\/g, '/')
 
 /**
+ * @param {string} projekt
+ * @returns {string[]} pliki testow akceptacyjnych z manifestu; manifest nieobecny albo nieczytelny = pusta lista (manifest
+ *   i tak jest chroniony, a nieczytelny zatrzymuje bramka akceptacja)
+ */
+export function plikiAkceptacji(projekt) {
+  try {
+    const m = JSON.parse(readFileSync(join(projekt, PLIK_AKCEPTACJI), 'utf8'))
+    const pliki = m && Array.isArray(m.pliki) ? m.pliki : []
+    return pliki.map((/** @type {unknown} */ p) => (p && typeof p === 'object' && 'plik' in p && typeof p.plik === 'string' ? p.plik : '')).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/**
  * @param {string} rel sciezka wzgledem projektu, z `/`
  * @param {string} projekt
  * @param {boolean} [drzewo] komenda zmienia cale drzewo pod sciezka (rm, mv): chroniony jest tez katalog nadrzedny
@@ -70,6 +94,8 @@ export function chroniona(rel, projekt, drzewo = false) {
   const zawsze = [...KATALOGI_ZAWSZE, ...PLIKI_ZAWSZE]
   if (zawsze.some((z) => r === z || r.startsWith(`${z}/`))) return true
   if (drzewo && (r === '' || zawsze.some((z) => z.startsWith(`${r}/`)))) return true
+  const akceptacja = plikiAkceptacji(projekt)
+  if (akceptacja.includes(r) || (drzewo && akceptacja.some((p) => p.startsWith(`${r}/`)))) return true
   const nazwa = basename(r)
   if (/[*?[]/.test(nazwa)) return pasujaceIstniejace(r, projekt).some((p) => chroniona(p, projekt, drzewo))
   return KONFIGURACJE.some((w) => w.test(nazwa)) && existsSync(join(projekt, r))
@@ -164,6 +190,9 @@ export function ocenKomende(komenda, projekt, cwd) {
   for (const potok of potoki(tokeny(zewnetrzna).tokeny)) {
     for (const k of potok) {
       const { cele, kod, nazwa, argumenty } = celeKomendy(k)
+      if ([nazwa, ...argumenty].some((t) => SKRYPT_AKCEPTACJI.test(t)) && argumenty.some((t) => TRYBY_OPERATORA.has(t))) {
+        return { plik: PLIK_AKCEPTACJI, sposob: SPOSOB_AKCEPTACJI }
+      }
       if (nazwa === 'cd' && argumenty.length === 1 && potok.length === 1) {
         const cel = (argumenty[0] ?? '').replace(/^\$\{?CLAUDE_PROJECT_DIR\}?(?=\/|$)/, projekt)
         if (!cel.startsWith('$') && !cel.startsWith('~') && cel !== '-') katalog = resolve(katalog, cel)
@@ -239,8 +268,18 @@ export function ocenWejscie(wejscie, projekt, env) {
   return null
 }
 
-/** @param {Trafienie} t @returns {string} */
-export function powod(t) {
+/** @param {Trafienie} t @param {string} [projekt] katalog projektu: z nim komunikat rozpoznaje test akceptacyjny @returns {string} */
+export function powod(t, projekt) {
+  if (t.sposob === SPOSOB_AKCEPTACJI) {
+    return 'Hook blokady-bramek: zestaw testów akceptacyjnych zatwierdza i zdejmuje tylko operator, bo to sprawdzian, którym ocenia pracę Claude\'a.\n'
+      + 'Operator uruchamia `node .claude/scripts/bramki/akceptacja.mjs zatwierdz` w terminalu projektu. Gdy test akceptacyjny wymaga zmiany, '
+      + 'opisz ją operatorowi; agent workflowu zwraca wtedy status blocked z tą prośbą.'
+  }
+  if (projekt && t.plik !== PLIK_AKCEPTACJI && plikiAkceptacji(projekt).includes(t.plik)) {
+    return `Hook blokady-bramek: ${t.plik} to test akceptacyjny zatwierdzony przez operatora (${t.sposob}). Gdy nie przechodzi, naprawiasz implementację. `
+      + 'Gdy test jest błędny albo plan się zmienił, opisz to operatorowi: poprawi test i zatwierdzi go ponownie '
+      + '(`node .claude/scripts/bramki/akceptacja.mjs zatwierdz` w terminalu projektu). Agent workflowu zwraca wtedy status blocked z pytaniem.'
+  }
   return `Hook blokady-bramek: ${t.plik} ocenia pracę Claude'a (hook, ustawienia, workflow, skrypt albo konfiguracja bramki), `
     + `więc w tym projekcie zmienia go tylko operator (${t.sposob}). Zmiana sprawdzianu zamiast kodu dałaby zielony wynik bez naprawy.\n`
     + 'Błąd bramki naprawia się w kodzie. Gdy zmiana tego pliku jest naprawdę potrzebna (np. operator chce nowej reguły), '
@@ -260,7 +299,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const projekt = resolve(process.env.CLAUDE_PROJECT_DIR || (typeof wejscie.cwd === 'string' ? wejscie.cwd : process.cwd()))
   const trafienie = ocenWejscie(/** @type {Parameters<typeof ocenWejscie>[0]} */ (wejscie), projekt, process.env)
   if (trafienie) {
-    process.stderr.write(`${powod(trafienie)}\n`)
+    process.stderr.write(`${powod(trafienie, projekt)}\n`)
     process.exit(KOD_BLOKADY)
   }
 }

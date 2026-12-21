@@ -1,5 +1,6 @@
 // Rekordy `faza` telemetrii (d5-telemetria-rekord.txt §2, §7, §11): raport fazy z wyniku runu + agregacja agentow.
 
+import { budowanieFazy } from './miary.mjs'
 import { sekundyAgentow, sumaKosztu } from './run.mjs'
 
 /** @typedef {import('./git.mjs').ZmianyCommitow} ZmianyCommitow */
@@ -8,7 +9,8 @@ import { sekundyAgentow, sumaKosztu } from './run.mjs'
 /**
  * Minimum rekordu agenta, ktore czyta agregacja fazy.
  * @typedef {import('./run.mjs').KosztAgenta & { id: string, rola: string | null, faza: number | null,
- *   klasa_roli: string | null, findingi: { p1: number, p2: number, p3: number } | null, grupa?: string | null }} AgentFazy
+ *   klasa_roli: string | null, findingi: { p1: number, p2: number, p3: number } | null, grupa?: string | null,
+ *   start?: string | null, koniec?: string | null }} AgentFazy
  */
 
 // Skrot `e2eSync` (przeniesiony z dev-autopilot-wf.js, audyt 2026-09-06 N6): pelny raport agenta db-sync
@@ -216,7 +218,7 @@ function osieFazy(przebieg, raport) {
 }
 
 // Bramki domkniecia (P6): nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs i w EXECUTE_RESULT dev-docs-execute-wf.
-const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
+const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 
 /**
  * Bramki i testy usuniete z wyniku ostatniego domkniecia fazy (EXECUTE_RESULT): per bramka {status, sekundy, trafienia,
@@ -311,6 +313,8 @@ export function rekordyFaz(we) {
       wiedza: wiedzaFazy(dossier),
       dossier_zn: liczbaLubNull(dossier.ctxZnaki),
       testy_usuniete: domkniecie.testyUsuniete,
+      // Miary zmian z listy wdrozen 2026-12-21 (miary.mjs): fale budowania, testy i uwagi builderow.
+      budowanie: budowanieFazy(agenci, we.journal),
     }
   })
 }

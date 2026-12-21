@@ -95,12 +95,25 @@ const BUILD_RESULT = {
     doPodjecia: { type: 'array', items: { type: 'string' }, description: 'sprawdzenia, ktorych builder nie wykonal, i znane usterki, ktorych nie naprawil, po polsku: "<plik> — <jedno zdanie, co zostalo>"; recenzent rozlicza kazda pozycje po fazie' },
     pytanie: { type: ['string', 'null'], description: 'wypelnione gdy status=blocked; po polsku, prostym jezykiem: co blokuje i gdzie, opcje ze skutkiem, rekomendacja (blok PYTANIE BLOKERA)' },
     decyzje: { type: 'array', items: { type: 'string' }, description: 'sprzecznosci zrodel rozstrzygniete wg blok HIERARCHIA ZRODEL, po polsku: "<plik:linia> — <zrodlo A> mowi …, <zrodlo B> mowi … → wybrano …; cofniecie: …"' },
+    dlaJednostek: { type: 'array', description: 'notatki dla jednostek tej samej fazy budowanych po tobie (blok NOTATKI DLA KOLEJNYCH JEDNOSTEK); orkiestrator dokleja je do ich polecen', items: { type: 'object', additionalProperties: false, properties: { iu: { type: 'string', description: 'id jednostki z listy w bloku, np. IU-3' }, tresc: { type: 'string', description: 'po polsku, jedno albo dwa zdania: co ta jednostka ma wiedziec albo zrobic' } }, required: ['iu', 'tresc'] } },
+    baza: { type: ['string', 'null'], enum: ['lokalna', 'tymczasowa', 'brak', 'nie-dotyczy', null], description: 'na czym jednostka sprawdzila migracje i SQL: lokalna (dzialajacy lokalny Supabase), tymczasowa (skrypt baza-testowa.mjs), brak (nie dalo sie sprawdzic), nie-dotyczy (jednostka bez migracji i SQL)' },
+    testyJednostki: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      description: 'wynik bloku TESTY JEDNOSTKI PRZED ODDANIEM; null, gdy jednostka nie doszla do tego kroku',
+      properties: {
+        stryker: { type: 'string', enum: ['ok', 'brak', 'pominieta', 'blad', 'nie-uruchomiono'], description: 'status z wyniku skryptu mutantow' },
+        mutanty: { type: 'integer', description: 'liczba trafien z wyniku skryptu (0, gdy skrypt nie dal listy)' },
+        testyDopisane: { type: 'integer', description: 'testy dopisane albo wzmocnione w tym kroku' },
+      },
+      required: ['stryker', 'mutanty', 'testyDopisane'],
+    },
   },
   required: ['id', 'status'],
 }
 
 // Bramki domkniecia (PLAN-POPRAWY P6): kolejnosc i nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs.
-const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
+const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const STATUS_BRAMKI = { type: 'string', enum: ['ok', 'porazka', 'brak', 'blad', 'pominieta'] }
 const WYNIK_BRAMKI = {
   type: 'object',
@@ -256,6 +269,87 @@ albo makieta), (2) opcje do wyboru, kazda z jednym zdaniem skutku, (3) ktora opc
 z twojej pracy i bez nazw, ktorych operator nie zna z planu.
 Pole pliki wypelniasz takze przy blocked i partial: kazdy plik, ktory zdazyles utworzyc albo zmienic (pusta lista, gdy zadnego).
 Orkiestrator odklada te pliki do schowka gita, a jednostki ukonczone przed toba zapisuje commitem.`
+
+// Lista wdrozen 21.12, punkt 2. W 3 miesiacach telemetrii os testow dala 545 z 1289 uwag P1/P2 (42%), a kazda kosztowala okolo
+// 130 tys. jednostek: recenzent, sceptyk, skryba i naprawiacz, ktory od nowa czyta pliki buildera. Builder ma te pliki w kontekscie,
+// wiec brakujacy test dopisuje przed oddaniem jednostki. Jedna runda, zeby nie gonil wyniku mutantow; bramka stryker domkniecia
+// i recenzent testow zostaja i dostaja reszte. Blok doklejany w JS, wiec obowiazuje buildera kazdego stacku.
+function blokTestowJednostki(iu, baza) {
+  // Sama sciezka (planner bywa dopisuje „(nowy)”), w apostrofach: trasy Next i Expo maja nawiasy, ktore powloka by rozwinela.
+  const pliki = (Array.isArray(iu.pliki) ? iu.pliki : []).map((f) => sciezkaPliku(f).replace(/`/g, '').split(/\s+/)[0]).filter((f) => f && !f.includes("'"))
+  const lista = pliki.length ? `'${pliki.join(',')}'` : '<pliki jednostki po przecinku>'
+  return `
+=== TESTY JEDNOSTKI PRZED ODDANIEM (jedna runda, tylko gdy zwracasz status completed) ===
+Review fazy najczesciej zglasza brak testu. Taka uwage obrabia potem czterech agentow, a naprawiacz od nowa czyta twoje pliki,
+wiec test dopisany teraz jest wielokrotnie tanszy.
+(1) Warunki. Dla kazdego warunku, ktory dodales albo zmieniles w kodzie produkcyjnym jednostki (if, operator warunkowy,
+    && albo ||, porownanie z granica, wczesny return, galaz bledu), wskaz test, ktory padnie po usunieciu albo odwroceniu
+    tego warunku. Nie ma takiego testu: dopisujesz go, z konkretnym wejsciem i doslownym wynikiem albo obserwowalnym skutkiem.
+(2) Mutanty. \`node .claude/scripts/bramki/bramki.mjs --stryker-pliki ${lista} --baza ${baza}\`
+    Komenda moze trwac kilka minut i milczy, wiec uruchamiasz ja w tle z logiem do pliku (blok DLUGIE KOMENDY).
+    Wynik (JSON): {stryker: {status, trafienia: [{plik, linia, regula, opis}], powod?}}.
+    - status ok z trafieniami: kazde trafienie to zmiana kodu, ktorej nie zauwazyl zaden test (regula = rodzaj zmiany,
+      opis = co wstawiono). Dopisujesz albo wzmacniasz test, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
+    - status brak, pominieta albo blad: narzedzia nie instalujesz i nie naprawiasz, idziesz dalej.
+(3) Jedna runda. Po dopisaniu testow uruchamiasz testy jednostki i konczysz: komendy z punktu (2) nie powtarzasz, kodu
+    produkcyjnego dla wyniku mutantow nie zmieniasz, asercji nie oslabiasz.
+W polu testyJednostki zwracasz: stryker (status z punktu 2 albo "nie-uruchomiono"), mutanty (liczba trafien), testyDopisane
+(testy dopisane albo wzmocnione w punktach 1 i 2). Mutantow, ktore zostaly, nie wpisujesz do doPodjecia: recenzent testow
+dostaje wynik bramki dla calej fazy.
+=== KONIEC BLOKU TESTOW JEDNOSTKI ===`
+}
+
+// Lista wdrozen 21.12, punkt 5. W grudniowym runie Vibersi builderzy zostawili 183 uwagi, z ktorych 152 zamknieto bez zmiany,
+// a 63 byly notatka dla kolejnej jednostki tej samej fazy. Kazda szla do recenzenta zgodnosci, ktory rozliczal ja z linia kodu,
+// i do skryby. Notatke dla jednostki budowanej pozniej orkiestrator dokleja teraz do jej polecenia i zamyka, gdy ta jednostka
+// skonczy. Notatka, ktorej nie dalo sie doreczyc (adresat nieznany, z tej samej albo wczesniejszej fali, nieukonczony), wraca
+// do nastepnych krokow autora, wiec nic nie ginie. Funkcje czyste: testy wykonuja je na danych.
+function blokDlaKolejnych(pozniejsze) {
+  if (!pozniejsze.length) return ''
+  return `
+=== NOTATKI DLA KOLEJNYCH JEDNOSTEK ===
+Po tobie w tej fazie buduja sie: ${pozniejsze.map((j) => `${j.id}${j.nazwa ? ` (${j.nazwa})` : ''}`).join(', ')}.
+Informacje, ktorej potrzebuje jedna z nich (nazwa eksportu albo sciezka, ktorej ma uzyc; rzecz zostawiona jej celowo, bo nalezy
+do jej zakresu; pulapka w pliku, ktory bedzie zmieniac), wpisujesz do pola dlaJednostek jako {iu, tresc}. Orkiestrator dokleja ja
+do polecenia tej jednostki i nikt wiecej jej nie rozlicza, wiec tej samej sprawy nie powtarzasz w nastepneKroki ani w doPodjecia.
+Sprawy dla innych faz i prace spoza planu zostaja w nastepneKroki.
+=== KONIEC BLOKU NOTATEK DLA KOLEJNYCH ===`
+}
+
+function blokOtrzymanychNotatek(notatki) {
+  if (!notatki.length) return ''
+  return `
+=== NOTATKI OD WCZESNIEJSZYCH JEDNOSTEK TEJ FAZY ===
+${notatki.map((n) => `- od ${n.od}: ${String(n.tresc).replace(/\s*\n\s*/g, ' ')}`).join('\n')}
+Kazda notatke uwzgledniasz w swojej pracy. Notatke, ktorej nie zalatwiles, wpisujesz do doPodjecia razem z jednostka,
+od ktorej pochodzi, bo po twoim wyniku orkiestrator uznaje notatki za zalatwione.
+=== KONIEC NOTATEK ===`
+}
+
+// Notatki z wynikow jednej fali. Builder zablokowany nie daje notatek (jego pliki ida do schowka gita).
+function notatkiZWynikow(wyniki) {
+  return wyniki.filter((b) => b && b.status !== 'blocked').flatMap((b) => (Array.isArray(b.dlaJednostek) ? b.dlaJednostek : [])
+    .filter((n) => n && typeof n.iu === 'string' && typeof n.tresc === 'string' && n.tresc.trim() && !PUSTA_UWAGA.test(n.tresc.trim()))
+    .map((n) => ({ od: b.id, dla: kluczIu(n.iu), adresat: n.iu.trim(), tresc: n.tresc.trim() })))
+}
+
+// Podzial notatek po zakonczeniu budowania: doreczone (adresat dostal je w poleceniu i skonczyl jako completed) i zwrocone autorowi.
+// `doreczenia` = klucz jednostki -> notatki doklejone do jej polecenia.
+function rozliczNotatki(wszystkie, doreczenia, buildResults) {
+  const ukonczone = new Set(buildResults.filter((b) => b.status === 'completed').map((b) => kluczIu(b.id)))
+  const doreczone = wszystkie.filter((n) => (doreczenia.get(n.dla) || []).includes(n) && ukonczone.has(n.dla))
+  return { doreczone, zwrocone: wszystkie.filter((n) => !doreczone.includes(n)) }
+}
+
+// Wyniki builderow z notatkami zwroconymi dopisanymi do nastepnych krokow autora: ida wtedy zwykla droga uwag (review, dziennik).
+function zeZwroconymiNotatkami(buildResults, zwrocone) {
+  if (!zwrocone.length) return buildResults
+  return buildResults.map((b) => {
+    const moje = zwrocone.filter((n) => n.od === b.id)
+    if (!moje.length) return b
+    return { ...b, nastepneKroki: [...pozycjeKrokow(b.nastepneKroki), ...moje.map((n) => `dla ${n.adresat}: ${n.tresc}`)] }
+  })
+}
 
 // ── Wznowienie po przerwanym execute (znaleziska szablonu, punkt 34) ─────────
 // aa-exam E3 (wf_1c69a604-076, faza 3): IU-10 i IU-11 ukonczone, IU-12 `blocked` — execute wrocil bez commita, 26 pozycji
@@ -484,13 +578,22 @@ function poleUwag(buildResults, faza, tylkoUkonczone, odNumeru) {
   return { uwagiBuilderow: uwagiBuilderow(buildResults, faza, tylkoUkonczone, odNumeru), iuZbudowane: liczone.map((b) => `IU-${kluczIu(b.id)}`) }
 }
 
+// Lista wdrozen 2026-12-21, punkt 4: brak bazy u buildera wracal jako osobna uwaga w kazdej jednostce (24 ze 183 w runie
+// Vibersi). Builder zwraca go w polu `baza`, a faza dostaje jedna uwage tylko za jednostki, ktorych SQL nie biegl na zadnej bazie.
+function uwagaBezBazy(liczone) {
+  const bezBazy = liczone.filter((b) => b.baza === 'brak').map((b) => `IU-${kluczIu(b.id)}`)
+  if (!bezBazy.length) return []
+  return [{ iu: bezBazy[0], rodzaj: 'do-podjecia', tresc: `Migracje i SQL jednostek ${bezBazy.join(', ')} nie byly uruchomione na zadnej bazie (bez lokalnego Supabase i bez bazy tymczasowej). Sprawdzenie: wynik db-sync bazy e2e tej fazy albo \`node .claude/scripts/baza/baza-testowa.mjs\`.` }]
+}
+
 function uwagiBuilderow(buildResults, faza, tylkoUkonczone, odNumeru) {
   const pierwszy = Number.isInteger(odNumeru) && odNumeru > 0 ? odNumeru : 1
-  return buildResults.filter((b) => (tylkoUkonczone ? b.status === 'completed' : b.status !== 'blocked'))
+  const liczone = buildResults.filter((b) => (tylkoUkonczone ? b.status === 'completed' : b.status !== 'blocked'))
+  return [...liczone
     .flatMap((b) => [
       ...(Array.isArray(b.doPodjecia) ? b.doPodjecia : []).map((tresc) => ({ iu: `IU-${kluczIu(b.id)}`, rodzaj: 'do-podjecia', tresc })),
       ...pozycjeKrokow(b.nastepneKroki).map((tresc) => ({ iu: `IU-${kluczIu(b.id)}`, rodzaj: 'nastepny-krok', tresc })),
-    ])
+    ]), ...uwagaBezBazy(liczone)]
     .map((u) => ({ ...u, tresc: (typeof u.tresc === 'string' ? u.tresc : JSON.stringify(u.tresc) ?? '').trim() }))
     .filter((u) => !PUSTA_UWAGA.test(u.tresc))
     .map((u, i) => ({ id: `U${faza}.${pierwszy + i}`, ...u }))
@@ -715,7 +818,7 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    patrz punkt 2). Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
    UWAGA: jesli ktorykolwiek builder raportowal dodanie zaleznosci — pierwszy bieg testow jest ZIMNY (procedura tla z bloku).
 1a. BRAMKI MECHANICZNE (po punkcie 1, przed commitem — skrypt czyta drzewo robocze):
-   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
+   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
    (Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`).
    Kod 0 = bez porazek, 1 = sa porazki. Wynik (JSON w pliku): {bramka: {status, sekundy, trafienia: [{plik, linia, regula,
    opis}], powod?, ostrzezenia?, zastane?}}. Status: ok | porazka | brak | blad | pominieta.
@@ -723,6 +826,12 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      Nie uruchamiaj ESLint, tsc ani knipa osobno i nie szukaj innych uwag lintera. Nie wylaczasz reguly (eslint-disable,
      zmiana konfiguracji narzedzia) — poprawiasz kod. Trafienie bramki migracje albo migracjeSuma: przywroc plik
      (\`git checkout ${baza} -- <plik>\`), a zmiane schematu zapisz NOWA migracja.
+   - Bramka akceptacja pilnuje testow akceptacyjnych i planu zatwierdzonych przez operatora (\`.claude/akceptacja.json\`).
+     Regula akceptacja/zmieniony albo akceptacja/usuniety: przywroc plik (\`git checkout ${baza} -- <plik>\`) i napraw implementacje.
+     Regula akceptacja/test: test akceptacyjny nie przechodzi, wiec poprawiasz kod fazy; pliku testu nie zmieniasz.
+     Regula akceptacja/plan: przywroc tresc planu tak samo, a decyzje korygujaca plan zapisz w jego sekcji "Decyzje z realizacji".
+     Gdy plik po przywroceniu dalej nie zgadza sie z manifestem, zmiana jest sprzed fazy: status=partial, w problem prosba do
+     operatora o ponowne zatwierdzenie (\`node .claude/scripts/bramki/akceptacja.mjs zatwierdz\` w terminalu projektu).
    - Trafienie bramki polskieZnaki poprawiasz w tekście. Wyjątek: tekst, który plan zadania podaje dosłownie w tej pisowni, albo
      nazwa własna. Wtedy dopisujesz dokładny tekst do listy \`polskieZnakiWyjatki\` w \`.claude/projekt.json\`, commitujesz plik
      z fazą i zwracasz pozycję w \`decyzjeDomkniecia\`: plik i linia, tekst, powód wyjątku.
@@ -807,20 +916,31 @@ if (plan.iu.length === 0 && !bazaZeStanu) {
 
 phase('Build')
 // BLOKI doklejane deterministycznie w JS — kazdy builder dostaje prawa srodowiska niezaleznie od plannera.
-const promptIU = (iu, fala) => `${iu.prompt}\n${blokFali(iu, fala)}${BLOK_DLUGIE_KOMENDY}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
-const buduj = (iu, fala) => agent(promptIU(iu, fala), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
+// Notatki miedzy jednostkami (punkt 5 listy wdrozen): `doreczenia` = klucz jednostki -> notatki doklejone do jej polecenia.
+const notatkiFazy = []
+const doreczenia = new Map()
+const promptIU = (iu, fala, pozniejsze) => `${iu.prompt}\n${blokFali(iu, fala)}${blokOtrzymanychNotatek(doreczenia.get(kluczIu(iu.id)) || [])}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan))}${blokDlaKolejnych(pozniejsze)}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
+const buduj = (iu, fala, pozniejsze) => agent(promptIU(iu, fala, pozniejsze), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
 const fale = faleBudowania(plan)
 if (fale.length) log(`Fale budowania: ${fale.map((fala) => fala.map((iu) => iu.id).join(' + ')).join(' | ')}`)
 const builds = []
-for (const fala of fale) {
+for (const [nr, fala] of fale.entries()) {
+  const pozniejsze = fale.slice(nr + 1).flat()
   // Jednostki fali rownolegle (bariera, czekamy na komplet); fala z jedna jednostka bez parallel().
-  const wyniki = fala.length === 1 ? [await buduj(fala[0], fala)] : await parallel(fala.map((iu) => () => buduj(iu, fala)))
+  const wyniki = fala.length === 1 ? [await buduj(fala[0], fala, pozniejsze)] : await parallel(fala.map((iu) => () => buduj(iu, fala, pozniejsze)))
   builds.push(...wyniki)
   // null (builder zabity/blad) traktuj jak blocked — kolejne fale moga zalezec od tej
   if (wyniki.some((r) => !r || r.status === 'blocked')) break
+  const adresaci = new Set(pozniejsze.map((j) => kluczIu(j.id)))
+  for (const n of notatkiZWynikow(wyniki)) {
+    notatkiFazy.push(n)
+    if (adresaci.has(n.dla)) doreczenia.set(n.dla, [...(doreczenia.get(n.dla) || []), n])
+  }
 }
 
-const buildResults = builds.filter(Boolean)
+const notatki = rozliczNotatki(notatkiFazy, doreczenia, builds.filter(Boolean))
+if (notatkiFazy.length) log(`Notatki miedzy jednostkami: ${notatki.doreczone.length} doreczonych i zamknietych, ${notatki.zwrocone.length} wraca do uwag builderow`)
+const buildResults = zeZwroconymiNotatkami(builds.filter(Boolean), notatki.zwrocone)
 // Najpierw blocked (niesie pytanie blokera), potem guard kompletnosci.
 const zablokowany = buildResults.find((b) => b.status === 'blocked')
 // Domkniecie czesciowe (punkt 34): jednostki ukonczone ida do commita po walidacji, pliki nieukonczonej do schowka gita.

@@ -1,14 +1,14 @@
 // Stryker diff-scoped: zakresy --mutate z linii dodanych w plikach produkcyjnych, ktorych test (x.test.ts obok x.ts) faza dotknela
 // (funkcja czysta), oraz bramka na atrapie z nagranym raportem Strykera 10 (fixtures/stryker-*.json): przezyte mutanty = lista.
 
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { zmianyFazy } from '../diff.mjs'
 import { wykryjNarzedzia } from '../narzedzia.mjs'
-import { bramkaStryker, zakresyStrykera } from '../stryker.mjs'
+import { bramkaStryker, katalogBlokady, strykerJednostki, zBlokada, zakresyStrykera, zmianyPlikow } from '../stryker.mjs'
 import { argumentyAtrapy, atrapa, commit, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
 test('zakresyStrykera: tylko pary test <-> plik produkcyjny z liniami fazy, zakresy scalone', () => {
@@ -39,11 +39,16 @@ function projekt() {
   return { repo, baza: commit(repo, 'baza') }
 }
 
-/** @param {string} repo @param {string} baza */
-function bramka(repo, baza) {
+/** @param {string} repo */
+function narzedzie(repo) {
   const n = wykryjNarzedzia(repo).stryker
   assert.ok(n.jest)
-  return bramkaStryker(repo, n, zmianyFazy(repo, baza))
+  return n
+}
+
+/** @param {string} repo @param {string} baza */
+function bramka(repo, baza) {
+  return bramkaStryker(repo, narzedzie(repo), zmianyFazy(repo, baza))
 }
 
 test('test slaby -> przezyte mutanty z linia i mutatorem; test mocny -> pusta lista; raport sprzatniety', () => {
@@ -100,3 +105,72 @@ test('Stryker „No tests were executed” (nagrane wyjscie) = pominieta z powod
     usun(repo)
   }
 })
+
+// Tryb buildera (lista wdrozen 21.12, punkt 2): Stryker dla plikow jednej jednostki, zanim builder odda prace.
+
+test('zmianyPlikow: zostaja pliki z listy, ich testy i pliki produkcyjne testow z listy', () => {
+  const zmiany = {
+    pliki: ['src/a.ts', 'src/a.test.ts', 'src/b.ts', 'src/b.test.ts', 'src/c.tsx', 'src/c.spec.tsx'],
+    dodaneLinie: { 'src/a.ts': [1], 'src/a.test.ts': [2], 'src/b.ts': [3], 'src/b.test.ts': [4], 'src/c.tsx': [5], 'src/c.spec.tsx': [6] },
+    diffU0: '',
+  }
+  const zawezone = zmianyPlikow(zmiany, ['./src/a.ts', ' src/c.spec.tsx '])
+  assert.deepEqual(zawezone.pliki, ['src/a.ts', 'src/a.test.ts', 'src/c.tsx', 'src/c.spec.tsx'])
+  assert.deepEqual(Object.keys(zawezone.dodaneLinie), ['src/a.ts', 'src/a.test.ts', 'src/c.tsx', 'src/c.spec.tsx'])
+  assert.deepEqual(zakresyStrykera(zawezone), ['src/a.ts:1-1', 'src/c.tsx:5-5'])
+})
+
+test('strykerJednostki: mutuje tylko pliki jednostki, choc faza zmienila tez inne', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, {
+      'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(typeof suma(2, 3)).toBe('number'))\n",
+      'src/inna.ts': 'export const inna = (a: number) => a > 1\n', 'src/inna.test.ts': "it('x', () => expect(inna(2)).toBe(true))\n",
+    })
+    const wynik = strykerJednostki(repo, narzedzie(repo), zmianyFazy(repo, baza), ['src/suma.ts'])
+    assert.equal(wynik.status, 'ok')
+    assert.equal(argumentyAtrapy(repo, 'stryker'), 'run --mutate src/suma.ts:1-6 --reporters json')
+    assert.equal(wynik.trafienia.length, 6)
+    assert.equal(existsSync(katalogBlokady(repo)), false, 'blokada zwolniona po przebiegu')
+  } finally {
+    usun(repo)
+  }
+})
+
+test('strykerJednostki: pliki bez pary z testem = pominieta bez blokady i bez uruchomienia narzedzia', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(suma(2, 3)).toBe(5))\n", 'docs/opis.md': 'x\n' })
+    const wynik = strykerJednostki(repo, narzedzie(repo), zmianyFazy(repo, baza), ['docs/opis.md'])
+    assert.equal(wynik.status, 'pominieta')
+    assert.equal(existsSync(join(repo, 'node_modules', '.bin', 'stryker.argumenty')), false)
+  } finally {
+    usun(repo)
+  }
+})
+
+test('zBlokada: zajeta blokada = null po czasie czekania; porzucona jest przejmowana; wyjatek ja zwalnia', () => {
+  const { repo } = projekt()
+  try {
+    const blokada = katalogBlokady(repo)
+    mkdirSync(blokada)
+    assert.equal(zBlokada(repo, () => 'praca', { czekajSekund: 0 }), null)
+    assert.equal(strykerJednostkiZajety(repo).status, 'pominieta')
+    const dawno = new Date(Date.now() - 2 * 3600 * 1000)
+    utimesSync(blokada, dawno, dawno)
+    assert.equal(zBlokada(repo, () => 'praca', { czekajSekund: 0 }), 'praca')
+    assert.equal(existsSync(blokada), false)
+    assert.throws(() => zBlokada(repo, () => { throw new Error('pada') }), /pada/)
+    assert.equal(existsSync(blokada), false)
+  } finally {
+    rmSync(katalogBlokady(repo), { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+/** @param {string} repo */
+function strykerJednostkiZajety(repo) {
+  zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(suma(2, 3)).toBe(5))\n" })
+  const zmiany = { pliki: ['src/suma.ts', 'src/suma.test.ts'], dodaneLinie: { 'src/suma.ts': [1], 'src/suma.test.ts': [1] }, diffU0: '' }
+  return strykerJednostki(repo, narzedzie(repo), zmiany, ['src/suma.ts'], { czekajSekund: 0 })
+}
