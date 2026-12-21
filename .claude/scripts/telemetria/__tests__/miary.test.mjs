@@ -26,21 +26,23 @@ test('budowanieFazy: fale z planu, czas od pierwszego do ostatniego buildera, te
   ]
   const journal = new Map([
     ['p', zWynikiem({ fale: [['IU-1'], ['IU-2', 'IU-3']] })],
-    ['b1', zWynikiem({ id: 'IU-1', status: 'completed', testyJednostki: { stryker: 'ok', mutanty: 4, testyDopisane: 3 }, doPodjecia: ['a — x'], nastepneKroki: ['k1', 'k2'] })],
-    ['b2', zWynikiem({ id: 'IU-2', status: 'completed', testyJednostki: { stryker: 'brak', mutanty: 0, testyDopisane: 1 }, nastepneKroki: 'jedna sprawa' })],
+    ['b1', zWynikiem({ id: 'IU-1', status: 'completed', testyJednostki: { stryker: 'ok', mutanty: 4, testyDopisane: 3 }, doPodjecia: ['a — x'], nastepneKroki: ['k1', 'k2'],
+      dlaJednostek: [{ iu: 'IU-2', tresc: 'doreczona' }, { iu: '3', tresc: 'adresat zablokowany' }, { iu: 'IU-9', tresc: 'nie ma adresata' }, { iu: 'IU-2', tresc: ' ' }] })],
+    ['b2', zWynikiem({ id: 'IU-2', status: 'completed', testyJednostki: { stryker: 'brak', mutanty: 0, testyDopisane: 1 }, nastepneKroki: 'jedna sprawa', dlaJednostek: [{ iu: 'IU-3', tresc: 'ta sama fala' }] })],
     ['b3', zWynikiem({ id: 'IU-3', status: 'blocked', testyJednostki: null, nastepneKroki: null })],
   ])
   assert.deepEqual(budowanieFazy(agenci, journal), {
     jednostki: 3, fale: 2, rownolegle: true, sekundy: 25 * 60,
     testy: { raporty: 2, stryker: { ok: 1, brak: 1, pominieta: 0, blad: 0, 'nie-uruchomiono': 0 }, mutanty: 4, dopisane: 4 },
     uwagi_do_review: 4,
+    notatki: { wyslane: 4, doreczone: 1 },
   })
 })
 
 test('budowanieFazy: faza starego szablonu (planner ze strategia, buildery bez nowych pol) ma fale i testy null', () => {
   const agenci = [agent('p', 'planner', '09:58', '10:00'), agent('b1', 'build', '10:00', '10:10'), agent('b2', 'build', '10:10', '10:25')]
   const journal = new Map([['p', zWynikiem({ strategia: 'serial' })], ['b1', zWynikiem({ id: 'IU-1', status: 'completed' })]])
-  assert.deepEqual(budowanieFazy(agenci, journal), { jednostki: 2, fale: null, rownolegle: false, sekundy: 25 * 60, testy: null, uwagi_do_review: 0 })
+  assert.deepEqual(budowanieFazy(agenci, journal), { jednostki: 2, fale: null, rownolegle: false, sekundy: 25 * 60, testy: null, uwagi_do_review: 0, notatki: { wyslane: 0, doreczone: 0 } })
 })
 
 test('rekord fazy niesie pole budowanie', () => {

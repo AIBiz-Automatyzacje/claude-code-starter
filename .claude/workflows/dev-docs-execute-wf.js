@@ -95,6 +95,7 @@ const BUILD_RESULT = {
     doPodjecia: { type: 'array', items: { type: 'string' }, description: 'sprawdzenia, ktorych builder nie wykonal, i znane usterki, ktorych nie naprawil, po polsku: "<plik> — <jedno zdanie, co zostalo>"; recenzent rozlicza kazda pozycje po fazie' },
     pytanie: { type: ['string', 'null'], description: 'wypelnione gdy status=blocked; po polsku, prostym jezykiem: co blokuje i gdzie, opcje ze skutkiem, rekomendacja (blok PYTANIE BLOKERA)' },
     decyzje: { type: 'array', items: { type: 'string' }, description: 'sprzecznosci zrodel rozstrzygniete wg blok HIERARCHIA ZRODEL, po polsku: "<plik:linia> — <zrodlo A> mowi …, <zrodlo B> mowi … → wybrano …; cofniecie: …"' },
+    dlaJednostek: { type: 'array', description: 'notatki dla jednostek tej samej fazy budowanych po tobie (blok NOTATKI DLA KOLEJNYCH JEDNOSTEK); orkiestrator dokleja je do ich polecen', items: { type: 'object', additionalProperties: false, properties: { iu: { type: 'string', description: 'id jednostki z listy w bloku, np. IU-3' }, tresc: { type: 'string', description: 'po polsku, jedno albo dwa zdania: co ta jednostka ma wiedziec albo zrobic' } }, required: ['iu', 'tresc'] } },
     testyJednostki: {
       type: ['object', 'null'],
       additionalProperties: false,
@@ -295,6 +296,58 @@ W polu testyJednostki zwracasz: stryker (status z punktu 2 albo "nie-uruchomiono
 (testy dopisane albo wzmocnione w punktach 1 i 2). Mutantow, ktore zostaly, nie wpisujesz do doPodjecia: recenzent testow
 dostaje wynik bramki dla calej fazy.
 === KONIEC BLOKU TESTOW JEDNOSTKI ===`
+}
+
+// Lista wdrozen 21.12, punkt 5. W grudniowym runie Vibersi builderzy zostawili 183 uwagi, z ktorych 152 zamknieto bez zmiany,
+// a 63 byly notatka dla kolejnej jednostki tej samej fazy. Kazda szla do recenzenta zgodnosci, ktory rozliczal ja z linia kodu,
+// i do skryby. Notatke dla jednostki budowanej pozniej orkiestrator dokleja teraz do jej polecenia i zamyka, gdy ta jednostka
+// skonczy. Notatka, ktorej nie dalo sie doreczyc (adresat nieznany, z tej samej albo wczesniejszej fali, nieukonczony), wraca
+// do nastepnych krokow autora, wiec nic nie ginie. Funkcje czyste: testy wykonuja je na danych.
+function blokDlaKolejnych(pozniejsze) {
+  if (!pozniejsze.length) return ''
+  return `
+=== NOTATKI DLA KOLEJNYCH JEDNOSTEK ===
+Po tobie w tej fazie buduja sie: ${pozniejsze.map((j) => `${j.id}${j.nazwa ? ` (${j.nazwa})` : ''}`).join(', ')}.
+Informacje, ktorej potrzebuje jedna z nich (nazwa eksportu albo sciezka, ktorej ma uzyc; rzecz zostawiona jej celowo, bo nalezy
+do jej zakresu; pulapka w pliku, ktory bedzie zmieniac), wpisujesz do pola dlaJednostek jako {iu, tresc}. Orkiestrator dokleja ja
+do polecenia tej jednostki i nikt wiecej jej nie rozlicza, wiec tej samej sprawy nie powtarzasz w nastepneKroki ani w doPodjecia.
+Sprawy dla innych faz i prace spoza planu zostaja w nastepneKroki.
+=== KONIEC BLOKU NOTATEK DLA KOLEJNYCH ===`
+}
+
+function blokOtrzymanychNotatek(notatki) {
+  if (!notatki.length) return ''
+  return `
+=== NOTATKI OD WCZESNIEJSZYCH JEDNOSTEK TEJ FAZY ===
+${notatki.map((n) => `- od ${n.od}: ${String(n.tresc).replace(/\s*\n\s*/g, ' ')}`).join('\n')}
+Kazda notatke uwzgledniasz w swojej pracy. Notatke, ktorej nie zalatwiles, wpisujesz do doPodjecia razem z jednostka,
+od ktorej pochodzi, bo po twoim wyniku orkiestrator uznaje notatki za zalatwione.
+=== KONIEC NOTATEK ===`
+}
+
+// Notatki z wynikow jednej fali. Builder zablokowany nie daje notatek (jego pliki ida do schowka gita).
+function notatkiZWynikow(wyniki) {
+  return wyniki.filter((b) => b && b.status !== 'blocked').flatMap((b) => (Array.isArray(b.dlaJednostek) ? b.dlaJednostek : [])
+    .filter((n) => n && typeof n.iu === 'string' && typeof n.tresc === 'string' && n.tresc.trim() && !PUSTA_UWAGA.test(n.tresc.trim()))
+    .map((n) => ({ od: b.id, dla: kluczIu(n.iu), adresat: n.iu.trim(), tresc: n.tresc.trim() })))
+}
+
+// Podzial notatek po zakonczeniu budowania: doreczone (adresat dostal je w poleceniu i skonczyl jako completed) i zwrocone autorowi.
+// `doreczenia` = klucz jednostki -> notatki doklejone do jej polecenia.
+function rozliczNotatki(wszystkie, doreczenia, buildResults) {
+  const ukonczone = new Set(buildResults.filter((b) => b.status === 'completed').map((b) => kluczIu(b.id)))
+  const doreczone = wszystkie.filter((n) => (doreczenia.get(n.dla) || []).includes(n) && ukonczone.has(n.dla))
+  return { doreczone, zwrocone: wszystkie.filter((n) => !doreczone.includes(n)) }
+}
+
+// Wyniki builderow z notatkami zwroconymi dopisanymi do nastepnych krokow autora: ida wtedy zwykla droga uwag (review, dziennik).
+function zeZwroconymiNotatkami(buildResults, zwrocone) {
+  if (!zwrocone.length) return buildResults
+  return buildResults.map((b) => {
+    const moje = zwrocone.filter((n) => n.od === b.id)
+    if (!moje.length) return b
+    return { ...b, nastepneKroki: [...pozycjeKrokow(b.nastepneKroki), ...moje.map((n) => `dla ${n.adresat}: ${n.tresc}`)] }
+  })
 }
 
 // ── Wznowienie po przerwanym execute (znaleziska szablonu, punkt 34) ─────────
@@ -847,20 +900,31 @@ if (plan.iu.length === 0 && !bazaZeStanu) {
 
 phase('Build')
 // BLOKI doklejane deterministycznie w JS — kazdy builder dostaje prawa srodowiska niezaleznie od plannera.
-const promptIU = (iu, fala) => `${iu.prompt}\n${blokFali(iu, fala)}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan))}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
-const buduj = (iu, fala) => agent(promptIU(iu, fala), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
+// Notatki miedzy jednostkami (punkt 5 listy wdrozen): `doreczenia` = klucz jednostki -> notatki doklejone do jej polecenia.
+const notatkiFazy = []
+const doreczenia = new Map()
+const promptIU = (iu, fala, pozniejsze) => `${iu.prompt}\n${blokFali(iu, fala)}${blokOtrzymanychNotatek(doreczenia.get(kluczIu(iu.id)) || [])}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan))}${blokDlaKolejnych(pozniejsze)}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
+const buduj = (iu, fala, pozniejsze) => agent(promptIU(iu, fala, pozniejsze), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
 const fale = faleBudowania(plan)
 if (fale.length) log(`Fale budowania: ${fale.map((fala) => fala.map((iu) => iu.id).join(' + ')).join(' | ')}`)
 const builds = []
-for (const fala of fale) {
+for (const [nr, fala] of fale.entries()) {
+  const pozniejsze = fale.slice(nr + 1).flat()
   // Jednostki fali rownolegle (bariera, czekamy na komplet); fala z jedna jednostka bez parallel().
-  const wyniki = fala.length === 1 ? [await buduj(fala[0], fala)] : await parallel(fala.map((iu) => () => buduj(iu, fala)))
+  const wyniki = fala.length === 1 ? [await buduj(fala[0], fala, pozniejsze)] : await parallel(fala.map((iu) => () => buduj(iu, fala, pozniejsze)))
   builds.push(...wyniki)
   // null (builder zabity/blad) traktuj jak blocked — kolejne fale moga zalezec od tej
   if (wyniki.some((r) => !r || r.status === 'blocked')) break
+  const adresaci = new Set(pozniejsze.map((j) => kluczIu(j.id)))
+  for (const n of notatkiZWynikow(wyniki)) {
+    notatkiFazy.push(n)
+    if (adresaci.has(n.dla)) doreczenia.set(n.dla, [...(doreczenia.get(n.dla) || []), n])
+  }
 }
 
-const buildResults = builds.filter(Boolean)
+const notatki = rozliczNotatki(notatkiFazy, doreczenia, builds.filter(Boolean))
+if (notatkiFazy.length) log(`Notatki miedzy jednostkami: ${notatki.doreczone.length} doreczonych i zamknietych, ${notatki.zwrocone.length} wraca do uwag builderow`)
+const buildResults = zeZwroconymiNotatkami(builds.filter(Boolean), notatki.zwrocone)
 // Najpierw blocked (niesie pytanie blokera), potem guard kompletnosci.
 const zablokowany = buildResults.find((b) => b.status === 'blocked')
 // Domkniecie czesciowe (punkt 34): jednostki ukonczone ida do commita po walidacji, pliki nieukonczonej do schowka gita.

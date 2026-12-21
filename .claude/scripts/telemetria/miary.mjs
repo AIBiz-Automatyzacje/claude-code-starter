@@ -56,6 +56,31 @@ function testyBuilderow(wyniki) {
   }
 }
 
+/** @param {unknown} id @returns {string} numer jednostki w jednej postaci („IU-2”, „2”) — jak kluczIu w dev-docs-execute-wf */
+const kluczIu = (id) => String(id ?? '').toLowerCase().replace(/^iu[\s-]*/, '').trim()
+
+/**
+ * Notatki miedzy jednostkami fazy (punkt 5): wyslane przez builderow i doreczone, czyli takie, ktorych adresat zaczal prace
+ * po koncu autora i skonczyl jako completed. Reszta wrocila do uwag dla review.
+ * @param {{ agent: AgentMiary, wynik: Record<string, unknown> }[]} buildery
+ */
+function notatkiJednostek(buildery) {
+  const poKluczu = new Map(buildery.map((b) => [kluczIu(b.wynik.id), b]))
+  let wyslane = 0
+  let doreczone = 0
+  for (const autor of buildery) {
+    if (autor.wynik.status === 'blocked') continue
+    for (const n of lista(autor.wynik.dlaJednostek).map(obiekt)) {
+      if (typeof n.tresc !== 'string' || !n.tresc.trim()) continue
+      wyslane += 1
+      const adresat = poKluczu.get(kluczIu(n.iu))
+      const poAutorze = adresat && Date.parse(String(adresat.agent.start)) >= Date.parse(String(autor.agent.koniec))
+      if (adresat && poAutorze && adresat.wynik.status === 'completed') doreczone += 1
+    }
+  }
+  return { wyslane, doreczone }
+}
+
 /**
  * Budowanie fazy: ile jednostek, czy rownolegle, ile trwalo i co builderzy oddali poza kodem.
  * @param {AgentMiary[]} agenci agenci fazy
@@ -73,8 +98,9 @@ export function budowanieFazy(agenci, journal) {
     rownolegle: budowaneRownolegle(buildery),
     sekundy: czasBudowania(buildery),
     testy: testyBuilderow(wyniki),
-    // Uwagi builderow, ktore rozlicza review (doPodjecia i nastepneKroki).
+    // Uwagi builderow, ktore rozlicza review (doPodjecia i nastepneKroki), bez notatek zwroconych autorowi.
     uwagi_do_review: wyniki.reduce((s, w) => s + lista(w.doPodjecia).length + (Array.isArray(w.nastepneKroki) ? w.nastepneKroki.length : typeof w.nastepneKroki === 'string' && w.nastepneKroki.trim() ? 1 : 0), 0),
+    notatki: notatkiJednostek(buildery.map((a, i) => ({ agent: a, wynik: wyniki[i] }))),
   }
 }
 
