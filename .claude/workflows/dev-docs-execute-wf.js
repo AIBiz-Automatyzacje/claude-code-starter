@@ -112,7 +112,7 @@ const BUILD_RESULT = {
 }
 
 // Bramki domkniecia (PLAN-POPRAWY P6): kolejnosc i nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs.
-const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'stryker']
+const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const STATUS_BRAMKI = { type: 'string', enum: ['ok', 'porazka', 'brak', 'blad', 'pominieta'] }
 const WYNIK_BRAMKI = {
   type: 'object',
@@ -808,7 +808,7 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    patrz punkt 2). Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
    UWAGA: jesli ktorykolwiek builder raportowal dodanie zaleznosci — pierwszy bieg testow jest ZIMNY (procedura tla z bloku).
 1a. BRAMKI MECHANICZNE (po punkcie 1, przed commitem — skrypt czyta drzewo robocze):
-   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
+   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
    (Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`).
    Kod 0 = bez porazek, 1 = sa porazki. Wynik (JSON w pliku): {bramka: {status, sekundy, trafienia: [{plik, linia, regula,
    opis}], powod?, ostrzezenia?, zastane?}}. Status: ok | porazka | brak | blad | pominieta.
@@ -816,6 +816,12 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      Nie uruchamiaj ESLint, tsc ani knipa osobno i nie szukaj innych uwag lintera. Nie wylaczasz reguly (eslint-disable,
      zmiana konfiguracji narzedzia) — poprawiasz kod. Trafienie bramki migracje albo migracjeSuma: przywroc plik
      (\`git checkout ${baza} -- <plik>\`), a zmiane schematu zapisz NOWA migracja.
+   - Bramka akceptacja pilnuje testow akceptacyjnych i planu zatwierdzonych przez operatora (\`.claude/akceptacja.json\`).
+     Regula akceptacja/zmieniony albo akceptacja/usuniety: przywroc plik (\`git checkout ${baza} -- <plik>\`) i napraw implementacje.
+     Regula akceptacja/test: test akceptacyjny nie przechodzi, wiec poprawiasz kod fazy; pliku testu nie zmieniasz.
+     Regula akceptacja/plan: przywroc tresc planu tak samo, a decyzje korygujaca plan zapisz w jego sekcji "Decyzje z realizacji".
+     Gdy plik po przywroceniu dalej nie zgadza sie z manifestem, zmiana jest sprzed fazy: status=partial, w problem prosba do
+     operatora o ponowne zatwierdzenie (\`node .claude/scripts/bramki/akceptacja.mjs zatwierdz\` w terminalu projektu).
    - Trafienie bramki polskieZnaki poprawiasz w tekście. Wyjątek: tekst, który plan zadania podaje dosłownie w tej pisowni, albo
      nazwa własna. Wtedy dopisujesz dokładny tekst do listy \`polskieZnakiWyjatki\` w \`.claude/projekt.json\`, commitujesz plik
      z fazą i zwracasz pozycję w \`decyzjeDomkniecia\`: plik i linia, tekst, powód wyjątku.

@@ -373,6 +373,10 @@ Wykonaj według `references/przeglad-i-zadanie.md`.
 
 Wykonaj według `references/przeglad-i-zadanie.md` (`plan.mjs gotowosc`).
 
+#### 6.6b Testy akceptacyjne operatora
+
+Wykonaj według `references/przeglad-i-zadanie.md` (krok opcjonalny; szczegóły w `references/testy-akceptacyjne.md`).
+
 #### 6.7 Handoff
 
 Wykonaj według `references/przeglad-i-zadanie.md`, razem z formatem wyjściowym.
@@ -381,6 +385,7 @@ Wykonaj według `references/przeglad-i-zadanie.md`, razem z formatem wyjściowym
 
 - `references/szablon-planu.md` — szablon planu z przykładową IU (Faza 4)
 - `references/przeglad-i-zadanie.md` — kroki 6.2b–6.7: przegląd spójności, pliki zadania, commit, bramka gotowości, handoff; czyta go też nowa sesja, której przekazano przegląd
+- `references/testy-akceptacyjne.md` — zestaw testów akceptacyjnych zatwierdzany przez operatora i zamrożenie planu (6.6b)
 - `references/podzial-zadania.md` — cięcie na dwa zadania, zapis szkicu drugiego i jego planowanie (0.2, 0.6, 3.3)
 - `references/mapa-kodu.md` — format mapy kodu; czyta go agent badawczy z 1.1, nie ta sesja
 - `references/kontekst-designerski.md` — kroki B–F kontekstu designerskiego (1.6)

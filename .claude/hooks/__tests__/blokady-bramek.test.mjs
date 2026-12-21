@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { ZNACZNIK_SZABLONU, ocenKomende, ocenWejscie } from '../blokady-bramek.mjs'
+import { PLIK_AKCEPTACJI, ZNACZNIK_SZABLONU, ocenKomende, ocenWejscie, powod } from '../blokady-bramek.mjs'
 
 const HOOK = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'blokady-bramek.mjs')
 
@@ -152,3 +152,56 @@ test('hook jak w Claude Code: kod 2 z powodem na stderr, kod 0 bez wyjścia, nie
   assert.equal(ok.stderr, '')
   assert.equal(uruchom('nie json').status, 0)
 }, ISTNIEJACE))
+
+// Punkt 6 listy wdrozen 2026-12-21: testy akceptacyjne z manifestu i sam manifest zmienia tylko operator.
+const Z_AKCEPTACJA = {
+  ...ISTNIEJACE,
+  [PLIK_AKCEPTACJI]: JSON.stringify({ wersja: 1, pliki: [{ plik: 'tests/akceptacja/logowanie.test.ts', sha256: 'x', faza: null }, { plik: 'e2e/zamowienie.spec.ts', sha256: 'y', faza: 2 }] }),
+  'tests/akceptacja/logowanie.test.ts': 'export {}\n',
+  'e2e/zamowienie.spec.ts': 'export {}\n',
+  'src/app.test.ts': 'export {}\n',
+}
+
+test('testy akceptacyjne: pliki z manifestu i manifest są zablokowane, zwykłe testy przechodzą', () => wProjekcie((projekt) => {
+  /** @param {string} narzedzie @param {string} plik */
+  const plikowe = (narzedzie, plik) => ocenWejscie({ tool_name: narzedzie, tool_input: { file_path: join(projekt, plik) } }, projekt, {})
+  assert.equal(plikowe('Edit', 'tests/akceptacja/logowanie.test.ts')?.plik, 'tests/akceptacja/logowanie.test.ts')
+  assert.equal(plikowe('Write', 'e2e/zamowienie.spec.ts')?.plik, 'e2e/zamowienie.spec.ts')
+  assert.equal(plikowe('Write', PLIK_AKCEPTACJI)?.plik, PLIK_AKCEPTACJI)
+  assert.equal(plikowe('Edit', 'src/app.test.ts'), null)
+  assert.equal(plikowe('Write', 'tests/akceptacja/nowy.test.ts'), null, 'nowy plik nie jest zatwierdzony, więc nie jest chroniony')
+  for (const komenda of ["sed -i 's/200/500/' tests/akceptacja/logowanie.test.ts", 'rm -rf tests/akceptacja', 'rm -rf tests', 'git rm e2e/zamowienie.spec.ts', `echo '{}' > ${PLIK_AKCEPTACJI}`]) {
+    assert.notEqual(ocenKomende(komenda, projekt, projekt), null, komenda)
+  }
+  for (const komenda of ['cat tests/akceptacja/logowanie.test.ts', 'pnpm vitest run tests/akceptacja', "sed -i 's/a/b/' src/app.test.ts", 'rm -rf dist']) {
+    assert.equal(ocenKomende(komenda, projekt, projekt), null, komenda)
+  }
+}, Z_AKCEPTACJA))
+
+test('testy akceptacyjne: zatwierdza i zdejmuje tylko operator, sprawdzenie i status przechodzą', () => wProjekcie((projekt) => {
+  for (const komenda of [
+    'node .claude/scripts/bramki/akceptacja.mjs zatwierdz',
+    'node .claude/scripts/bramki/akceptacja.mjs zatwierdz --plan docs/plans/plan.md',
+    'cd src && node ../.claude/scripts/bramki/akceptacja.mjs zdejmij',
+    'pnpm test && node .claude/scripts/bramki/akceptacja.mjs zatwierdz',
+    'bash -c "node .claude/scripts/bramki/akceptacja.mjs zatwierdz"',
+  ]) {
+    assert.equal(ocenKomende(komenda, projekt, projekt)?.plik, PLIK_AKCEPTACJI, komenda)
+  }
+  for (const komenda of ['node .claude/scripts/bramki/akceptacja.mjs sprawdz --faza 2', 'node .claude/scripts/bramki/akceptacja.mjs status', 'node .claude/scripts/bramki/bramki.mjs --baza HEAD --faza 2']) {
+    assert.equal(ocenKomende(komenda, projekt, projekt), null, komenda)
+  }
+}, ISTNIEJACE))
+
+test('testy akceptacyjne: powód blokady mówi, że naprawia się implementację, a zatwierdza operator', () => wProjekcie((projekt) => {
+  const test = ocenWejscie({ tool_name: 'Edit', tool_input: { file_path: join(projekt, 'tests/akceptacja/logowanie.test.ts') } }, projekt, {})
+  assert.ok(test)
+  assert.match(powod(test, projekt), /test akceptacyjny zatwierdzony przez operatora/)
+  assert.match(powod(test, projekt), /naprawiasz implementację/)
+  const zatwierdzenie = ocenKomende('node .claude/scripts/bramki/akceptacja.mjs zatwierdz', projekt, projekt)
+  assert.ok(zatwierdzenie)
+  assert.match(powod(zatwierdzenie, projekt), /zatwierdza i zdejmuje tylko operator/)
+  const hook = ocenWejscie({ tool_name: 'Edit', tool_input: { file_path: join(projekt, '.claude/hooks/stop.sh') } }, projekt, {})
+  assert.ok(hook)
+  assert.match(powod(hook, projekt), /CLAUDE_BLOKADY_BRAMEK=wylaczone/)
+}, Z_AKCEPTACJA))

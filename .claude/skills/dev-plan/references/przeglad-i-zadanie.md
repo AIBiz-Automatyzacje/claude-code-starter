@@ -73,6 +73,10 @@ Wynik ma dziewięć pozycji, każdą wypisujesz w handoffie:
 
 Czerwona pozycja usuwana w tej sesji (odhaczenie checklisty, opt-out, `.gitignore` po setupie e2e) zmienia śledzone pliki: zacommituj je jawnymi ścieżkami (`git add <ścieżki> && git commit -m "docs(<zadanie>): przygotowanie operatora"`) i uruchom `gotowosc` ponownie. Autopilota nie uruchamiasz przy czerwonej bramce.
 
+#### 6.6b Testy akceptacyjne operatora (opcjonalnie)
+
+Gdy zadanie ma zachowanie sprawdzalne z zewnątrz bez przeglądarki (HTTP, baza, CLI, reguła biznesowa), zaproponuj operatorowi zestaw 3–8 testów akceptacyjnych, których autopilot nie zmieni. Po zgodzie przeczytaj `references/testy-akceptacyjne.md` i wykonaj go: piszesz testy, operator zatwierdza je komendą w terminalu. Bez zgody pomijasz krok i wpisujesz to w handoffie.
+
 #### 6.7 Handoff
 
 Wypisz wynik w formacie poniżej. Gdy bramka jest zielona i użytkownik wybiera start, uruchom autopilota narzędziem `Workflow` w tej sesji — chyba że ta sesja zmieniła `.claude/`.
@@ -109,6 +113,7 @@ Start to osobna wiadomość z samym poleceniem startu. Wiadomość, która uruch
    - Przegląd spójności: <tury per faza; decyzje operatora: K; przyjęte przez sesję: M (lista w „Przyjąłem sam”)>
    - Higiena: <OK / uwagi z komendą — nie blokują>
    - Odłożone: <brak / M otwartych: etap — treść (linia) — nie blokują>
+   - Testy akceptacyjne: <zatwierdzone: K plików, plan zamrożony / czekają na komendę operatora / pominięte>
 
 ➡️ Następny krok: autopilot w tej sesji <albo: w nowej sesji — ta sesja zmieniła .claude/>:
    Workflow({ scriptPath: ".claude/workflows/dev-autopilot-wf.js", args: "docs/active/<zadanie>" })
