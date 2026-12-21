@@ -95,6 +95,17 @@ const BUILD_RESULT = {
     doPodjecia: { type: 'array', items: { type: 'string' }, description: 'sprawdzenia, ktorych builder nie wykonal, i znane usterki, ktorych nie naprawil, po polsku: "<plik> — <jedno zdanie, co zostalo>"; recenzent rozlicza kazda pozycje po fazie' },
     pytanie: { type: ['string', 'null'], description: 'wypelnione gdy status=blocked; po polsku, prostym jezykiem: co blokuje i gdzie, opcje ze skutkiem, rekomendacja (blok PYTANIE BLOKERA)' },
     decyzje: { type: 'array', items: { type: 'string' }, description: 'sprzecznosci zrodel rozstrzygniete wg blok HIERARCHIA ZRODEL, po polsku: "<plik:linia> — <zrodlo A> mowi …, <zrodlo B> mowi … → wybrano …; cofniecie: …"' },
+    testyJednostki: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      description: 'wynik bloku TESTY JEDNOSTKI PRZED ODDANIEM; null, gdy jednostka nie doszla do tego kroku',
+      properties: {
+        stryker: { type: 'string', enum: ['ok', 'brak', 'pominieta', 'blad', 'nie-uruchomiono'], description: 'status z wyniku skryptu mutantow' },
+        mutanty: { type: 'integer', description: 'liczba trafien z wyniku skryptu (0, gdy skrypt nie dal listy)' },
+        testyDopisane: { type: 'integer', description: 'testy dopisane albo wzmocnione w tym kroku' },
+      },
+      required: ['stryker', 'mutanty', 'testyDopisane'],
+    },
   },
   required: ['id', 'status'],
 }
@@ -256,6 +267,35 @@ albo makieta), (2) opcje do wyboru, kazda z jednym zdaniem skutku, (3) ktora opc
 z twojej pracy i bez nazw, ktorych operator nie zna z planu.
 Pole pliki wypelniasz takze przy blocked i partial: kazdy plik, ktory zdazyles utworzyc albo zmienic (pusta lista, gdy zadnego).
 Orkiestrator odklada te pliki do schowka gita, a jednostki ukonczone przed toba zapisuje commitem.`
+
+// Lista wdrozen 21.12, punkt 2. W 3 miesiacach telemetrii os testow dala 545 z 1289 uwag P1/P2 (42%), a kazda kosztowala okolo
+// 130 tys. jednostek: recenzent, sceptyk, skryba i naprawiacz, ktory od nowa czyta pliki buildera. Builder ma te pliki w kontekscie,
+// wiec brakujacy test dopisuje przed oddaniem jednostki. Jedna runda, zeby nie gonil wyniku mutantow; bramka stryker domkniecia
+// i recenzent testow zostaja i dostaja reszte. Blok doklejany w JS, wiec obowiazuje buildera kazdego stacku.
+function blokTestowJednostki(iu, baza) {
+  // Sama sciezka (planner bywa dopisuje „(nowy)”), w apostrofach: trasy Next i Expo maja nawiasy, ktore powloka by rozwinela.
+  const pliki = (Array.isArray(iu.pliki) ? iu.pliki : []).map((f) => sciezkaPliku(f).replace(/`/g, '').split(/\s+/)[0]).filter((f) => f && !f.includes("'"))
+  const lista = pliki.length ? `'${pliki.join(',')}'` : '<pliki jednostki po przecinku>'
+  return `
+=== TESTY JEDNOSTKI PRZED ODDANIEM (jedna runda, tylko gdy zwracasz status completed) ===
+Review fazy najczesciej zglasza brak testu. Taka uwage obrabia potem czterech agentow, a naprawiacz od nowa czyta twoje pliki,
+wiec test dopisany teraz jest wielokrotnie tanszy.
+(1) Warunki. Dla kazdego warunku, ktory dodales albo zmieniles w kodzie produkcyjnym jednostki (if, operator warunkowy,
+    && albo ||, porownanie z granica, wczesny return, galaz bledu), wskaz test, ktory padnie po usunieciu albo odwroceniu
+    tego warunku. Nie ma takiego testu: dopisujesz go, z konkretnym wejsciem i doslownym wynikiem albo obserwowalnym skutkiem.
+(2) Mutanty. \`node .claude/scripts/bramki/bramki.mjs --stryker-pliki ${lista} --baza ${baza}\`
+    Komenda moze trwac kilka minut i milczy, wiec uruchamiasz ja w tle z logiem do pliku (blok DLUGIE KOMENDY).
+    Wynik (JSON): {stryker: {status, trafienia: [{plik, linia, regula, opis}], powod?}}.
+    - status ok z trafieniami: kazde trafienie to zmiana kodu, ktorej nie zauwazyl zaden test (regula = rodzaj zmiany,
+      opis = co wstawiono). Dopisujesz albo wzmacniasz test, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
+    - status brak, pominieta albo blad: narzedzia nie instalujesz i nie naprawiasz, idziesz dalej.
+(3) Jedna runda. Po dopisaniu testow uruchamiasz testy jednostki i konczysz: komendy z punktu (2) nie powtarzasz, kodu
+    produkcyjnego dla wyniku mutantow nie zmieniasz, asercji nie oslabiasz.
+W polu testyJednostki zwracasz: stryker (status z punktu 2 albo "nie-uruchomiono"), mutanty (liczba trafien), testyDopisane
+(testy dopisane albo wzmocnione w punktach 1 i 2). Mutantow, ktore zostaly, nie wpisujesz do doPodjecia: recenzent testow
+dostaje wynik bramki dla calej fazy.
+=== KONIEC BLOKU TESTOW JEDNOSTKI ===`
+}
 
 // ── Wznowienie po przerwanym execute (znaleziska szablonu, punkt 34) ─────────
 // aa-exam E3 (wf_1c69a604-076, faza 3): IU-10 i IU-11 ukonczone, IU-12 `blocked` — execute wrocil bez commita, 26 pozycji
@@ -807,7 +847,7 @@ if (plan.iu.length === 0 && !bazaZeStanu) {
 
 phase('Build')
 // BLOKI doklejane deterministycznie w JS — kazdy builder dostaje prawa srodowiska niezaleznie od plannera.
-const promptIU = (iu, fala) => `${iu.prompt}\n${blokFali(iu, fala)}${BLOK_DLUGIE_KOMENDY}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
+const promptIU = (iu, fala) => `${iu.prompt}\n${blokFali(iu, fala)}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan))}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
 const buduj = (iu, fala) => agent(promptIU(iu, fala), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
 const fale = faleBudowania(plan)
 if (fale.length) log(`Fale budowania: ${fale.map((fala) => fala.map((iu) => iu.id).join(' + ')).join(' | ')}`)

@@ -5,6 +5,8 @@
 //   node .claude/scripts/bramki/bramki.mjs --baza <commit sprzed fazy> [--projekt <katalog>]
 //   node .claude/scripts/bramki/bramki.mjs --dopisz-sume [--projekt <katalog>]   (nowe migracje do supabase/migrations.sum)
 //   node .claude/scripts/bramki/bramki.mjs --scal-sume [--projekt <katalog>]     (konflikt rebase'u w supabase/migrations.sum)
+//   node .claude/scripts/bramki/bramki.mjs --stryker-pliki <a,b> --baza <commit> [--projekt <katalog>]
+//     (builder przed oddaniem jednostki: sam Stryker na liniach dodanych w podanych plikach; wynik {stryker: {...}}, kod 0)
 //
 // Wynik (stdout, JSON): { <bramka>: { status, sekundy, trafienia: [{ plik, linia, regula, opis }], powod?, ostrzezenia?, zastane? } }
 //   status: ok | porazka (naprawa w domknieciu) | brak (narzedzie albo dane nieobecne) | blad (narzedzie padlo) | pominieta (nie dotyczy fazy)
@@ -28,7 +30,7 @@ import { pakietyFazy, scalWyniki } from './pakiety.mjs'
 import { bramkaPolskieZnaki } from './polskie-znaki.mjs'
 import { bramkaSizeLimit } from './size-limit.mjs'
 import { bramkaStacku } from './stack.mjs'
-import { bramkaStryker } from './stryker.mjs'
+import { bramkaStryker, strykerJednostki } from './stryker.mjs'
 import { bramkaTestyUsuniete } from './testy-usuniete.mjs'
 import { bramkaTsc } from './tsc.mjs'
 import { bramkaVitestTypecheck } from './vitest-typecheck.mjs'
@@ -106,15 +108,30 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen) {
 
 /** @param {string} komunikat @returns {never} */
 function zleArgumenty(komunikat) {
-  process.stderr.write(`bramki: ${komunikat}\nUzycie: bramki.mjs --baza <commit> [--projekt <katalog>] | --dopisz-sume | --scal-sume [--projekt <katalog>]\n`)
+  process.stderr.write(`bramki: ${komunikat}\nUzycie: bramki.mjs --baza <commit> [--stryker-pliki <a,b>] [--projekt <katalog>] | --dopisz-sume | --scal-sume [--projekt <katalog>]\n`)
   process.exit(KOD_ZLYCH_ARGUMENTOW)
 }
 
-/** @returns {{ baza: string | undefined, projekt: string, dopiszSume: boolean, scalSume: boolean }} */
+/**
+ * Tryb buildera: Stryker dla plikow jednej jednostki. Informacyjny jak bramka stryker, wiec bez porazki.
+ * @param {string} projekt
+ * @param {string} baza
+ * @param {string[]} pliki
+ * @returns {{ stryker: WynikBramki }}
+ */
+function strykerDlaPlikow(projekt, baza, pliki) {
+  const n = wykryjNarzedzia(projekt)
+  const start = performance.now()
+  const wynik = zNarzedziem(n.stryker, (t) => strykerJednostki(projekt, t, zmianyFazy(projekt, baza), pliki))
+  return { stryker: { ...wynik, sekundy: Math.round((performance.now() - start) / 100) / 10 } }
+}
+
+/** @returns {{ baza: string | undefined, projekt: string, dopiszSume: boolean, scalSume: boolean, strykerPliki: string[] | null }} */
 function argumenty() {
   try {
-    const { values } = parseArgs({ options: { baza: { type: 'string' }, projekt: { type: 'string' }, 'dopisz-sume': { type: 'boolean' }, 'scal-sume': { type: 'boolean' } } })
-    return { baza: values.baza, projekt: values.projekt ?? process.cwd(), dopiszSume: values['dopisz-sume'] ?? false, scalSume: values['scal-sume'] ?? false }
+    const { values } = parseArgs({ options: { baza: { type: 'string' }, projekt: { type: 'string' }, 'dopisz-sume': { type: 'boolean' }, 'scal-sume': { type: 'boolean' }, 'stryker-pliki': { type: 'string' } } })
+    const strykerPliki = values['stryker-pliki'] === undefined ? null : values['stryker-pliki'].split(',').map((p) => p.trim()).filter(Boolean)
+    return { baza: values.baza, projekt: values.projekt ?? process.cwd(), dopiszSume: values['dopisz-sume'] ?? false, scalSume: values['scal-sume'] ?? false, strykerPliki }
   } catch (e) {
     if (!(e instanceof TypeError)) throw e
     return zleArgumenty(e.message)
@@ -126,6 +143,15 @@ if (a.dopiszSume) {
   process.stdout.write(`${JSON.stringify({ dopisane: dopiszSume(a.projekt) })}\n`)
 } else if (a.scalSume) {
   process.stdout.write(`${JSON.stringify(scalSume(a.projekt))}\n`)
+} else if (a.strykerPliki) {
+  if (!a.baza) zleArgumenty('brak --baza (commit sprzed fazy)')
+  if (!a.strykerPliki.length) zleArgumenty('pusta lista --stryker-pliki')
+  try {
+    process.stdout.write(`${JSON.stringify(strykerDlaPlikow(a.projekt, a.baza, a.strykerPliki), null, 1)}\n`)
+  } catch (e) {
+    if (!(e instanceof Error && /baza fazy/.test(e.message))) throw e
+    zleArgumenty(e.message)
+  }
 } else {
   if (!a.baza) zleArgumenty('brak --baza (commit sprzed fazy)')
   /** @type {Record<string, WynikBramki>} */
