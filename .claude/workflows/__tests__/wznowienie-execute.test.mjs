@@ -38,7 +38,7 @@ const ex = new Function(
    ${wytnij(EXECUTE, 'function plannerPrompt(', '\n}')}
    ${wytnij(EXECUTE, 'function decyzjeBlok(', '\n}')}
    ${wytnij(EXECUTE, 'function domknieciePrompt(', '\n}')}
-   return { CZESCIOWE_RESULT, kluczIu, bezUkonczonych, planCzesciowegoDomkniecia, nazwaSchowka, domkniecieCzesciowePrompt, wynikPrzerwanego, plannerPrompt, domknieciePrompt }`,
+   return { CZESCIOWE_RESULT, kluczIu, bezUkonczonych, faleBudowania, blokFali, planCzesciowegoDomkniecia, nazwaSchowka, domkniecieCzesciowePrompt, wynikPrzerwanego, plannerPrompt, domknieciePrompt }`,
 )()
 
 // eslint-disable-next-line no-new-func -- ekstrakcja z pliku workflowu tego repo, nie z inputu
@@ -48,7 +48,9 @@ const wf = new Function(
 )()
 
 const BAZA = 'abc1234abc1234abc1234abc1234abc1234abc12'
-const iu = (/** @type {string} */ id) => ({ id, nazwa: id, agentType: 'feature-builder-data', prompt: 'p' })
+const iu = (/** @type {string} */ id, /** @type {string[]} */ pliki = [`src/${id}.ts`]) => ({ id, nazwa: id, agentType: 'feature-builder-data', pliki, prompt: 'p' })
+/** @param {{ id: string }[][]} fale @returns {string[][]} */
+const sklad = (fale) => fale.map((fala) => fala.map((j) => j.id))
 /** @param {{ id: string }[]} jednostki @returns {string[]} */
 const idy = (jednostki) => jednostki.map((j) => j.id)
 const gotowa = (/** @type {string} */ id, /** @type {string[]} */ pliki) => ({ id, status: 'completed', pliki })
@@ -62,8 +64,8 @@ test('bezUkonczonych: jednostki ze stanu odpadaja z listy plannera niezaleznie o
   assert.notEqual(ex.kluczIu('IU-1'), ex.kluczIu('IU-11'), 'IU-1 nie zdejmuje IU-11')
 })
 
-test('planCzesciowegoDomkniecia (E3): serial z `blocked` — ukonczone do commita, zablokowana i niezaczete jako nieukonczone', () => {
-  const plan = { strategia: 'serial', iu: [iu('IU-10'), iu('IU-11'), iu('IU-12'), iu('IU-13')] }
+test('planCzesciowegoDomkniecia (E3): fale po jednej jednostce z `blocked` — ukonczone do commita, zablokowana i niezaczete jako nieukonczone', () => {
+  const plan = { fale: [['IU-10'], ['IU-11'], ['IU-12'], ['IU-13']], iu: [iu('IU-10'), iu('IU-11'), iu('IU-12'), iu('IU-13')] }
   const wyniki = [gotowa('IU-10', ['src/a.ts']), gotowa('IU-11', ['src/b.ts', 'src/b.test.ts']), { id: 'IU-12', status: 'blocked', pliki: ['src/mail.ts'], pytanie: 'imie w mailu?' }]
   assert.deepEqual(ex.planCzesciowegoDomkniecia(plan, wyniki), {
     mozna: true,
@@ -74,28 +76,81 @@ test('planCzesciowegoDomkniecia (E3): serial z `blocked` — ukonczone do commit
 })
 
 test('planCzesciowegoDomkniecia: odmowa, gdy plikow nie da sie rozdzielic — drzewo zostaje jak dotad', () => {
-  const serial = { strategia: 'serial', iu: [iu('IU-1'), iu('IU-2'), iu('IU-3')] }
+  const serial = { fale: [['IU-1'], ['IU-2'], ['IU-3']], iu: [iu('IU-1'), iu('IU-2'), iu('IU-3')] }
   const odmowa = (/** @type {unknown} */ w) => /** @type {{ mozna: boolean, powod: string }} */ (w)
   // Zadna jednostka nie jest ukonczona: nie ma czego zapisac.
   assert.equal(odmowa(ex.planCzesciowegoDomkniecia(serial, [{ id: 'IU-1', status: 'blocked', pliki: [] }])).powod, 'zadna jednostka fazy nie jest ukonczona')
   // Plik wspolny jednostki ukonczonej i zablokowanej.
   const wspolny = odmowa(ex.planCzesciowegoDomkniecia(serial, [gotowa('IU-1', ['src/a.ts']), { id: 'IU-2', status: 'blocked', pliki: ['src/a.ts', 'src/c.ts'] }]))
   assert.deepEqual([wspolny.mozna, wspolny.powod], [false, 'plik zmieniony przez jednostke ukonczona i nieukonczona: src/a.ts'])
-  // Serial: builder zabity w trakcie pracy (brak wyniku, bez `blocked`) mogl zmienic pliki wczesniejszych jednostek.
+  // Osobne fale: builder zabity w trakcie pracy (brak wyniku, bez `blocked`) mogl zmienic pliki jednostek z wczesniejszej fali.
   const zabity = odmowa(ex.planCzesciowegoDomkniecia(serial, [gotowa('IU-1', ['src/a.ts'])]))
   assert.equal(zabity.mozna, false)
-  assert.match(zabity.powod, /^nie wiadomo, ktore pliki zmienila jednostka IU-2 \(brak wyniku albo listy plikow\)/)
-  // Serial: zablokowany builder bez listy plikow — to samo.
+  assert.match(zabity.powod, /^nie wiadomo, ktore pliki zmienila jednostka IU-2 \(brak wyniku albo listy plikow\), a mogla zmienic pliki jednostki ukonczonej z innej fali$/)
+  // Osobne fale: zablokowany builder bez listy plikow — to samo.
   assert.match(odmowa(ex.planCzesciowegoDomkniecia(serial, [gotowa('IU-1', ['src/a.ts']), { id: 'IU-2', status: 'blocked' }])).powod, /^nie wiadomo, ktore pliki zmienila jednostka IU-2/)
   // Jednostka ukonczona bez listy plikow: nie wiadomo, co commitowac.
   assert.equal(odmowa(ex.planCzesciowegoDomkniecia(serial, [gotowa('IU-1', []), { id: 'IU-2', status: 'blocked', pliki: [] }])).powod, 'jednostka ukonczona bez listy plikow: IU-1')
 })
 
-test('planCzesciowegoDomkniecia: parallel z builderem bez wyniku — jednostki niezalezne, ukonczone ida do commita', () => {
-  const plan = { strategia: 'parallel', iu: [iu('IU-1'), iu('IU-2'), iu('IU-3')] }
+test('planCzesciowegoDomkniecia: jedna fala z builderem bez wyniku — jednostki niezalezne, ukonczone ida do commita', () => {
+  const plan = { fale: [['IU-1', 'IU-2', 'IU-3']], iu: [iu('IU-1'), iu('IU-2'), iu('IU-3')] }
   const w = ex.planCzesciowegoDomkniecia(plan, [gotowa('IU-1', ['src/a.ts']), gotowa('IU-3', ['src/c.ts'])])
   assert.equal(w.mozna, true)
   assert.deepEqual(w.nieukonczone, ['IU-2 (bez wyniku)'])
+})
+
+test('planCzesciowegoDomkniecia: fale mieszane — zabity builder drugiej fali blokuje zapis, dalsze fale sa „nie zaczete”', () => {
+  const plan = { fale: [['IU-1'], ['IU-2', 'IU-3'], ['IU-4']], iu: [iu('IU-1'), iu('IU-2'), iu('IU-3'), iu('IU-4')] }
+  // IU-3 zabity w drugiej fali: mogl zmienic pliki IU-1 z pierwszej fali (druga fala od niej zalezy).
+  const zabity = ex.planCzesciowegoDomkniecia(plan, [gotowa('IU-1', ['src/a.ts']), gotowa('IU-2', ['src/b.ts'])])
+  assert.equal(zabity.mozna, false)
+  assert.match(String(zabity.powod), /^nie wiadomo, ktore pliki zmienila jednostka IU-3 /)
+  // IU-3 zablokowany z lista plikow: ukonczone z obu fal do commita, IU-4 nie wystartowal.
+  const stop = ex.planCzesciowegoDomkniecia(plan, [gotowa('IU-1', ['src/a.ts']), gotowa('IU-2', ['src/b.ts']), { id: 'IU-3', status: 'blocked', pliki: ['src/c.ts'], pytanie: '?' }])
+  assert.equal(stop.mozna, true)
+  assert.deepEqual(stop.nieukonczone, ['IU-3 (blocked)', 'IU-4 (nie zaczeta)'])
+  // Pierwsza fala z dwoch jednostek, jedna zabita: nie ma jednostki ukonczonej z innej fali, wiec ukonczona idzie do commita.
+  const pierwsza = ex.planCzesciowegoDomkniecia({ fale: [['IU-1', 'IU-2'], ['IU-3']], iu: [iu('IU-1'), iu('IU-2'), iu('IU-3')] }, [gotowa('IU-1', ['src/a.ts'])])
+  assert.equal(pierwsza.mozna, true)
+  assert.deepEqual(pierwsza.nieukonczone, ['IU-2 (bez wyniku)', 'IU-3 (nie zaczeta)'])
+})
+
+test('faleBudowania: fale plannera w kolejnosci; id obce i powtorzone odpada, jednostka pominieta idzie sama na koncu', () => {
+  const plan = { fale: [['IU-2', 'IU-9'], ['IU-1', '2']], iu: [iu('IU-1'), iu('IU-2'), iu('IU-3')] }
+  assert.deepEqual(sklad(ex.faleBudowania(plan)), [['IU-2'], ['IU-1'], ['IU-3']])
+  assert.deepEqual(sklad(ex.faleBudowania({ fale: [['IU-1', 'IU-2'], ['IU-3']], iu: plan.iu })), [['IU-1', 'IU-2'], ['IU-3']])
+  // Plan bez pola fale (albo z polem nie-lista): kazda jednostka w osobnej fali, w kolejnosci plannera.
+  assert.deepEqual(sklad(ex.faleBudowania({ iu: plan.iu })), [['IU-1'], ['IU-2'], ['IU-3']])
+  assert.deepEqual(sklad(ex.faleBudowania({ fale: 'parallel', iu: plan.iu })), [['IU-1'], ['IU-2'], ['IU-3']])
+  assert.deepEqual(ex.faleBudowania({ fale: [], iu: [] }), [])
+})
+
+test('faleBudowania: fala ze wspolnym plikiem, migracja albo package.json dzieli sie w kolejnosci plannera', () => {
+  const fala = [['IU-1', 'IU-2', 'IU-3', 'IU-4']]
+  const wspolny = { fale: fala, iu: [iu('IU-1', ['src/a.ts']), iu('IU-2', ['src/b.ts', './src/i18n/pl.json']), iu('IU-3', ['src/i18n/pl.json']), iu('IU-4', ['src/d.ts'])] }
+  assert.deepEqual(sklad(ex.faleBudowania(wspolny)), [['IU-1', 'IU-2'], ['IU-3', 'IU-4']])
+  const migracja = { fale: fala, iu: [iu('IU-1'), iu('IU-2', ['supabase/migrations/2026_x.sql']), iu('IU-3'), iu('IU-4')] }
+  assert.deepEqual(sklad(ex.faleBudowania(migracja)), [['IU-1'], ['IU-2'], ['IU-3', 'IU-4']])
+  const zaleznosc = { fale: fala, iu: [iu('IU-1', ['frontend/package.json', 'src/a.ts']), iu('IU-2'), iu('IU-3'), iu('IU-4')] }
+  assert.deepEqual(sklad(ex.faleBudowania(zaleznosc)), [['IU-1'], ['IU-2', 'IU-3', 'IU-4']])
+  // Jednostka bez listy plikow nie koliduje (decyduje planner); plik o podobnej nazwie to nie manifest.
+  const bez = { fale: [['IU-1', 'IU-2']], iu: [{ ...iu('IU-1'), pliki: undefined }, iu('IU-2', ['src/package.json.ts'])] }
+  assert.deepEqual(sklad(ex.faleBudowania(bez)), [['IU-1', 'IU-2']])
+})
+
+test('blokFali: builder w fali z innymi dostaje ich pliki i zakaz ruszania pracy w toku; sam w fali — nic', () => {
+  const a = iu('IU-1', ['src/a.ts'])
+  const b = iu('IU-2', ['src/b.ts', 'src/b.test.ts'])
+  const c = { ...iu('IU-3'), pliki: [] }
+  assert.equal(ex.blokFali(a, [a]), '')
+  const blok = ex.blokFali(a, [a, b, c])
+  assert.match(blok, /^=== PRACA W FALI ===\n/)
+  assert.match(blok, /\n- IU-2: src\/b\.ts, src\/b\.test\.ts\n- IU-3: \(planner nie podal plikow\)\n/)
+  assert.doesNotMatch(blok, /- IU-1:/)
+  assert.match(blok, /nie uzywasz\n {2}`git stash`, `git checkout`, `git restore` ani `git reset`/)
+  assert.match(blok, /Blad typechecku, lintu albo testu w pliku tamtej jednostki to jej praca w toku: nie naprawiasz go i nie wpisujesz go\n {2}do `doPodjecia`/)
+  assert.match(blok, /=== KONIEC BLOKU PRACY W FALI ===\n$/)
 })
 
 test('domkniecie czesciowe: schowek z nazwa zadania i fazy, walidacja bez naprawiania, commit tylko plikow ukonczonych, bez bramek', () => {
@@ -159,7 +214,8 @@ test('wiring execute-wf: lista ze stanu filtruje jednostki w JS, a planner bez p
   assert.match(orkiestracja, /agent\(plannerPrompt\(sciezka, faza, ukonczoneWczesniej\), \{/)
   assert.match(orkiestracja, /plan\.iu = plan\.poza \? \[\] : bezUkonczonych\(plan\.iu, ukonczoneWczesniej\)\n/)
   assert.match(orkiestracja, /if \(plan\.iu\.length === 0 && !bazaZeStanu\) \{\n {2}return \{ fazaNumer: faza, status: 'completed'/)
-  assert.match(orkiestracja, /if \(plan\.iu\.length === 0\) \{\n {2}builds = \[\]\n\} else if \(plan\.strategia === 'parallel'\) \{/)
+  assert.match(orkiestracja, /const fale = faleBudowania\(plan\)\n/)
+  assert.match(orkiestracja, /if \(wyniki\.some\(\(r\) => !r \|\| r\.status === 'blocked'\)\) break/)
   assert.match(orkiestracja, /domknieciePrompt\(sciezka, faza, buildResults, bazaFazy\(plan\), plikBramek\(sciezka, faza\), ukonczoneWczesniej, decyzjeAutopilota\)/)
   // Planner dostaje liste (oszczednosc promptow), ale filtr w JS obowiazuje niezaleznie od niego.
   assert.match(ex.plannerPrompt('docs/active/x', 3, ['IU-10', 'IU-11']), /Jednostki zapisane commitem w poprzednim, przerwanym podejsciu do tej fazy: IU-10, IU-11\. Pomijasz je/)

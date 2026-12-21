@@ -54,7 +54,11 @@ const IU_PLAN = {
   properties: {
     fazaNumer: { type: 'integer' },
     fazaNazwa: { type: 'string' },
-    strategia: { type: 'string', enum: ['serial', 'parallel'], description: 'serial gdy IU maja zaleznosci/wspolne pliki; parallel gdy niezalezne' },
+    fale: {
+      type: 'array',
+      description: 'kolejnosc budowania: fale ida po kolei, jednostki jednej fali rownolegle; kazde id z pola iu dokladnie raz',
+      items: { type: 'array', items: { type: 'string', description: 'id jednostki z pola iu' } },
+    },
     poza: { type: 'boolean', description: 'true gdy faza juz ukonczona / nic do zrobienia' },
     baza: { type: 'string', description: 'pelny SHA z `git rev-parse HEAD` przed faza — od niego bramki domkniecia licza zmiany fazy' },
     iu: {
@@ -69,13 +73,14 @@ const IU_PLAN = {
             type: 'string',
             enum: ['feature-builder-ui', 'feature-builder-data', 'feature-builder-fullstack', 'feature-builder-ui-figma', 'feature-builder-fullstack-figma'],
           },
+          pliki: { type: 'array', items: { type: 'string' }, description: 'sciezki z pola Pliki jednostki: tworzone, zmieniane i usuwane' },
           prompt: { type: 'string', description: 'KOMPLETNY blok IU gotowy do wyslania builderowi (Cel, Wymagania, Pliki, Podejscie, Wzorce, Scenariusze testowe, Weryfikacja) + sciezka zadania + numer IU + doklejony designerski kontekst gdy UI/fullstack' },
         },
-        required: ['id', 'nazwa', 'agentType', 'prompt'],
+        required: ['id', 'nazwa', 'agentType', 'pliki', 'prompt'],
       },
     },
   },
-  required: ['fazaNumer', 'strategia', 'poza', 'baza', 'iu'],
+  required: ['fazaNumer', 'fale', 'poza', 'baza', 'iu'],
 }
 
 const BUILD_RESULT = {
@@ -282,8 +287,76 @@ function bezUkonczonych(jednostki, ukonczone) {
   return jednostki.filter((iu) => !zrobione.has(kluczIu(iu.id)))
 }
 
+// Fale budowania (analiza autopilota 2026-12, punkt 1): jednostki jednej fali buduja sie rownolegle, fale po kolei. Do 2026-12 planner
+// wybieral jeden tryb dla calej fazy i jedna jednostka zalezna ustawiala w kolejce wszystkie (95 z 99 faz wielojednostkowych).
+// Fale ukladane przez plannera poprawia JS: id spoza listy i powtorzone odpada, jednostka pominieta idzie sama na koncu,
+// a fala ze wspolnym plikiem albo z jednostka, ktora musi isc sama, dzieli sie w kolejnosci plannera.
+function sciezkaPliku(f) {
+  return String(f == null ? '' : f).trim().replace(/^\.\//, '')
+}
+// Jednostka z migracja bazy albo zmiana manifestu zaleznosci nie dzieli fali z inna: jedna lokalna baza i plik typow, zimny runner.
+function musiSama(iu) {
+  return (Array.isArray(iu.pliki) ? iu.pliki : []).map(sciezkaPliku).some((f) => /(^|\/)migrations\//.test(f) || /(^|\/)package\.json$/.test(f))
+}
+function koliduja(a, b) {
+  if (musiSama(a) || musiSama(b)) return true
+  const pliki = new Set((Array.isArray(a.pliki) ? a.pliki : []).map(sciezkaPliku).filter(Boolean))
+  return (Array.isArray(b.pliki) ? b.pliki : []).map(sciezkaPliku).some((f) => pliki.has(f))
+}
+function faleBudowania(plan) {
+  const jednostki = Array.isArray(plan.iu) ? plan.iu : []
+  const poKluczu = new Map(jednostki.map((iu) => [kluczIu(iu.id), iu]))
+  const ustawione = new Set()
+  const fale = []
+  for (const fala of Array.isArray(plan.fale) ? plan.fale : []) {
+    const sklad = []
+    for (const id of Array.isArray(fala) ? fala : []) {
+      const klucz = kluczIu(id)
+      if (!poKluczu.has(klucz) || ustawione.has(klucz)) continue
+      ustawione.add(klucz)
+      sklad.push(poKluczu.get(klucz))
+    }
+    if (sklad.length) fale.push(sklad)
+  }
+  for (const iu of jednostki) {
+    if (!ustawione.has(kluczIu(iu.id))) fale.push([iu])
+  }
+  const rozdzielone = []
+  for (const fala of fale) {
+    let biezaca = []
+    for (const iu of fala) {
+      if (biezaca.some((inna) => koliduja(inna, iu))) {
+        rozdzielone.push(biezaca)
+        biezaca = []
+      }
+      biezaca.push(iu)
+    }
+    rozdzielone.push(biezaca)
+  }
+  return rozdzielone
+}
+
+// Builder w fali z innymi dostaje ich liste: w jednym katalogu roboczym widzi w typechecku i testach prace w toku sasiadow,
+// a bez listy naprawialby ja albo zglaszal w `doPodjecia` (kazda taka uwage rozlicza potem recenzent zgodnosci).
+function blokFali(iu, fala) {
+  const inne = (Array.isArray(fala) ? fala : []).filter((j) => kluczIu(j.id) !== kluczIu(iu.id))
+  if (!inne.length) return ''
+  const lista = inne.map((j) => `- ${j.id}: ${Array.isArray(j.pliki) && j.pliki.length ? j.pliki.join(', ') : '(planner nie podal plikow)'}`).join('\n')
+  return `=== PRACA W FALI ===
+Rownolegle z toba, w tym samym katalogu roboczym, pracuja buildery innych jednostek tej fazy:
+${lista}
+- Zmieniasz pliki swojej jednostki. Plikow tamtych jednostek nie zmieniasz, nie formatujesz i nie cofasz; nie uzywasz
+  \`git stash\`, \`git checkout\`, \`git restore\` ani \`git reset\`, bo zabralyby prace w toku sasiada.
+- Blad typechecku, lintu albo testu w pliku tamtej jednostki to jej praca w toku: nie naprawiasz go i nie wpisujesz go
+  do \`doPodjecia\`. Samosprawdzenie liczysz po plikach swojej jednostki; pelny typecheck, testy i bramki uruchamia domkniecie
+  fazy po wszystkich falach.
+- Gdy musisz zmienic plik z listy tamtej jednostki, zwroc status blocked i nazwij ten plik w polu pytanie.
+=== KONIEC BLOKU PRACY W FALI ===
+`
+}
+
 // Co da sie zapisac przy przerwanym execute. Odmowa zostawia drzewo jak dotad (STOP na bramce czystosci nastepnego runu):
-// - builder bez wyniku albo bez listy plikow przy strategii serial mogl zmienic pliki wczesniejszych jednostek,
+// - builder bez wyniku albo bez listy plikow mogl zmienic pliki jednostki ukonczonej z innej fali (jednostki jednej fali sa niezalezne),
 // - plik wspolny jednostki ukonczonej i nieukonczonej nie da sie rozdzielic na commit i schowek.
 function planCzesciowegoDomkniecia(plan, buildResults) {
   const ukonczone = buildResults.filter((b) => b.status === 'completed')
@@ -295,13 +368,18 @@ function planCzesciowegoDomkniecia(plan, buildResults) {
   const bezPlikow = ukonczone.filter((b) => !Array.isArray(b.pliki) || !b.pliki.length).map((b) => b.id)
   if (bezPlikow.length) return odmowa(`jednostka ukonczona bez listy plikow: ${bezPlikow.join(', ')}`)
   const nieznanePliki = przerwane.filter((b) => !Array.isArray(b.pliki)).map((b) => b.id)
-  // Serial konczy petle na pierwszym `blocked` albo na builderze bez wyniku: po `blocked` brakujace jednostki nie wystartowaly,
-  // bez `blocked` pierwsza brakujaca to builder zabity w trakcie pracy. Parallel: jednostki niezalezne, pliki rozlaczne.
-  const serial = plan.strategia !== 'parallel'
-  const zabite = serial ? (przerwane.some((b) => b.status === 'blocked') ? [] : bezWyniku.slice(0, 1)) : bezWyniku
-  const niewiadome = [...nieznanePliki, ...(serial ? zabite : [])]
-  if (serial && niewiadome.length) {
-    return odmowa(`nie wiadomo, ktore pliki zmienila jednostka ${niewiadome.join(', ')} (brak wyniku albo listy plikow), a przy kolejnosci serial mogla zmienic pliki wczesniejszych`)
+  // Budowanie konczy sie na pierwszej fali z jednostka `blocked` albo bez wyniku: jednostki tej fali bez wyniku to buildery zabite
+  // w trakcie pracy, a dalsze fale nie wystartowaly. Jednostki jednej fali sa niezalezne i maja rozlaczne pliki.
+  const fale = faleBudowania(plan)
+  const nrFali = new Map(fale.flatMap((fala, nr) => fala.map((iu) => [kluczIu(iu.id), nr])))
+  const brak = new Set(bezWyniku.map(kluczIu))
+  const stop = new Set(przerwane.filter((b) => b.status === 'blocked').map((b) => kluczIu(b.id)))
+  const przerwanaFala = fale.find((fala) => fala.some((iu) => brak.has(kluczIu(iu.id)) || stop.has(kluczIu(iu.id)))) || []
+  const zabite = przerwanaFala.map((iu) => iu.id).filter((id) => brak.has(kluczIu(id)))
+  const zInnejFali = (id) => ukonczone.some((b) => nrFali.get(kluczIu(b.id)) !== nrFali.get(kluczIu(id)))
+  const niewiadome = [...nieznanePliki, ...zabite].filter(zInnejFali)
+  if (niewiadome.length) {
+    return odmowa(`nie wiadomo, ktore pliki zmienila jednostka ${niewiadome.join(', ')} (brak wyniku albo listy plikow), a mogla zmienic pliki jednostki ukonczonej z innej fali`)
   }
   const plikiUkonczonych = new Set(ukonczone.flatMap((b) => b.pliki))
   const wspolne = [...new Set(przerwane.flatMap((b) => b.pliki || []).filter((f) => plikiUkonczonych.has(f)))]
@@ -489,16 +567,24 @@ ${ukonczone.length ? `   Jednostki zapisane commitem w poprzednim, przerwanym po
    Do ukonczenia NIE licza sie (pomijaj calkowicie): checkboxy z prefiksem "Weryfikacja:", "Operator:",
    oznaczone "[E2E]"/"[Manual]", oraz wszystkie checkboxy w sekcjach "## Do poprawy po review fazy N"
    i "## Operator checklist faza N" (obsluguje je review/fix, nie buildery).
-4. Wybierz strategie: serial (IU zalezne / wspolne pliki) lub parallel (IU niezalezne).
-   Jesli ktorykolwiek IU dodaje nowa zaleznosc (biblioteka, config runnera testow albo builda) — preferuj serial:
-   rownolegle zimne biegi runnera po inwalidacji cache duplikuja wielominutowa prace i ryzykuja watchdog-kill
+4. Uloz jednostki w fale (pole fale): lista fal, a kazda fala to lista id jednostek. Fale buduja sie po kolei, jednostki jednej fali
+   rownolegle w jednym katalogu roboczym. Kazde id z pola iu stoi w falach dokladnie raz. Do jednej fali trafiaja jednostki,
+   ktore niczego od siebie nie potrzebuja i nie maja wspolnego pliku. Reguly nizej dotycza pary jednostek, nie calej fazy:
+   jedna jednostka zalezna nie ustawia w kolejce pozostalych. Para, co do ktorej nie masz pewnosci, idzie do osobnych fal.
+   Jesli IU dodaje nowa zaleznosc (biblioteka, config runnera testow albo builda) — sam w swojej fali, przed jednostkami,
+   ktore z niej korzystaja: rownolegle zimne biegi runnera po inwalidacji cache duplikuja wielominutowa prace i ryzykuja
+   watchdog-kill, a samosprawdzenie tej jednostki rozgrzewa cache przed kolejna fala
    (czas zimnego biegu tego stacku: .claude/stack/walidacja.md, sekcja „Zimny runner”).
-   Jesli ktorykolwiek IU ma migracje bazy albo generuje typy bazy — strategia serial: buildery danych stosuja migracje
+   Jesli IU ma migracje bazy albo generuje typy bazy — sam w swojej fali: buildery danych stosuja migracje
    na jednej lokalnej bazie i nadpisuja ten sam plik typow.
-   Jesli IU korzysta z pliku, ktory tworzy inny IU tej fazy (hook, serwis, schemat, typy) — strategia serial i IU tworzacy
-   plik przed IU, ktory go uzywa: przy parallel import jeszcze nie istnieje i typecheck buildera pada.
-   Jesli IU usuwa plik, ktorego importera zmienia albo usuwa inny IU tej fazy — strategia serial i IU usuwajacy plik
-   po IU, ktory zmienia importera: builder nie usunie pliku z zywym importem i faza skonczy sie jako partial.
+   Jesli IU korzysta z pliku, ktory tworzy inny IU tej fazy (hook, serwis, schemat, typy) — fala pozniejsza niz fala IU
+   tworzacego plik: w jednej fali import jeszcze nie istnieje i typecheck buildera pada.
+   Jesli IU usuwa plik, ktorego importera zmienia albo usuwa inny IU tej fazy — fala pozniejsza niz fala IU,
+   ktory zmienia importera: builder nie usunie pliku z zywym importem i faza skonczy sie jako partial.
+   Jesli dwa IU zmieniaja ten sam plik (takze wspolny plik tlumaczen, tras, eksportow albo konfiguracji) — osobne fale
+   w kolejnosci z planu: dwa buildery piszace jeden plik naraz nadpisuja sobie zmiany.
+   W polu pliki kazdej jednostki wpisz sciezki z jej pola Pliki (tworzone, zmieniane i usuwane): orkiestrator rozdziela
+   po nich fale ze wspolnym plikiem.
 5. Dla kazdego IU zbuduj KOMPLETNY prompt builderowi:
    - caly blok IU doslownie (Cel, Wymagania, Pliki, Podejscie, Teksty (verbatim), Znika z obecnej wersji, Wzorce, Scenariusze testowe, Weryfikacja)
    - DOMKNIJ ODWOLANIA DO DECYZJI. Builder pracuje w OSOBNYM kontekscie i nie widzi planu: odwolanie
@@ -720,27 +806,18 @@ if (plan.iu.length === 0 && !bazaZeStanu) {
 }
 
 phase('Build')
-// BLOK doklejany deterministycznie w JS — kazdy builder dostaje prawa srodowiska niezaleznie od plannera.
-const promptIU = (iu) => `${iu.prompt}\n${BLOK_DLUGIE_KOMENDY}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
-let builds
-if (plan.iu.length === 0) {
-  builds = []
-} else if (plan.strategia === 'parallel') {
-  // IU niezalezne — wszystkie buildery rownolegle (bariera, czekamy na komplet)
-  builds = await parallel(
-    plan.iu.map((iu) => () =>
-      agent(promptIU(iu), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
-    )
-  )
-} else {
-  // serial — IU zalezne / wspolne pliki, kolejnosc ma znaczenie
-  builds = []
-  for (const iu of plan.iu) {
-    const r = await agent(promptIU(iu), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
-    builds.push(r)
-    // null (builder zabity/blad) traktuj jak blocked — kolejne IU moga zalezec od tego
-    if (!r || r.status === 'blocked') break
-  }
+// BLOKI doklejane deterministycznie w JS — kazdy builder dostaje prawa srodowiska niezaleznie od plannera.
+const promptIU = (iu, fala) => `${iu.prompt}\n${blokFali(iu, fala)}${BLOK_DLUGIE_KOMENDY}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
+const buduj = (iu, fala) => agent(promptIU(iu, fala), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
+const fale = faleBudowania(plan)
+if (fale.length) log(`Fale budowania: ${fale.map((fala) => fala.map((iu) => iu.id).join(' + ')).join(' | ')}`)
+const builds = []
+for (const fala of fale) {
+  // Jednostki fali rownolegle (bariera, czekamy na komplet); fala z jedna jednostka bez parallel().
+  const wyniki = fala.length === 1 ? [await buduj(fala[0], fala)] : await parallel(fala.map((iu) => () => buduj(iu, fala)))
+  builds.push(...wyniki)
+  // null (builder zabity/blad) traktuj jak blocked — kolejne fale moga zalezec od tej
+  if (wyniki.some((r) => !r || r.status === 'blocked')) break
 }
 
 const buildResults = builds.filter(Boolean)

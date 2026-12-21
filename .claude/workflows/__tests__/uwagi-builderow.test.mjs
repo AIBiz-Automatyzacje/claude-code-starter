@@ -25,11 +25,11 @@ const gotowa = (id, pola = {}) => ({ id, status: 'completed', pliki: [`src/${id}
 
 /**
  * Cale execute-wf na atrapach: planner oddaje jednostki z `buildery`, builder swoj wynik, domkniecie `domkniecie`.
- * @param {{ buildery: Record<string, any>[], domkniecie?: unknown, czesciowe?: unknown, args?: Record<string, unknown>, strategia?: string, iu?: string[] }} p
+ * @param {{ buildery: Record<string, any>[], domkniecie?: unknown, czesciowe?: unknown, args?: Record<string, unknown>, fale?: string[][], iu?: string[] }} p
  * @returns {Promise<{ wynik: Record<string, any>, prompty: Map<string, string>, schematy: Map<string, any> }>}
  */
-async function execute({ buildery, domkniecie = null, czesciowe = null, args = {}, strategia = 'serial', iu = buildery.map((b) => b.id) }) {
-  const plan = { fazaNumer: 2, strategia, poza: false, baza: BAZA, iu: iu.map((id) => ({ id, nazwa: id, agentType: 'feature-builder-data', prompt: 'p' })) }
+async function execute({ buildery, domkniecie = null, czesciowe = null, args = {}, iu = buildery.map((b) => b.id), fale = iu.map((id) => [id]) }) {
+  const plan = { fazaNumer: 2, fale, poza: false, baza: BAZA, iu: iu.map((id) => ({ id, nazwa: id, agentType: 'feature-builder-data', pliki: [`src/${id}.ts`], prompt: 'p' })) }
   const { wynik, wywolania } = await uruchomWorkflow('dev-docs-execute-wf', { sciezka: 'docs/active/x', faza: 2, ...args }, (etykieta) => {
     if (etykieta.startsWith('planner:')) return plan
     if (etykieta.startsWith('build:')) return buildery.find((b) => `build:${b.id}` === etykieta)
@@ -96,7 +96,7 @@ test('execute przerwany blokerem: uwagi tylko jednostek ukonczonych, takze gdy j
 })
 
 test('execute przerwany padem buildera: uwagi ukonczonych jednostek sa w wyniku', async () => {
-  const { wynik } = await execute({ strategia: 'parallel', iu: ['IU-1', 'IU-2'], buildery: [gotowa('IU-1', { nastepneKroki: 'krok' })] })
+  const { wynik } = await execute({ fale: [['IU-1', 'IU-2']], iu: ['IU-1', 'IU-2'], buildery: [gotowa('IU-1', { nastepneKroki: 'krok' })] })
   assert.deepEqual([wynik.status, wynik.brakOdpowiedzi], ['partial', true])
   assert.deepEqual(wynik.uwagiBuilderow, [{ id: 'U2.1', iu: 'IU-1', rodzaj: 'nastepny-krok', tresc: 'krok' }])
 })

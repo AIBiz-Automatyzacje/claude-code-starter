@@ -105,9 +105,10 @@ test('pytanie blokera i problem domkniecia: po polsku, prostym jezykiem, z opcja
   assert.match(blok, /PYTANIE BLOKERA \(gdy zwracasz status blocked\)/)
   assert.match(blok, /Piszesz je po polsku, prostym jezykiem, w tej kolejnosci: \(1\) co blokuje prace i gdzie/)
   assert.match(blok, /\(2\) opcje do wyboru, kazda z jednym zdaniem skutku, \(3\) ktora opcje rekomendujesz i dlaczego/)
-  // Kazdy builder (parallel i serial) dostaje prompt przez promptIU, wiec blok nie zalezy od plannera ani pliku roli stacku.
-  assert.match(EXECUTE, /const promptIU = \(iu\) => `\$\{iu\.prompt\}\\n\$\{BLOK_DLUGIE_KOMENDY\}\$\{BLOK_HIERARCHIA_ZRODEL\}\$\{BLOK_PYTANIE_BLOKERA\}`/)
-  assert.equal(EXECUTE.split('agent(promptIU(iu)').length - 1, 2, 'oba wywolania builderow ida przez promptIU')
+  // Kazdy builder (sam w fali i w fali z innymi) dostaje prompt przez promptIU, wiec blok nie zalezy od plannera ani pliku roli stacku.
+  assert.match(EXECUTE, /const promptIU = \(iu, fala\) => `\$\{iu\.prompt\}\\n\$\{blokFali\(iu, fala\)\}\$\{BLOK_DLUGIE_KOMENDY\}\$\{BLOK_HIERARCHIA_ZRODEL\}\$\{BLOK_PYTANIE_BLOKERA\}`/)
+  assert.equal(EXECUTE.split('agent(promptIU(iu, fala)').length - 1, 1, 'jedno wywolanie buildera, przez promptIU')
+  assert.equal(EXECUTE.split("label: `build:${iu.id}`").length - 1, 1, 'builder nie startuje poza funkcja buduj')
   assert.match(EXECUTE, /pytanie: \{ type: \['string', 'null'\], description: 'wypelnione gdy status=blocked; po polsku, prostym jezykiem/)
   // Porazka domkniecia tez trafia do powodu STOP-u.
   assert.match(EXECUTE, /problem: \{ type: \['string', 'null'\], description: 'null przy completed; inaczej po polsku, prostym jezykiem/)

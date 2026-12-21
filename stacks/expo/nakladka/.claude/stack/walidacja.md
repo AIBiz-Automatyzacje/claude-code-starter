@@ -61,7 +61,7 @@ Plik `jest-css-stub.js` w korzeniu to `module.exports = {};`. Skrypt testów: `"
 - Komendy mogące trwać >100 s: pełny zestaw na dużym projekcie, `expo export` po zmianie zależności.
 - Po zmianie `package.json` / lockfile / `babel.config.*` / klucza `jest` / `metro.config.js` przez kogokolwiek w tym runie: pierwszy
   bieg traktuj jako ZIMNY (pełna procedura tła).
-- Jednostka dodająca nową zależność (paczka, konfiguracja Jest albo Babela) → strategia serial: równoległe zimne biegi powielają
+- Jednostka dodająca nową zależność (paczka, konfiguracja Jest albo Babela) → sama w swojej fali budowania: równoległe zimne biegi powielają
   tę samą transformację.
 
 ## Flake infrastruktury
