@@ -138,7 +138,7 @@ test('autopilot: pytanie blokera i zapisane domkniecie czesciowe nie udaja limit
 test('execute-wf: planner i builder bez wyniku niosa flage brakOdpowiedzi', async () => {
   const args = { sciezka: SCIEZKA, faza: 1 }
   assert.equal((await uruchom('dev-docs-execute-wf.js', args, () => null)).wynik.brakOdpowiedzi, true)
-  const plan = { poza: false, strategia: 'serial', baza: 'abc1234', iu: [{ id: 'IU-1', nazwa: 'A', agentType: 'feature-builder-data', prompt: 'p' }] }
+  const plan = { poza: false, fale: [['IU-1']], baza: 'abc1234', iu: [{ id: 'IU-1', nazwa: 'A', agentType: 'feature-builder-data', pliki: ['src/a.ts'], prompt: 'p' }] }
   const builder = (await uruchom('dev-docs-execute-wf.js', args, (label) => (label.startsWith('planner') ? plan : null))).wynik
   assert.deepEqual([builder.status, builder.brakOdpowiedzi, builder.baza], ['partial', true, 'abc1234'])
 })

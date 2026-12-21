@@ -123,25 +123,25 @@ test('protokol audytu i wersaliki w skillu sa zglaszane, kod i nazwy w backticka
 const plannerPrompt = new Function(`${zrodloExecute.slice(zrodloExecute.indexOf('function plannerPrompt('),
   zrodloExecute.indexOf('\n}', zrodloExecute.indexOf('function plannerPrompt(')) + 2)}\nreturn plannerPrompt`)()
 
-test('planner: jednostki z migracja szeregowo — buildery danych dziela lokalna baze i plik typow', () => {
-  assert.match(plannerPrompt('docs/active/x', 2), /Jesli ktorykolwiek IU ma migracje bazy albo generuje typy bazy — strategia serial/)
+test('planner: jednostka z migracja sama w swojej fali — buildery danych dziela lokalna baze i plik typow', () => {
+  assert.match(plannerPrompt('docs/active/x', 2), /Jesli IU ma migracje bazy albo generuje typy bazy — sam w swojej fali: buildery danych stosuja migracje/)
 })
 
 test('planner nie dokleja bloku wymagan wykonania — te polecenia sa w szkielecie kazdego buildera', () => {
   assert.doesNotMatch(plannerPrompt('docs/active/x', 2), /Wymagania wykonania/)
 })
 
-test('planner: pliki innych IU tej fazy w prompcie i serial — builder UI nie widzi planu, a hook powstaje w IU danych', () => {
+test('planner: pliki innych IU tej fazy w prompcie i pozniejsza fala — builder UI nie widzi planu, a hook powstaje w IU danych', () => {
   const p = plannerPrompt('docs/active/x', 2)
   assert.match(p, /blok "Pliki innych jednostek tej fazy:"/)
-  assert.match(p, /Jesli IU korzysta z pliku, ktory tworzy inny IU tej fazy \(hook, serwis, schemat, typy\) — strategia serial/)
+  assert.match(p, /Jesli IU korzysta z pliku, ktory tworzy inny IU tej fazy \(hook, serwis, schemat, typy\) — fala pozniejsza niz fala IU\s+tworzacego plik/)
 })
 
 // Znaleziska 2026-11-02 pkt 33 (dashboard E2, faza 6): builder nie usunal pliku, ktory importowal plik zmieniany przez inna IU,
 // i execute zwrocil partial.
 test('planner: IU usuwajacy plik idzie po IU tej fazy, ktory zmienia jego importera', () => {
   assert.match(plannerPrompt('docs/active/x', 2),
-    /Jesli IU usuwa plik, ktorego importera zmienia albo usuwa inny IU tej fazy — strategia serial i IU usuwajacy plik\s+po IU, ktory zmienia importera/)
+    /Jesli IU usuwa plik, ktorego importera zmienia albo usuwa inny IU tej fazy — fala pozniejsza niz fala IU,\s+ktory zmienia importera/)
 })
 
 test('planner: kontekst designerski dla UI i fullstack, warianty -figma przy makietach', () => {

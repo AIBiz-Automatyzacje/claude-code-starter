@@ -20,7 +20,7 @@ są w rdzeniu i obowiązują niezależnie od tego pliku.
   traktuj jako ZIMNY (pełna procedura tła).
 - Vitest uruchamiaj z `--reporter=dot`: strumieniowany stdout W TRAKCIE foreground Bash resetuje watchdog, więc chroni
   WARM suite'y w oknie 180–600 s. NIE chroni: zimnego cache (transform milczy do końca) ani komend >600 s.
-- Jednostka dodająca nową zależność (biblioteka, config vite/vitest) → strategia serial: równoległe zimne vitesty
+- Jednostka dodająca nową zależność (biblioteka, config vite/vitest) → sama w swojej fali budowania: równoległe zimne vitesty
   po inwalidacji cache duplikują ~16-min pracę i ryzykują watchdog-kill.
 
 ## Flake infrastruktury

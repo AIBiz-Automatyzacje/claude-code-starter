@@ -251,7 +251,7 @@ test('polecenie naprawy: linia o wpisie z prefiksem uwagi', async () => {
 test('stan zapisywany przez domkniecie fazy ma juz jej uwagi, liczone ta sama funkcja co w autopilocie', async () => {
   const stan = { fazy: [faza(1, { ...DONE, uwagi: [uwaga('U1.1')] }), faza(2, { execute: 'done', uwagi: [uwaga('U2.1'), uwaga('U2.2', 'otwarta', { iu: 'IU-9' })] })] }
   const { wywolania } = await uruchomWorkflow('dev-docs-execute-wf', { sciezka: 'docs/active/x', faza: 2, stanPoExecute: JSON.stringify(stan), uwagaOdNumeru: 3 }, (etykieta) => {
-    if (etykieta.startsWith('planner:')) return { fazaNumer: 2, strategia: 'serial', poza: false, baza: BAZA, iu: [{ id: 'IU-1', nazwa: 'x', agentType: 'feature-builder-data', prompt: 'p' }] }
+    if (etykieta.startsWith('planner:')) return { fazaNumer: 2, fale: [['IU-1']], poza: false, baza: BAZA, iu: [{ id: 'IU-1', nazwa: 'x', agentType: 'feature-builder-data', pliki: ['a'], prompt: 'p' }] }
     return etykieta.startsWith('build:') ? { id: 'IU-1', status: 'completed', pliki: ['a'], doPodjecia: ['tresc U2.3'] } : null
   })
   const zapis = /--- POCZATEK STANU ---\n([\s\S]*?)\n--- KONIEC STANU ---/.exec(wywolania.at(-1)?.prompt ?? '')
