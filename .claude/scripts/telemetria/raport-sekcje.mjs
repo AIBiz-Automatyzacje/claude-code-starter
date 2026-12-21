@@ -254,7 +254,7 @@ const krokInnegoEpizodu = (r, wszystkie) => wszystkie.some((p) => p !== r && Arr
  * @param {Rekord[]} skille @param {number} terazMs chwila raportu — epizod otwarty bez ruchu od CISZA_MS liczy sie jako zakonczony
  * @returns {Rekord[]}
  */
-function zakonczoneEpizody(skille, terazMs) {
+export function zakonczoneEpizody(skille, terazMs) {
   const skillePipeline = skille.filter((s, _i, wszystkie) => !KOMENDY_LOKALNE.has(String(s.skill)) && !krokInnegoEpizodu(s, wszystkie))
   return polaczKontynuacje(skillePipeline).filter((s) => s.otwarty !== true || ms(s.koniec) < terazMs - CISZA_MS)
 }

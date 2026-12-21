@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util'
 
 import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_KODU_SESJI, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kodWPlanowaniu, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skutecznoscRecenzentow, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
 import { otwarteTrafienia, plikKluczy } from './klucze.mjs'
+import { miaryZmian } from './raport-miary.mjs'
 import { zbierzWszystko } from './zbieranie.mjs'
 import { LIMIT_CZEKANIA_S } from './zatrzymania.mjs'
 import { PLIK_BLEDOW, PLIK_DANYCH, odczytajRekordy } from './zapis.mjs'
@@ -135,6 +136,10 @@ for (const p of pomiary) {
   out.push(`   ${p.data} ${p.projekt} ${p.zadanie}: krytyczne ${p.krytyczne}, drobne ${p.drobne}${p.rozstrzyga ? '' : ` — pomiar nie rozstrzyga (potrzeba ${MIN_KRYTYCZNYCH_DO_WYNIKU} potwierdzonych krytycznych)`}; pominięte: ${p.pominiete.join(', ') || 'brak'}`)
 }
 if (!pomiary.length) out.push('   brak')
+
+// Lista wdrozen 2026-12-21: czy zmiany szablonu daja to, po co powstaly. Opis miar: raport-miary.mjs.
+out.push('', '10. Miary zmian szablonu z 21.12.2026 (fazy przed i po zmianach w tym samym okresie)')
+out.push(...miaryZmian(fazy, skille))
 
 const perRola = [...Map.groupBy(agenci, (a) => `${a.rola}|${a.klasa_roli}`)].map(([klucz, l]) => {
   const [rola, klasa] = klucz.split('|')

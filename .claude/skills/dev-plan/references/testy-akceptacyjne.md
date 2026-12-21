@@ -13,7 +13,7 @@ Krok jest opcjonalny. Proponujesz go, gdy zadanie ma zachowanie, które da się 
 1. Wybierz 3–8 scenariuszy z planu: po jednym na najważniejsze zachowanie fazy i po jednym na zachowanie sprzed zadania, którego zadanie nie może zepsuć.
 2. Każdy scenariusz to jeden plik w `tests/akceptacja/`. Test woła granicę z zewnątrz (żądanie HTTP, zapytanie SQL, uruchomienie polecenia) i sprawdza dosłowny wynik z planu. Nie importuje modułów, które dopiero powstaną w innym kształcie, niż opisuje plan.
 3. Test nowego zachowania dostaje w pierwszych 10 liniach komentarz `akceptacja-faza: N` (numer fazy, po której ma przechodzić). Test bez tej linii ma przechodzić zawsze, także przed fazą 1.
-4. Zestaw biegnie osobną komendą, bo testy przyszłych faz są czerwone do czasu ich zbudowania. W projekcie z Vitest: plik `vitest.akceptacja.config.ts` z `include: ['tests/akceptacja/**/*.test.ts']`, a w głównej konfiguracji testów `exclude` z `tests/akceptacja/**`. Komenda zestawu: `pnpm vitest run --config vitest.akceptacja.config.ts`.
+4. Zestaw biegnie osobną komendą, bo testy przyszłych faz są czerwone do czasu ich zbudowania. W konfiguracji runnera testów projektu wyłączasz `tests/akceptacja/**` ze zwykłego przebiegu i przygotowujesz komendę, która uruchamia tylko pliki podane na jej końcu (osobny plik konfiguracji runnera z samym katalogiem `tests/akceptacja/`). Bramka dokleja do komendy listę plików, które po danej fazie mają już przechodzić.
 5. Uruchom zestaw raz: testy bez znacznika fazy przechodzą, testy ze znacznikiem padają z powodu braku zachowania, a nie z powodu błędu w samym teście.
 6. Zacommituj testy i konfigurację jawnymi ścieżkami.
 
@@ -22,7 +22,7 @@ Krok jest opcjonalny. Proponujesz go, gdy zadanie ma zachowanie, które da się 
 Zatwierdza operator w terminalu projektu. Hook `blokady-bramek` odrzuca tę komendę w narzędziu Bash, więc jej nie uruchamiasz. Podajesz ją operatorowi z uzupełnionymi nazwami:
 
 ```bash
-node .claude/scripts/bramki/akceptacja.mjs zatwierdz --plan docs/plans/<plik>.md --komenda "pnpm vitest run --config vitest.akceptacja.config.ts"
+node .claude/scripts/bramki/akceptacja.mjs zatwierdz --plan docs/plans/<plik>.md --komenda "<komenda zestawu z punktu 4>"
 git add .claude/akceptacja.json && git commit -m "docs(<zadanie>): testy akceptacyjne zatwierdzone"
 ```
 
