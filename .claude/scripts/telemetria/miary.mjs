@@ -13,6 +13,7 @@ const liczba = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
 const lista = (x) => (Array.isArray(x) ? x : [])
 
 export const STATUSY_STRYKERA = ['ok', 'brak', 'pominieta', 'blad', 'nie-uruchomiono']
+export const TRYBY_BAZY = ['lokalna', 'tymczasowa', 'brak']
 
 /**
  * Czy okresy pracy co najmniej dwoch builderow zachodza na siebie. null = mniej niz dwoch builderow z czasami.
@@ -54,6 +55,16 @@ function testyBuilderow(wyniki) {
     mutanty: raporty.reduce((s, t) => s + liczba(t.mutanty), 0),
     dopisane: raporty.reduce((s, t) => s + liczba(t.testyDopisane), 0),
   }
+}
+
+/**
+ * Na czym builderzy sprawdzili migracje i SQL (punkt 4). null = zadna jednostka fazy nie zwrocila pola baza z trybem pracy na SQL.
+ * @param {Record<string, unknown>[]} wyniki wyniki builderow
+ */
+function bazaBuilderow(wyniki) {
+  const tryby = wyniki.map((w) => w.baza).filter((b) => typeof b === 'string' && TRYBY_BAZY.includes(b))
+  if (!tryby.length) return null
+  return Object.fromEntries(TRYBY_BAZY.map((t) => [t, tryby.filter((b) => b === t).length]))
 }
 
 /** @param {unknown} id @returns {string} numer jednostki w jednej postaci („IU-2”, „2”) — jak kluczIu w dev-docs-execute-wf */
@@ -101,6 +112,7 @@ export function budowanieFazy(agenci, journal) {
     // Uwagi builderow, ktore rozlicza review (doPodjecia i nastepneKroki), bez notatek zwroconych autorowi.
     uwagi_do_review: wyniki.reduce((s, w) => s + lista(w.doPodjecia).length + (Array.isArray(w.nastepneKroki) ? w.nastepneKroki.length : typeof w.nastepneKroki === 'string' && w.nastepneKroki.trim() ? 1 : 0), 0),
     notatki: notatkiJednostek(buildery.map((a, i) => ({ agent: a, wynik: wyniki[i] }))),
+    baza: bazaBuilderow(wyniki),
   }
 }
 

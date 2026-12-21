@@ -96,6 +96,7 @@ const BUILD_RESULT = {
     pytanie: { type: ['string', 'null'], description: 'wypelnione gdy status=blocked; po polsku, prostym jezykiem: co blokuje i gdzie, opcje ze skutkiem, rekomendacja (blok PYTANIE BLOKERA)' },
     decyzje: { type: 'array', items: { type: 'string' }, description: 'sprzecznosci zrodel rozstrzygniete wg blok HIERARCHIA ZRODEL, po polsku: "<plik:linia> — <zrodlo A> mowi …, <zrodlo B> mowi … → wybrano …; cofniecie: …"' },
     dlaJednostek: { type: 'array', description: 'notatki dla jednostek tej samej fazy budowanych po tobie (blok NOTATKI DLA KOLEJNYCH JEDNOSTEK); orkiestrator dokleja je do ich polecen', items: { type: 'object', additionalProperties: false, properties: { iu: { type: 'string', description: 'id jednostki z listy w bloku, np. IU-3' }, tresc: { type: 'string', description: 'po polsku, jedno albo dwa zdania: co ta jednostka ma wiedziec albo zrobic' } }, required: ['iu', 'tresc'] } },
+    baza: { type: ['string', 'null'], enum: ['lokalna', 'tymczasowa', 'brak', 'nie-dotyczy', null], description: 'na czym jednostka sprawdzila migracje i SQL: lokalna (dzialajacy lokalny Supabase), tymczasowa (skrypt baza-testowa.mjs), brak (nie dalo sie sprawdzic), nie-dotyczy (jednostka bez migracji i SQL)' },
     testyJednostki: {
       type: ['object', 'null'],
       additionalProperties: false,
@@ -577,13 +578,22 @@ function poleUwag(buildResults, faza, tylkoUkonczone, odNumeru) {
   return { uwagiBuilderow: uwagiBuilderow(buildResults, faza, tylkoUkonczone, odNumeru), iuZbudowane: liczone.map((b) => `IU-${kluczIu(b.id)}`) }
 }
 
+// Lista wdrozen 2026-12-21, punkt 4: brak bazy u buildera wracal jako osobna uwaga w kazdej jednostce (24 ze 183 w runie
+// Vibersi). Builder zwraca go w polu `baza`, a faza dostaje jedna uwage tylko za jednostki, ktorych SQL nie biegl na zadnej bazie.
+function uwagaBezBazy(liczone) {
+  const bezBazy = liczone.filter((b) => b.baza === 'brak').map((b) => `IU-${kluczIu(b.id)}`)
+  if (!bezBazy.length) return []
+  return [{ iu: bezBazy[0], rodzaj: 'do-podjecia', tresc: `Migracje i SQL jednostek ${bezBazy.join(', ')} nie byly uruchomione na zadnej bazie (bez lokalnego Supabase i bez bazy tymczasowej). Sprawdzenie: wynik db-sync bazy e2e tej fazy albo \`node .claude/scripts/baza/baza-testowa.mjs\`.` }]
+}
+
 function uwagiBuilderow(buildResults, faza, tylkoUkonczone, odNumeru) {
   const pierwszy = Number.isInteger(odNumeru) && odNumeru > 0 ? odNumeru : 1
-  return buildResults.filter((b) => (tylkoUkonczone ? b.status === 'completed' : b.status !== 'blocked'))
+  const liczone = buildResults.filter((b) => (tylkoUkonczone ? b.status === 'completed' : b.status !== 'blocked'))
+  return [...liczone
     .flatMap((b) => [
       ...(Array.isArray(b.doPodjecia) ? b.doPodjecia : []).map((tresc) => ({ iu: `IU-${kluczIu(b.id)}`, rodzaj: 'do-podjecia', tresc })),
       ...pozycjeKrokow(b.nastepneKroki).map((tresc) => ({ iu: `IU-${kluczIu(b.id)}`, rodzaj: 'nastepny-krok', tresc })),
-    ])
+    ]), ...uwagaBezBazy(liczone)]
     .map((u) => ({ ...u, tresc: (typeof u.tresc === 'string' ? u.tresc : JSON.stringify(u.tresc) ?? '').trim() }))
     .filter((u) => !PUSTA_UWAGA.test(u.tresc))
     .map((u, i) => ({ id: `U${faza}.${pierwszy + i}`, ...u }))
