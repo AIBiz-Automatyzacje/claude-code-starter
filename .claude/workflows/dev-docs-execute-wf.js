@@ -94,6 +94,7 @@ const BUILD_RESULT = {
     nastepneKroki: { type: ['array', 'string', 'null'], items: { type: 'string' }, description: 'praca spoza jednostki: lista, jedna sprawa na pozycje; bez spraw null' },
     doPodjecia: { type: 'array', items: { type: 'string' }, description: 'sprawdzenia, ktorych builder nie wykonal, i znane usterki, ktorych nie naprawil, po polsku: "<plik> — <jedno zdanie, co zostalo>"; recenzent rozlicza kazda pozycje po fazie' },
     pytanie: { type: ['string', 'null'], description: 'wypelnione gdy status=blocked; po polsku, prostym jezykiem: co blokuje i gdzie, opcje ze skutkiem, rekomendacja (blok PYTANIE BLOKERA)' },
+    kolizjaPlikow: { type: 'array', items: { type: 'string' }, description: 'tylko przy blocked z powodu pliku jednostki z tej samej fali (blok PRACA W FALI): sciezki tych plikow; inaczej pusta' },
     decyzje: { type: 'array', items: { type: 'string' }, description: 'sprzecznosci zrodel rozstrzygniete wg blok HIERARCHIA ZRODEL, po polsku: "<plik:linia> — <zrodlo A> mowi …, <zrodlo B> mowi … → wybrano …; cofniecie: …"' },
     dlaJednostek: { type: 'array', description: 'notatki dla jednostek tej samej fazy budowanych po tobie (blok NOTATKI DLA KOLEJNYCH JEDNOSTEK); orkiestrator dokleja je do ich polecen', items: { type: 'object', additionalProperties: false, properties: { iu: { type: 'string', description: 'id jednostki z listy w bloku, np. IU-3' }, tresc: { type: 'string', description: 'po polsku, jedno albo dwa zdania: co ta jednostka ma wiedziec albo zrobic' } }, required: ['iu', 'tresc'] } },
     baza: { type: ['string', 'null'], enum: ['lokalna', 'tymczasowa', 'brak', 'nie-dotyczy', null], description: 'na czym jednostka sprawdzila migracje i SQL: lokalna (dzialajacy lokalny Supabase), tymczasowa (skrypt baza-testowa.mjs), brak (nie dalo sie sprawdzic), nie-dotyczy (jednostka bez migracji i SQL)' },
@@ -444,15 +445,53 @@ ${lista}
 - Blad typechecku, lintu albo testu w pliku tamtej jednostki to jej praca w toku: nie naprawiasz go i nie wpisujesz go
   do \`doPodjecia\`. Samosprawdzenie liczysz po plikach swojej jednostki; pelny typecheck, testy i bramki uruchamia domkniecie
   fazy po wszystkich falach.
-- Gdy musisz zmienic plik z listy tamtej jednostki, zwroc status blocked i nazwij ten plik w polu pytanie.
+- Gdy musisz zmienic plik z listy tamtej jednostki: zrob cala reszte swojej jednostki, tego pliku nie ruszaj i zwroc status blocked.
+  W kolizjaPlikow podaj sciezke pliku, w pytanie zmiane, ktorej w nim potrzebujesz. To nie jest pytanie do operatora: orkiestrator
+  uruchomi te jednostke jeszcze raz, gdy fala sie skonczy, i wtedy plik bedzie wolny.
 === KONIEC BLOKU PRACY W FALI ===
 `
 }
 
+// Kolizja w fali (audyt pod Opus 5.6, punkt 3): builder, ktory potrzebowal pliku sasiada, zwracal `blocked`, a to zatrzymywalo caly
+// autopilot, choc po koncu fali plik jest wolny i operator nie ma o czym decydowac. Taka jednostka idzie jeszcze raz, sama. Zwraca
+// jednostki do ponowienia: kazdy plik kolizji nalezy do sasiada z fali, a sasiad nie stoi na pytaniu do operatora i oddal wynik.
+function jednostkiPoKolizji(fala, wyniki) {
+  const kolizje = (r) => (r && r.status === 'blocked' && Array.isArray(r.kolizjaPlikow) ? r.kolizjaPlikow : []).map((f) => sciezkaPliku(f).replace(/:\d+(-\d+)?$/, '')).filter(Boolean)
+  const pliki = (nr) => new Set([...(fala[nr].pliki || []), ...((wyniki[nr] && wyniki[nr].pliki) || [])].map(sciezkaPliku))
+  const wolny = (r) => Boolean(r) && (r.status !== 'blocked' || kolizje(r).length > 0)
+  return fala.filter((_, nr) => {
+    const sporne = kolizje(wyniki[nr])
+    return sporne.length > 0 && sporne.every((f) => {
+      const sasiedzi = fala.map((__, i) => i).filter((i) => i !== nr && pliki(i).has(f))
+      return sasiedzi.length > 0 && sasiedzi.every((i) => wolny(wyniki[i]))
+    })
+  })
+}
+
+function blokPonowienia(pierwszy) {
+  return `=== PONOWIENIE PO FALI ===
+Ta jednostka byla juz budowana w fali z innymi i zatrzymala sie na pliku sasiada: ${pierwszy.kolizjaPlikow.join(', ')}.
+Fala sie skonczyla, teraz pracujesz sam i mozesz zmienic te pliki. Zmiany z pierwszego podejscia sa w katalogu roboczym: sprawdz je
+i dokoncz jednostke zamiast pisac od nowa. W pliku sasiada dokladasz tylko to, czego potrzebuje twoja jednostka, nie cofasz jego
+pracy i uruchamiasz testy, ktore ten plik obejmuja. Wynik zwracasz za cala jednostke, z oboma podejsciami lacznie.
+Potrzebna zmiana wg pierwszego podejscia: ${pierwszy.pytanie || '(nie podano)'}
+Wynik pierwszego podejscia: ${JSON.stringify({ pliki: pierwszy.pliki, odchylenia: pierwszy.odchylenia, decyzje: pierwszy.decyzje, doPodjecia: pierwszy.doPodjecia, nastepneKroki: pierwszy.nastepneKroki, dlaJednostek: pierwszy.dlaJednostek })}
+=== KONIEC BLOKU PONOWIENIA ===
+`
+}
+
+// Pliki obu podejsc trafiaja do commita i schowka takze wtedy, gdy ponowiony builder wymieni tylko swoje. Druga kolizja nie istnieje
+// (jednostka idzie sama), wiec `blocked` z ponowienia jest zwyklym pytaniem do operatora.
+function wynikPonowienia(pierwszy, drugi) {
+  if (!drugi) return null
+  return { ...drugi, pliki: [...new Set([...(pierwszy.pliki || []), ...(drugi.pliki || [])])], kolizjaPlikow: [] }
+}
+
 // Co da sie zapisac przy przerwanym execute. Odmowa zostawia drzewo jak dotad (STOP na bramce czystosci nastepnego runu):
 // - builder bez wyniku albo bez listy plikow mogl zmienic pliki jednostki ukonczonej z innej fali (jednostki jednej fali sa niezalezne),
-// - plik wspolny jednostki ukonczonej i nieukonczonej nie da sie rozdzielic na commit i schowek.
-function planCzesciowegoDomkniecia(plan, buildResults) {
+// - plik wspolny jednostki ukonczonej i nieukonczonej nie da sie rozdzielic na commit i schowek,
+// - jednostka ponowiona po kolizji (`ponowione`) i zabita w trakcie mogla zmienic plik sasiada z wlasnej fali.
+function planCzesciowegoDomkniecia(plan, buildResults, ponowione = []) {
   const ukonczone = buildResults.filter((b) => b.status === 'completed')
   const przerwane = buildResults.filter((b) => b.status !== 'completed')
   const zwrocone = new Set(buildResults.map((b) => kluczIu(b.id)))
@@ -470,10 +509,11 @@ function planCzesciowegoDomkniecia(plan, buildResults) {
   const stop = new Set(przerwane.filter((b) => b.status === 'blocked').map((b) => kluczIu(b.id)))
   const przerwanaFala = fale.find((fala) => fala.some((iu) => brak.has(kluczIu(iu.id)) || stop.has(kluczIu(iu.id)))) || []
   const zabite = przerwanaFala.map((iu) => iu.id).filter((id) => brak.has(kluczIu(id)))
-  const zInnejFali = (id) => ukonczone.some((b) => nrFali.get(kluczIu(b.id)) !== nrFali.get(kluczIu(id)))
+  const poKolizji = new Set(ponowione.map(kluczIu))
+  const zInnejFali = (id) => poKolizji.has(kluczIu(id)) || ukonczone.some((b) => nrFali.get(kluczIu(b.id)) !== nrFali.get(kluczIu(id)))
   const niewiadome = [...nieznanePliki, ...zabite].filter(zInnejFali)
   if (niewiadome.length) {
-    return odmowa(`nie wiadomo, ktore pliki zmienila jednostka ${niewiadome.join(', ')} (brak wyniku albo listy plikow), a mogla zmienic pliki jednostki ukonczonej z innej fali`)
+    return odmowa(`nie wiadomo, ktore pliki zmienila jednostka ${niewiadome.join(', ')} (brak wyniku albo listy plikow), a mogla zmienic pliki jednostki ukonczonej`)
   }
   const plikiUkonczonych = new Set(ukonczone.flatMap((b) => b.pliki))
   const wspolne = [...new Set(przerwane.flatMap((b) => b.pliki || []).filter((f) => plikiUkonczonych.has(f)))]
@@ -919,15 +959,23 @@ phase('Build')
 // Notatki miedzy jednostkami (punkt 5 listy wdrozen): `doreczenia` = klucz jednostki -> notatki doklejone do jej polecenia.
 const notatkiFazy = []
 const doreczenia = new Map()
-const promptIU = (iu, fala, pozniejsze) => `${iu.prompt}\n${blokFali(iu, fala)}${blokOtrzymanychNotatek(doreczenia.get(kluczIu(iu.id)) || [])}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan))}${blokDlaKolejnych(pozniejsze)}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
-const buduj = (iu, fala, pozniejsze) => agent(promptIU(iu, fala, pozniejsze), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}`, phase: 'Build' })
+const promptIU = (iu, fala, pozniejsze, pierwszy) => `${iu.prompt}\n${blokFali(iu, fala)}${pierwszy ? blokPonowienia(pierwszy) : ''}${blokOtrzymanychNotatek(doreczenia.get(kluczIu(iu.id)) || [])}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan))}${blokDlaKolejnych(pozniejsze)}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
+const buduj = (iu, fala, pozniejsze, pierwszy = null) => agent(promptIU(iu, fala, pozniejsze, pierwszy), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}${pierwszy ? ':po-fali' : ''}`, phase: 'Build' })
 const fale = faleBudowania(plan)
 if (fale.length) log(`Fale budowania: ${fale.map((fala) => fala.map((iu) => iu.id).join(' + ')).join(' | ')}`)
 const builds = []
+const ponowione = []
 for (const [nr, fala] of fale.entries()) {
   const pozniejsze = fale.slice(nr + 1).flat()
   // Jednostki fali rownolegle (bariera, czekamy na komplet); fala z jedna jednostka bez parallel().
   const wyniki = fala.length === 1 ? [await buduj(fala[0], fala, pozniejsze)] : await parallel(fala.map((iu) => () => buduj(iu, fala, pozniejsze)))
+  // Jednostki zatrzymane na pliku sasiada ida jeszcze raz, po jednej: fala juz nie pracuje.
+  for (const iu of jednostkiPoKolizji(fala, wyniki)) {
+    const i = fala.indexOf(iu)
+    log(`${iu.id}: potrzebny plik innej jednostki fali (${wyniki[i].kolizjaPlikow.join(', ')}) — ponawiam sama po fali`)
+    ponowione.push(iu.id)
+    wyniki[i] = wynikPonowienia(wyniki[i], await buduj(iu, [iu], pozniejsze, wyniki[i]))
+  }
   builds.push(...wyniki)
   // null (builder zabity/blad) traktuj jak blocked — kolejne fale moga zalezec od tej
   if (wyniki.some((r) => !r || r.status === 'blocked')) break
@@ -941,11 +989,13 @@ for (const [nr, fala] of fale.entries()) {
 const notatki = rozliczNotatki(notatkiFazy, doreczenia, builds.filter(Boolean))
 if (notatkiFazy.length) log(`Notatki miedzy jednostkami: ${notatki.doreczone.length} doreczonych i zamknietych, ${notatki.zwrocone.length} wraca do uwag builderow`)
 const buildResults = zeZwroconymiNotatkami(builds.filter(Boolean), notatki.zwrocone)
-// Najpierw blocked (niesie pytanie blokera), potem guard kompletnosci.
-const zablokowany = buildResults.find((b) => b.status === 'blocked')
+// Najpierw blocked (niesie pytanie blokera), potem guard kompletnosci. Kolizja, ktorej nie dalo sie ponowic, bo sasiad padl bez wyniku,
+// nie jest pytaniem do operatora: idzie do guarda, a ten do wznowienia.
+const zablokowane = buildResults.filter((b) => b.status === 'blocked')
+const zablokowany = zablokowane.find((b) => !(b.kolizjaPlikow || []).length) || (builds.includes(null) ? undefined : zablokowane[0])
 // Domkniecie czesciowe (punkt 34): jednostki ukonczone ida do commita po walidacji, pliki nieukonczonej do schowka gita.
 async function zapiszUkonczone() {
-  const czesc = planCzesciowegoDomkniecia(plan, buildResults)
+  const czesc = planCzesciowegoDomkniecia(plan, buildResults, ponowione)
   if (!czesc.mozna) return { czesc, czesciowe: null }
   phase('Domkniecie')
   const czesciowe = await agent(domkniecieCzesciowePrompt(sciezka, faza, czesc, bazaFazy(plan)), { schema: CZESCIOWE_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `domkniecie-czesciowe:faza-${faza}` })
@@ -972,7 +1022,7 @@ if (zablokowany) {
 }
 // Guard: builder zabity przez runtime znika jako null — IU nie moze zniknac bezslednie.
 if (buildResults.length !== plan.iu.length) {
-  const zwrocone = new Set(buildResults.map((b) => b.id))
+  const zwrocone = new Map(buildResults.map((b) => [b.id, b.status]))
   const brakujace = plan.iu.filter((iu) => !zwrocone.has(iu.id)).map((iu) => iu.id)
   const { czesc, czesciowe } = await zapiszUkonczone()
   return wynikPrzerwanego({
@@ -980,7 +1030,7 @@ if (buildResults.length !== plan.iu.length) {
     decyzjeAutopilota: decyzjeUkonczonych,
     ...uwagiUkonczonych,
     status: 'partial',
-    iu: plan.iu.map((iu) => ({ id: iu.id, nazwa: iu.nazwa, status: zwrocone.has(iu.id) ? 'completed' : 'brak wyniku (kill/blad)' })),
+    iu: plan.iu.map((iu) => ({ id: iu.id, nazwa: iu.nazwa, status: zwrocone.get(iu.id) || 'brak wyniku (kill/blad)' })),
     problem: `builder(y) bez wyniku: ${brakujace.join(', ')} — IU niewykonane lub niezweryfikowane`,
     brakOdpowiedzi: true,
   }, plan, ukonczoneWczesniej, czesc, czesciowe)
