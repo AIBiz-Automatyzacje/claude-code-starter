@@ -509,3 +509,12 @@ test('rola recenzenta zgodnosci: cztery reguly, dziennik, oba prefiksy i wyjatek
   assert.match(pozycja(/Opis findingu z uwagi/), /„uwaga U<faza>\.<n>:”[^„]*„dziennik IU-<n>:”/)
   assert.match(pozycja(/^- Cytuj w każdym findingu/), /Wyjątek: finding z uwagi albo z dziennika cytuje identyfikator uwagi albo jednostkę i `plik:linia`[^.]*także spoza diffu bieżącej fazy/)
 })
+
+// Kontrola naprawy (2026-12-21): tura poprawek z samymi opisami idzie na niskim eforcie pod osobna etykieta.
+test('tura poprawek: same opisy (K-5) idą etykietą fix:poprawka:opisy, pozycja K-1 zwykłą turą', async () => {
+  const opisy = { listy: { 'K-5': { sprawdzono: '', pozycje: [{ plik: 'src/a.ts:1', opis: 'komentarz opisuje stary limit' }] } }, bramki: { sprawdzono: '', pozycje: [] } }
+  /** @param {unknown} kontrola @returns {Promise<string[]>} */
+  const etykietyTury = async (kontrola) => (await poFixie({}, { 'fix:kontrola': kontrola, 'fix:poprawka': FIX_OK })).wywolania.map((w) => w.etykieta).filter((e) => e.startsWith('fix:poprawka'))
+  assert.deepEqual(await etykietyTury(opisy), ['fix:poprawka:opisy:faza-2'])
+  assert.deepEqual(await etykietyTury(KONTROLA_Z_POZYCJA), ['fix:poprawka:faza-2'])
+})

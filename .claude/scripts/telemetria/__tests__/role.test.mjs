@@ -19,6 +19,7 @@ test('fix:kontrola, fix:pre-skan i fix:poprawka NIE sklejaja sie w fix', () => {
   assert.equal(rola('fix:kontrola:faza-2'), 'fix:kontrola')
   assert.equal(rola('fix:pre-skan:faza-1'), 'fix:pre-skan')
   assert.equal(rola('fix:poprawka:faza-4'), 'fix:poprawka')
+  assert.equal(rola('fix:poprawka:opisy:faza-4'), 'fix:poprawka')
   assert.equal(rola('fix:faza-1'), 'fix')
 })
 

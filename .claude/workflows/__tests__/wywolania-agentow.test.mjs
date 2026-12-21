@@ -25,7 +25,7 @@ const MAPA_KLAS = /** @type {const} */ ([
   [/^(dedup:semantyczny|scribe:faza-\*:inspekcja)$/, 'klasa-mechaniczny-odczyt'],
   [/^(ogrod:pomiar|niestabilne:pomiar|pr:rozmiar-czesci:\*:\*|pr:stan:\*|pr:czekaj:\*|pr:odczekaj:\*|pr:\*-pomiar-pusha:\*)$/, 'klasa-mechaniczny-pomiar'],
   [/^(verify:\*:\*|verify-batch:\*:\*|fix:kontrola:faza-\*|uwagi:kontrola(:retry)?|ogrod:ocena)$/, 'klasa-sceptyk'],
-  [/^(fix:faza-\*|fix:poprawka:faza-\*|pr:napraw:tura-\*)$/, 'klasa-naprawiacz'],
+  [/^(fix:faza-\*|fix:poprawka:faza-\*|fix:poprawka:opisy:faza-\*|pr:napraw:tura-\*)$/, 'klasa-naprawiacz'],
   [/^review:test-coverage$/, 'test-coverage-reviewer'],
   [/^review:spec-compliance$/, 'spec-compliance-reviewer'],
   [/^review:e2e(:\*\*)?(:retry)?$/, 'feature-tester-e2e'],
@@ -114,6 +114,8 @@ const EFORT_WYJATKI = /** @type {const} */ ([
   [/^scribe:faza-\*(:retry)?$/, 'low'], [/^verify-batch:/, 'medium'], [/^fix:kontrola:/, 'medium'], [/^ogrod:ocena$/, 'medium'],
   [/^uwagi:kontrola(:retry)?$/, 'medium'],
   [/^review:(spec-compliance|test-coverage)$/, 'medium'],
+  // Kontrola naprawy (2026-12-21): tura poprawek z samymi komentarzami i dokumentacja nie zmienia zachowania kodu.
+  [/^fix:poprawka:opisy:/, 'low'],
 ])
 
 /**
