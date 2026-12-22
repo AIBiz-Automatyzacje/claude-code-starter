@@ -1,7 +1,7 @@
 // Analiza transkryptu agenta (`agent-<id>.jsonl`): koszt, kontekst startowy, efort, narzedzia.
 // Port koszt_agentow.py z poprawkami przegladu D5 (d5-telemetria-rekord.txt §8 pkt 5–6) i D4 (rozmiary w znakach).
 
-import { kosztJednostek } from './cennik.mjs'
+import { kosztOdpowiedzi } from './cennik.mjs'
 
 /**
  * @typedef {object} Uzycie
@@ -194,14 +194,14 @@ function dopiszKsztaltZapytania(ksztalt, k) {
 /**
  * Odpowiedzi API: jedna odpowiedz = kilka wpisow z tym samym message.id; bierzemy OSTATNI wpis (koncowy output).
  * @param {WpisTranskryptu[]} wpisy
- * @returns {Map<string, Uzycie>}
+ * @returns {Map<string, import('./cennik.mjs').Odpowiedz>}
  */
 function uzyciePerOdpowiedz(wpisy) {
-  /** @type {Map<string, Uzycie>} */
+  /** @type {Map<string, import('./cennik.mjs').Odpowiedz>} */
   const perId = new Map()
   wpisy.forEach((w, i) => {
     const u = w.message?.usage
-    if (w.type === 'assistant' && u) perId.set(w.message?.id ?? `bez-id-${i}`, u)
+    if (w.type === 'assistant' && u) perId.set(w.message?.id ?? `bez-id-${i}`, { uzycie: u, model: w.message?.model ?? null })
   })
   return perId
 }
@@ -228,9 +228,9 @@ export function analizujTranskrypt(wpisy) {
     ccWersja ??= w.version ?? null
     policzNarzedzia(lista(w.message?.content), narzedzia)
   }
-  const uzycia = [...uzyciePerOdpowiedz(wpisy).values()]
+  const odpowiedzi = [...uzyciePerOdpowiedz(wpisy).values()]
   const suma = { in: 0, cache_w: 0, cache_r: 0, out: 0, thinking: 0 }
-  const konteksty = uzycia.map((u) => {
+  const konteksty = odpowiedzi.map(({ uzycie: u }) => {
     const tur = { in: liczba(u.input_tokens), cache_w: liczba(u.cache_creation_input_tokens), cache_r: liczba(u.cache_read_input_tokens) }
     suma.in += tur.in; suma.cache_w += tur.cache_w; suma.cache_r += tur.cache_r
     suma.out += liczba(u.output_tokens); suma.thinking += liczba(u.output_tokens_details?.thinking_tokens)
@@ -238,9 +238,9 @@ export function analizujTranskrypt(wpisy) {
   })
   const sekundy = start && koniec ? Math.round((Date.parse(koniec) - Date.parse(start)) / 1000) : null
   return {
-    tury: uzycia.length,
+    tury: odpowiedzi.length,
     ...suma,
-    koszt_jedn: kosztJednostek(suma),
+    koszt_jedn: kosztOdpowiedzi(odpowiedzi),
     ctx_start: konteksty[0] ?? null,
     ctx_sr: konteksty.length ? Math.round(konteksty.reduce((a, b) => a + b, 0) / konteksty.length) : null,
     ctx_max: konteksty.length ? Math.max(...konteksty) : null,
