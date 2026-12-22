@@ -9,7 +9,7 @@ export const meta = {
 }
 
 // ── Architektura (audyt 2026-06-09) ──────────────────────────────────────
-// Filar 1: BLOK_DLUGIE_KOMENDY — prawa srodowiska (watchdog ~180s, Bash max 600s) doklejane do
+// Filar 1: BLOK_DLUGIE_KOMENDY — prawa srodowiska (limit wywolania Bash, zimny runner) doklejane do
 //          KAZDEGO prompta mogacego uruchamiac testy. Kopia tej stalej zyje tez w execute-wf
 //          i review-wf (workflowy sa self-contained — przy zmianie synchronizuj recznie).
 // Filar 2: stan maszynowy w docs/active/<zadanie>/.autopilot-state.json — resume czyta JSON,
@@ -35,23 +35,23 @@ Wpisujesz tylko to, co naprawde uruchomiles w tej pracy, z liczbami z wyjscia ko
 
 const BLOK_DLUGIE_KOMENDY = `
 === DLUGIE KOMENDY (przeczytaj ZANIM uruchomisz testy/buildy — prawa srodowiska, nie sugestie) ===
-(1) Runtime zabija subagenta po ~180s bez zadnego outputu ("agent stalled"); po 6 killach pada CALY run.
-(2) Pojedyncze foreground Bash ma limit 600s (domyslnie 120s) — dluzszej komendy NIE dokonczysz.
+(1) Pojedyncze wywolanie Bash ma limit 600s, a bez parametru \`timeout\` tylko 120s. Po limicie komenda przechodzi w tlo,
+    a ty zostajesz bez jej wyniku; z koncem twojej pracy runtime zatrzymuje komendy, ktore zostaly w tle.
+(2) Czekanie na wlasna komende nie jest zwisem: runtime nie przerywa agenta, ktorego komenda milczy.
 (3) Zimny runner testow po inwalidacji cache (zmiana zaleznosci lub configu) potrafi MILCZEC przed pierwszym
     outputem reportera — cisza to nie zwis; zaden reporter nie pomaga.
-STACK: runner testow, pliki inwalidujace jego cache, reporter strumieniowy i sygnatury flake'ow infrastruktury
+STACK: runner testow, pliki inwalidujace jego cache, reporter i sygnatury flake'ow infrastruktury
 TEGO projektu sa w .claude/stack/walidacja.md, sekcje „Zimny runner” i „Flake infrastruktury” — przeczytaj je
 PRZED pierwszym uruchomieniem testow.
 REGULY:
-- Komenda mogaca trwac >100s (runner testow po zmianie zaleznosci/configu, pelny suite, build): uruchom przez
-  Bash z run_in_background i przekierowaniem do pliku logu, potem POLLUJ krotkim Bash co ~45-60s
-  (tail loga / sprawdzenie procesu) az do zakonczenia. Kazda sonda = znak zycia dla watchdoga.
-- NIGDY nie podnos timeoutu foreground zamiast isc w tlo — 180s ciszy zabija CIEBIE, nie komende.
+- Testy, build i komendy bazy: jedno wywolanie Bash na pierwszym planie z parametrem \`timeout\` 600000. Czekasz na wynik
+  w tym wywolaniu, bez odpytywania.
+- W tlo idzie tylko komenda, ktora moze przekroczyc 10 minut (zimny pelny suite, suite znany z takiego czasu):
+  \`{ <komenda>; echo "KONIEC KOD=$?"; } > <log> 2>&1\` przez Bash z run_in_background. Czekasz jednym wywolaniem z \`timeout\` 600000:
+  \`for i in $(seq 108); do grep -q "^KONIEC KOD=" <log> && break; sleep 5; done; tail -20 <log>\`. Brak linii KONIEC ->
+  powtorz to samo wywolanie. Odpowiedz oddajesz dopiero po linii KONIEC.
 - Po zmianie package.json / lockfile / configu runnera albo builda (lista w sekcji „Zimny runner”) przez kogokolwiek
-  w tym runie: pierwszy bieg testow traktuj jako ZIMNY (pelna procedura tla powyzej).
-- Runner uruchamiaj z reporterem strumieniowym z sekcji „Zimny runner”: strumieniowany stdout W TRAKCIE foreground
-  Bash resetuje watchdog, wiec chroni WARM suite'y w oknie 180-600s.
-  NIE chroni: zimnego cache (transform milczy do konca) ani komend >600s (twardy limit Bash).
+  w tym runie: pierwszy bieg testow traktuj jako ZIMNY.
 - FLAKE INFRA: gdy pelny suite zglosi na pliku blad infrastruktury workera (sygnatury w sekcji „Flake infrastruktury”)
   — re-runuj TEN plik w izolacji (procedura OSOBNO dla kazdego takiego pliku). PASS w izolacji = flake infra,
   NIE defekt: odnotuj w wyniku "flake-infra: <plik> (PASS w izolacji)" osobno dla kazdego pliku (orkiestrator zbiera je
@@ -758,7 +758,7 @@ ${BLOK_DLUGIE_KOMENDY}
 2. Komendy z package.json scripts (pm z lockfile: pnpm-lock -> pnpm, bun.lock/bun.lockb -> bun, yarn.lock -> yarn,
    package-lock -> npm): typecheck (brak skryptu -> \`tsc --noEmit\` przy tsconfig.json, inaczej pomin) i test.
    Brak skryptu test -> wynik "BRAK-TESTOW", komenda "", bledy [] i koniec.
-3. Uruchom typecheck, potem test wg BLOKU DLUGICH KOMEND (tlo + polling, flake infra wg procedury z bloku).
+3. Uruchom typecheck, potem test wg BLOKU DLUGICH KOMEND (timeout 600000, flake infra wg procedury z bloku).
    komenda = to, co uruchomiles, w jednej linii (np. "pnpm typecheck && pnpm test").
 4. Realny FAIL -> wynik "FAIL" i do bledy[] plik testu (albo "typecheck") z jednozdaniowym objawem. Nic nie naprawiaj:
    decyzje o STOP-ie podejmuje orkiestrator, a operator naprawia kod sam.
@@ -779,11 +779,9 @@ przeczytaj ja przed krokiem 1.
 2. Wybierz JEDEN test z najciezszym setupem wg sekcji „Rozgrzewka cache”. Jesli W CALYM repo nie ma zadnego takiego testu
    (projekt greenfield): utworz TYMCZASOWY test wg tej sekcji — to JEDYNY wyjatek od zakazu modyfikacji plikow;
    USUN go w kroku 5.
-3. BIEG ZIMNY — OBOWIAZKOWO przez tlo (komenda moze milczec dlugo na zimnym cache, foreground NIE dokonczy):
-   uruchom komende biegu z sekcji „Rozgrzewka cache” z przekierowaniem \`> /tmp/autopilot-warmup.log 2>&1\` przez Bash
-   z run_in_background.
-   POLLUJ co ~45-60s: \`tail -5 /tmp/autopilot-warmup.log\` + sprawdzenie czy proces zyje.
-   Czekaj do zakonczenia (budzet ~25 min). Zanotuj laczny czas jako czasZimnySek.
+3. BIEG ZIMNY — OBOWIAZKOWO przez tlo (na zimnym cache komenda moze przekroczyc limit 600s wywolania Bash):
+   uruchom komende biegu z sekcji „Rozgrzewka cache” wg reguly tla z BLOKU DLUGICH KOMEND, log /tmp/autopilot-warmup.log,
+   i czekaj na linie KONIEC petla z tej reguly (budzet ~25 min, czyli najwyzej 3 wywolania). Zanotuj laczny czas jako czasZimnySek.
    WYNIK testu (pass/fail asercji) jest NIEISTOTNY — liczy sie ukonczenie procesu (= zapis cache).
 4. DOWOD — bieg kontrolny foreground: uruchom TEN SAM test zwyklym Bash (timeout 120s wystarczy).
    Zanotuj czas jako czasKontrolnySek. Cache zbudowany = czas rzedu SEKUND.
@@ -1352,7 +1350,7 @@ Brak skryptu typecheck -> sprobuj tsc --noEmit jesli jest tsconfig.json. Build: 
 sekcja „Runner testów i build”. Brak kroku build wg tej sekcji -> ustaw build="n/a".
 
 KROK 2 — uruchom w kolejnosci: typecheck -> lint (jesli jest) -> test (pelny suite, wg BLOKU
-DLUGICH KOMEND: tlo + polling; flake infra obsluz wg procedury z bloku i DOKONCZ lancuch) -> build.
+DLUGICH KOMEND: timeout 600000; flake infra obsluz wg procedury z bloku i DOKONCZ lancuch) -> build.
 Test = skrypt \`test\` ORAZ kazdy skrypt \`test:*\` bez \`e2e\` w nazwie (np. \`test:scripts\`, runnery shell) — kazdy osobno,
 wynik kazdego w detalu testu (kopia zasady w BLOK_KOMEND_PROJEKTU dev-pr-wf.js).
 Zatrzymaj sie dopiero na REALNYM FAIL (flake infra PASS-w-izolacji nie jest FAIL).
@@ -2283,7 +2281,7 @@ if (!warmup) {
 log(`Rozgrzewka: ${warmup.status} — ${warmup.detal} (zimny: ${warmup.czasZimnySek ?? 'n/a'}s, kontrolny: ${warmup.czasKontrolnySek ?? 'n/a'}s)`)
 // Warmup to OPTYMALIZACJA, nie warunek poprawnosci — 'niepowodzenie' degraduje z ostrzezeniem,
 // nie zatrzymuje runu (prog <60s kontrolnego biegu jest maszyno-zalezny; na wolnym sprzecie
-// poprawny cache potrafi go przekroczyc). Agenci faz i tak maja BLOK_DLUGIE_KOMENDY (tlo+polling).
+// poprawny cache potrafi go przekroczyc). Agenci faz i tak maja BLOK_DLUGIE_KOMENDY (zimny bieg w tle).
 if (warmup.status === 'niepowodzenie') {
   log(`OSTRZEZENIE: rozgrzewka cache niepotwierdzona (${warmup.detal}) — kontynuuje; agenci faz musza scisle stosowac procedure tla dla zimnych biegow`)
 }

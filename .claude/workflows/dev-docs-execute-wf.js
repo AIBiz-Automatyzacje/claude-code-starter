@@ -22,23 +22,23 @@ Wpisujesz tylko to, co naprawde uruchomiles w tej pracy, z liczbami z wyjscia ko
 
 const BLOK_DLUGIE_KOMENDY = `
 === DLUGIE KOMENDY (przeczytaj ZANIM uruchomisz testy/buildy — prawa srodowiska, nie sugestie) ===
-(1) Runtime zabija subagenta po ~180s bez zadnego outputu ("agent stalled"); po 6 killach pada CALY run.
-(2) Pojedyncze foreground Bash ma limit 600s (domyslnie 120s) — dluzszej komendy NIE dokonczysz.
+(1) Pojedyncze wywolanie Bash ma limit 600s, a bez parametru \`timeout\` tylko 120s. Po limicie komenda przechodzi w tlo,
+    a ty zostajesz bez jej wyniku; z koncem twojej pracy runtime zatrzymuje komendy, ktore zostaly w tle.
+(2) Czekanie na wlasna komende nie jest zwisem: runtime nie przerywa agenta, ktorego komenda milczy.
 (3) Zimny runner testow po inwalidacji cache (zmiana zaleznosci lub configu) potrafi MILCZEC przed pierwszym
     outputem reportera — cisza to nie zwis; zaden reporter nie pomaga.
-STACK: runner testow, pliki inwalidujace jego cache, reporter strumieniowy i sygnatury flake'ow infrastruktury
+STACK: runner testow, pliki inwalidujace jego cache, reporter i sygnatury flake'ow infrastruktury
 TEGO projektu sa w .claude/stack/walidacja.md, sekcje „Zimny runner” i „Flake infrastruktury” — przeczytaj je
 PRZED pierwszym uruchomieniem testow.
 REGULY:
-- Komenda mogaca trwac >100s (runner testow po zmianie zaleznosci/configu, pelny suite, build): uruchom przez
-  Bash z run_in_background i przekierowaniem do pliku logu, potem POLLUJ krotkim Bash co ~45-60s
-  (tail loga / sprawdzenie procesu) az do zakonczenia. Kazda sonda = znak zycia dla watchdoga.
-- NIGDY nie podnos timeoutu foreground zamiast isc w tlo — 180s ciszy zabija CIEBIE, nie komende.
+- Testy, build i komendy bazy: jedno wywolanie Bash na pierwszym planie z parametrem \`timeout\` 600000. Czekasz na wynik
+  w tym wywolaniu, bez odpytywania.
+- W tlo idzie tylko komenda, ktora moze przekroczyc 10 minut (zimny pelny suite, suite znany z takiego czasu):
+  \`{ <komenda>; echo "KONIEC KOD=$?"; } > <log> 2>&1\` przez Bash z run_in_background. Czekasz jednym wywolaniem z \`timeout\` 600000:
+  \`for i in $(seq 108); do grep -q "^KONIEC KOD=" <log> && break; sleep 5; done; tail -20 <log>\`. Brak linii KONIEC ->
+  powtorz to samo wywolanie. Odpowiedz oddajesz dopiero po linii KONIEC.
 - Po zmianie package.json / lockfile / configu runnera albo builda (lista w sekcji „Zimny runner”) przez kogokolwiek
-  w tym runie: pierwszy bieg testow traktuj jako ZIMNY (pelna procedura tla powyzej).
-- Runner uruchamiaj z reporterem strumieniowym z sekcji „Zimny runner”: strumieniowany stdout W TRAKCIE foreground
-  Bash resetuje watchdog, wiec chroni WARM suite'y w oknie 180-600s.
-  NIE chroni: zimnego cache (transform milczy do konca) ani komend >600s (twardy limit Bash).
+  w tym runie: pierwszy bieg testow traktuj jako ZIMNY.
 - FLAKE INFRA: gdy pelny suite zglosi na pliku blad infrastruktury workera (sygnatury w sekcji „Flake infrastruktury”)
   — re-runuj TEN plik w izolacji (procedura OSOBNO dla kazdego takiego pliku). PASS w izolacji = flake infra,
   NIE defekt: odnotuj w wyniku "flake-infra: <plik> (PASS w izolacji)" osobno dla kazdego pliku (orkiestrator zbiera je
@@ -287,7 +287,7 @@ wiec test dopisany teraz jest wielokrotnie tanszy.
     && albo ||, porownanie z granica, wczesny return, galaz bledu), wskaz test, ktory padnie po usunieciu albo odwroceniu
     tego warunku. Nie ma takiego testu: dopisujesz go, z konkretnym wejsciem i doslownym wynikiem albo obserwowalnym skutkiem.
 (2) Mutanty. \`node .claude/scripts/bramki/bramki.mjs --stryker-pliki ${lista} --baza ${baza}\`
-    Komenda moze trwac kilka minut i milczy, wiec uruchamiasz ja w tle z logiem do pliku (blok DLUGIE KOMENDY).
+    Komenda czeka w kolejce na innych builderow i moze przekroczyc 10 minut, wiec idzie w tle (regula tla z bloku DLUGIE KOMENDY).
     Wynik (JSON): {stryker: {status, trafienia: [{plik, linia, regula, opis}], powod?}}.
     - status ok z trafieniami: kazde trafienie to zmiana kodu, ktorej nie zauwazyl zaden test (regula = rodzaj zmiany,
       opis = co wstawiono). Dopisujesz albo wzmacniasz test, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
@@ -715,8 +715,8 @@ ${ukonczone.length ? `   Jednostki zapisane commitem w poprzednim, przerwanym po
    ktore niczego od siebie nie potrzebuja i nie maja wspolnego pliku. Reguly nizej dotycza pary jednostek, nie calej fazy:
    jedna jednostka zalezna nie ustawia w kolejce pozostalych. Para, co do ktorej nie masz pewnosci, idzie do osobnych fal.
    Jesli IU dodaje nowa zaleznosc (biblioteka, config runnera testow albo builda) — sam w swojej fali, przed jednostkami,
-   ktore z niej korzystaja: rownolegle zimne biegi runnera po inwalidacji cache duplikuja wielominutowa prace i ryzykuja
-   watchdog-kill, a samosprawdzenie tej jednostki rozgrzewa cache przed kolejna fala
+   ktore z niej korzystaja: rownolegle zimne biegi runnera po inwalidacji cache duplikuja wielominutowa prace
+   i ryzykuja limit czasu komendy, a samosprawdzenie tej jednostki rozgrzewa cache przed kolejna fala
    (czas zimnego biegu tego stacku: .claude/stack/walidacja.md, sekcja „Zimny runner”).
    Jesli IU ma migracje bazy albo generuje typy bazy — sam w swojej fali: buildery danych stosuja migracje
    na jednej lokalnej bazie i nadpisuja ten sam plik typow.

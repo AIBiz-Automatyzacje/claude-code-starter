@@ -1,7 +1,7 @@
 # Walidacja — stack web (Vitest + Vite)
 
 Slot stackowy (rejestr: `stacks/sloty.json`). Rdzeń odsyła tu po wszystko, co w walidacji zależy od runnera testów
-i narzędzia builda. Prawa środowiska agenta (watchdog 180 s ciszy, limit 600 s foreground Bash, praca w tle z pollingiem)
+i narzędzia builda. Prawa środowiska agenta (limit 600 s jednego wywołania Bash, praca w tle powyżej 10 minut)
 są w rdzeniu i obowiązują niezależnie od tego pliku.
 
 ## Runner testów i build
@@ -15,13 +15,13 @@ są w rdzeniu i obowiązują niezależnie od tego pliku.
 
 - Zimny vitest po inwalidacji cache (Vite optimizeDeps / zmiana zależności lub configu) potrafi MILCZEĆ przez fazę
   transform/prebundle PRZED pierwszym outputem reportera — cisza to nie zwis; żaden reporter nie pomaga.
-- Komendy mogące trwać >100 s: vitest po zmianie zależności/configu, pełny suite, build.
+- Może przekroczyć 10 minut, więc idzie w tło: pełny suite po zmianie zależności/configu. Reszta (test pliku, ciepły suite, build)
+  biegnie na pierwszym planie.
 - Po zmianie `package.json` / lockfile / `vite.config` / `vitest.config` przez kogokolwiek w tym runie: pierwszy vitest
-  traktuj jako ZIMNY (pełna procedura tła).
-- Vitest uruchamiaj z `--reporter=dot`: strumieniowany stdout W TRAKCIE foreground Bash resetuje watchdog, więc chroni
-  WARM suite'y w oknie 180–600 s. NIE chroni: zimnego cache (transform milczy do końca) ani komend >600 s.
+  traktuj jako ZIMNY.
+- Vitest uruchamiaj z `--reporter=dot`: krótkie wyjście, a w logu z tła widać postęp.
 - Jednostka dodająca nową zależność (biblioteka, config vite/vitest) → sama w swojej fali budowania: równoległe zimne vitesty
-  po inwalidacji cache duplikują ~16-min pracę i ryzykują watchdog-kill.
+  po inwalidacji cache duplikują ~16-min pracę i ryzykują limit czasu komendy.
 
 ## Flake infrastruktury
 

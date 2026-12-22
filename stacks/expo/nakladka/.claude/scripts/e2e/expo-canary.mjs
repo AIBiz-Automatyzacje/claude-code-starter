@@ -1,7 +1,7 @@
 // Dowód, że flow ruszy (A0.1 #10): przejście Maestro. Login REST kontem e2e robi już rdzeń (D16). Wersjonowany
 // .maestro/_canary.yaml przechodzi przez logowanie; bez niego idzie tymczasowy flow wejścia w dev-client, który dowodzi tylko, że
 // aplikacja wstaje, i o tym mówi uwaga w wyniku. Wyjście Maestro idzie na stderr z zamaskowanymi wartościami: stdout e2e.mjs
-// to jedna linia JSON, a strumień resetuje watchdog ciszy agenta.
+// to jedna linia JSON, a strumień pokazuje postęp biegu.
 
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'

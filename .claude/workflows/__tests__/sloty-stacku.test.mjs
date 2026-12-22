@@ -52,7 +52,9 @@ test('blok długich komend: ta sama treść w trzech workflowach, odsyła do slo
   assert.match(wzor, /„Flake infrastruktury”/)
   assert.deepEqual(znalezione(wzor, [...SLOWA_WALIDACJI, '--reporter=dot', '[vitest-worker]']), [])
   // Prawa środowiska agenta zostają w rdzeniu — nie zależą od stacku.
-  assert.match(wzor, /~180s bez zadnego outputu/)
+  assert.match(wzor, /timeout\\` 600000/)
+  assert.match(wzor, /KONIEC KOD=/)
+  assert.doesNotMatch(wzor, /180s|watchdog|POLLUJ/, 'reguła o 180 s ciszy jest nieaktualna: runtime nie liczy czekania na własną komendę')
   assert.match(wzor, /limit 600s/)
   assert.match(wzor, /run_in_background/)
 })

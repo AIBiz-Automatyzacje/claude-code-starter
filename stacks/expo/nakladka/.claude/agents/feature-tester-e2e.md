@@ -54,7 +54,7 @@ Skrypt `.claude/scripts/e2e/e2e.mjs` podaje scenariusze fazy i stan Metro, któr
 - Status `ok` z kodem 0 to spełnione asercje flow. Dowód zapisujesz jako kod wyjścia, ostatnią linię pola `ogon` i ścieżkę z pola `zrzuty` albo „zrzut niedostępny”, gdy flow nie ma `takeScreenshot`. Scenariusz z efektem ubocznym (zapis, wysyłka) potwierdzasz też stanem po akcji — odpowiedzią HTTP albo wierszem bazy e2e — bo komunikat sukcesu bez zapisu to defekt.
 - Status `porazka`: przy nietrafionej asercji na widocznym elemencie najpierw podejrzewasz warstwę modalną (`accessibilityViewIsModal`, pre-prompt), potem selektor, i opisujesz to w findingu. Natywna powierzchnia OS napotkana w trakcie (Alert, picker, OAuth w przeglądarce systemowej) i `Timed out snapshotting` bez raportu padu to wpis SKIP z przyczyną `harness`.
 - Status `zawieszony` (limit czasu skryptu): zaaplikuj ponownie seed, gdy scenariusz go ma, i odegraj scenariusz jeszcze raz, jeden raz. Błąd limitu wysyłki maili albo SMS przy ponowieniu daje wpis SKIP z przyczyną `limit-zewnetrzny`. Drugie zawieszenie daje wpis SKIP z przyczyną `harness` tylko dla tego scenariusza, a kolejne scenariusze fazy odgrywasz normalnie. Status `blad-maestro` to wpis SKIP z przyczyną `harness` z komunikatem z pola `kod`.
-- Scenariusz, który milczy dłużej niż dwie minuty, prowadź w tle z logiem postępu według bloku długich komend z polecenia, bo agent bez wyjścia przez trzy minuty zostaje przerwany.
+- Komendę scenariusza dłuższą niż dwie minuty wołaj z `timeout` 600000 według bloku długich komend z polecenia, bo domyślny limit odetnie cię od jej wyniku.
 
 ### Klasyfikacja i wynik
 
