@@ -1,11 +1,12 @@
 # Testy i orkiestracja: lista 10 ulepszeń
 
 Źródło: raport z 20.12.2026 (porównanie szablonu z praktykami zespołu Claude Code o weryfikacji i orkiestracji pracy agentów).
-Stan na 21.12.2026: z tej listy zrobione są punkty 1–9, punkt 10 jest odłożony. Wszystko, co zrobione, jest w `main`,
+Stan na 22.12.2026: z tej listy zrobione są punkty 1–9, punkt 10 jest odłożony. Wszystko, co zrobione, jest w `main`,
 a do projektów trafia przez `/sync-template`.
 
-Niżej, w części „Druga lista”, jest stan zmian z 21.12.2026 (koszt i czas autopilota oraz kontrola naprawy).
-Ta druga lista ma własną numerację.
+Niżej są dwie kolejne listy, każda z własnym układem: „Druga lista” (koszt i czas autopilota, kontrola naprawy, poprawki
+pod Opus 5.6) i „Trzecia lista” (weryfikacja i recenzja). Co z tego zadziałało w prawdziwym projekcie, jest w części
+„Pierwszy prawdziwy przebieg”.
 
 ## Zrobione (PR #8, w main od 20.12.2026)
 
@@ -45,7 +46,7 @@ Ta druga lista ma własną numerację.
 ## Druga lista: koszt i czas autopilota (21.12.2026)
 
 Źródła: analiza telemetrii z 9.10–20.12.2026 (7 projektów, 45 runów autopilota, 133 fazy) oraz notatka o zbędnych
-zabezpieczeniach w harnessach agentów. Stan na 21.12.2026: punkty 1–6 i kontrola naprawy są w `main`, punkty 7 i 8
+zabezpieczeniach w harnessach agentów. Stan na 22.12.2026: punkty 1–6 i kontrola naprawy są w `main`, punkty 7 i 8
 czekają na dane.
 
 ### Zrobione (w main od 21.12.2026)
@@ -60,6 +61,18 @@ czekają na dane.
 | 4 | #16 | Baza testowa dla builderów danych | `.claude/scripts/baza/baza-testowa.mjs` stawia tymczasową bazę (PGlite z paczek projektu i atrapy Supabase), nakłada migracje i seed, uruchamia asercje SQL. Builder podaje w polu `baza`, na czym sprawdzał. Uwaga o braku bazy powstaje raz na fazę i tylko wtedy, gdy bazy nie było. |
 | — | #16 | Miary zmian | Raport telemetrii ma sekcję 10: te same liczby dla faz sprzed zmian i po zmianach, z punktami odniesienia z analizy. |
 | — | #17 | Kontrola naprawy | Naprawiacz od razu poprawia opisy zmienionego kodu i szuka starej nazwy w całym repo, razem z `docs/` i `CLAUDE.md`. Tura poprawek, w której zostały same opisy, biegnie na niskim wysiłku. |
+
+### Poprawki pod Opus 5.6 (w main od 22.12.2026)
+
+| PR | Co | Jak działa |
+|---|---|---|
+| #19 | Czekanie na bota i CI w `/dev-pr` | Polecenia podają limit 10 minut w wywołaniu Bash. Przy domyślnych 2 minutach komenda szła w tło i agent mógł wrócić bez wyniku. |
+| #19 | Stały wysiłek dwóch agentów | `spojnosc-planu` i `oceniacz-wizualny` mają wpisane `high`. Wcześniej brały poziom sesji, a Opus 5.6 startuje od `medium`. |
+| #19 | Kolizja pliku w fali | Builder, który potrzebuje pliku sąsiada, zgłasza to w polu `kolizjaPlikow`, a workflow po fali uruchamia tę jednostkę jeszcze raz, samą. Wcześniej run się zatrzymywał. |
+| #19 | Raport telemetrii per model | Sekcja 10 dzieli fazy „przed” i „po” także po modelu i ostrzega, gdy żaden model nie ma faz po obu stronach. |
+| #20 | Długie komendy | Testy, build i komendy bazy idą jednym wywołaniem z limitem 10 minut. W tło idzie tylko to, co może trwać dłużej. |
+| #20 | Cennik telemetrii | Koszt liczony według modelu odpowiedzi, odczyt cache po aktualnej cenie. Starsze rekordy przelicza raport. |
+| #20 | Wersja Claude Code w `doctor` | Wersja starsza niż 2.1.354 daje uwagę, ale nie blokuje pracy. |
 
 ### Czeka na dane
 
@@ -92,20 +105,47 @@ Sekcja 10 pokazuje fazy „przed” i „po” (po = planner zwrócił fale budo
 | f | `/dev-pr` | 58 tur sesji (mediana), sesja 110 M jednostek w 3 miesiące |
 | g | kontrola naprawy | 1,9 pozycji K-4 i K-5 na fazę (227 z 424 pozycji) |
 
-Żaden punkt drugiej listy nie przeszedł jeszcze prawdziwego autopilota w projekcie. Pierwsze fazy po synchronizacji
-warto obejrzeć: kilku builderów naraz w jednym drzewie, Stryker builderów w falach, pełny `/dev-pr` z etapem `tury`
-i przebieg z zatwierdzonym zestawem akceptacyjnym.
+Koszty w tej tabeli są sprzed zmiany cennika (PR #20), więc nie porównuj ich wprost z kosztami z nowego raportu.
+
+## Pierwszy prawdziwy przebieg (dashboard, 22.12.2026)
+
+Etap E3 w dashboardzie Akademii: 5 faz, 19 jednostek, ok. 4 godziny. Pierwszy start zatrzymał się po 2 minutach na
+czerwonym teście projektu, po jego naprawie autopilot doszedł do końca bez zatrzymania. Autopilot szedł na szablonie
+z PR #17, a smoke i `/dev-pr` na szablonie z PR #20.
+
+| Co | Wynik |
+|---|---|
+| Fale budowania | Zadziałały. W 4 z 5 faz po 2 builderów naraz, bez kolizji, ok. 14 minut zysku z 91 minut budowania. |
+| Testy dopisuje builder | Zadziałało częściowo. Builderzy dopisali 25 testów, ale projekt nie ma Strykera, więc ta część się nie uruchomiła. Uwagi osi testów na fazę: 3,9 w etapie E2, 3,4 w E3. |
+| Notatki między jednostkami | Zadziałały, doręczone 34 z 34. |
+| Kontrola naprawy | Zadziałała. Pozycje K-4 i K-5 na fazę: 2,1 w E2, 1,0 w E3. |
+| `/dev-pr` | Przeszedł od wysłania do merge'a z jedną turą poprawek. Nie sprawdzono, czy turę prowadził etap `tury`, czy sesja. |
+| Baza tymczasowa | Nie uruchomiła się, bo projekt używa SQLite, a nie Supabase. |
+| Testy akceptacyjne | Nie uruchomiły się, bo zestaw nie był zatwierdzony. |
+
+**Oszczędności jeszcze nie widać.** Na jednostkę E3 wyszedł taniej i szybciej niż E2, ale jednostki były mniejsze.
+W przeliczeniu na 1000 linii kodu koszt i czas są takie same (ok. 2,3–2,4 M jednostek kosztu i ok. 20 minut).
+
+Do sprawdzenia w następnych etapach:
+
+- Stryker builderów w falach i baza tymczasowa: w projekcie z Supabase, np. Vibersi.
+- Przebieg z zatwierdzonym zestawem akceptacyjnym.
+- Zmiany z PR #19 i #20 w autopilocie: ponowienie jednostki po kolizji i długie komendy.
+- Czekanie recenzji na testera E2E: 20 minut w fazie 4 i 11 w fazie 5. W tym przebiegu zawieszały się zrzuty ekranu,
+  więc najpierw sprawdź, czy problem wraca.
 
 ## Trzecia lista: weryfikacja i recenzja (22.12.2026)
 
-Źródło: porównanie z dwoma artykułami zespołu Claude Code (weryfikacja, code review).
+Źródło: porównanie z dwoma artykułami zespołu Claude Code (weryfikacja, code review). Wszystko jest w `main` od 22.12.2026,
+ale nic z tej listy nie przeszło jeszcze prawdziwego projektu.
 
-| Co | Jak działa | Jak sprawdzić, czy coś daje |
-|---|---|---|
-| Reguły z przeoczeń bota | 26 klas błędów z co najmniej 2 PR-ów (Vibersi, dashboard). Recenzent dostaje tylko pasujące do zmian fazy. | `grep -rhoE "\(regula [a-z-]+\)" docs/*/*/review-faza-*.md \| sort \| uniq -c` w projekcie i liczba nowych przeoczeń z tych klas w `przeoczenia.mjs zbierz` |
-| Ten sam błąd w innych miejscach | Naprawiacz szuka kopii błędu w plikach zadania, kontrola naprawy to sprawdza. Kolejna część PR jest sprawdzana pod kątem klas z poprzednich części. | Uwagi bota o klasie znanej z wcześniejszej części: było 24 z 55 |
-| Zestaw próbny | `proba-recenzji/`: faza z 20 błędami i faza czysta, porównanie szablonu przed zmianą i po niej. | Tabela wyników w `proba-recenzji/README.md` |
-| Ryzyko przed merge'em | Sekcja „Ryzyko i cofnięcie” w opisie PR i w pytaniu o merge, liczona skryptem z diffu. | Czytasz ją przy pytaniu o merge |
+| PR | Co | Jak działa | Jak sprawdzić, czy coś daje |
+|---|---|---|---|
+| #21 | Reguły z przeoczeń bota | 26 klas błędów z co najmniej 2 PR-ów (Vibersi, dashboard). Recenzent dostaje tylko pasujące do zmian fazy. | `grep -rhoE "\(regula [a-z-]+\)" docs/*/*/review-faza-*.md \| sort \| uniq -c` w projekcie i liczba nowych przeoczeń z tych klas w `przeoczenia.mjs zbierz` |
+| #21 | Ten sam błąd w innych miejscach | Naprawiacz szuka kopii błędu w plikach zadania, kontrola naprawy to sprawdza. Kolejna część PR jest sprawdzana pod kątem klas z poprzednich części. | Uwagi bota o klasie znanej z wcześniejszej części: było 24 z 55 |
+| #21 | Zestaw próbny | `proba-recenzji/`: faza z 20 błędami i faza czysta, porównanie szablonu przed zmianą i po niej. | Tabela wyników w `proba-recenzji/README.md` |
+| #21 | Ryzyko przed merge'em | Sekcja „Ryzyko i cofnięcie” w opisie PR i w pytaniu o merge, liczona skryptem z diffu. | Czytasz ją przy pytaniu o merge |
+| #22 | Zapis sprawdzenia w `/dev-smoke` | Każdy commit z kodem w sesji smoke'u ma linię `Sprawdzono:`. Na koniec sesji, gdy kod się zmienił, skill uruchamia typecheck, wszystkie testy i build. | Sekcja „Commity bez sprawdzenia” w opisie PR: przed zmianą było tam 11 poprawek ze smoke'u |
 
 Reguły w próbie nie dały wyraźnej różnicy, bo recenzenci bez nich też znajdowali prawie wszystko. O tym, czy zostają,
 rozstrzygną PR-y w projektach.
