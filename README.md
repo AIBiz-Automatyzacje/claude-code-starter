@@ -52,6 +52,13 @@ Całość jest zestrojona pod stack **React 19 + TypeScript + Supabase + Vite + 
    komenda kończy się jednym pytaniem, czy mergować.
    Bot recenzji (CodeRabbit, konfiguruje go `/coderabbit-setup`) jest opcjonalny: `/dev-pr --bez-bota` prowadzi PR do merge'a bez niego
    (PR, CI, krótkie review zmian po archiwizacji, merge).
+   Opis PR i pytanie o merge mówią, co wrażliwego zmienia PR (migracje, logowanie, płatności, reguły sprawdzania) i jak to cofnąć.
+
+**Recenzja uczy się na przeoczeniach.** Klasy błędów, które bot znalazł po naszym review co najmniej w dwóch PR-ach, są
+w `.claude/scripts/przeoczenia/reguly.json`. Recenzent dostaje tylko te, które pasują do zmian fazy, i dopisuje do zgłoszenia
+`(regula <nazwa>)`. Nowe przeoczenia zbierasz w tym repo:
+`node .claude/scripts/przeoczenia/przeoczenia.mjs zbierz --projekt <katalog projektu>`; listę zatwierdzasz Ty.
+Zmianę recenzentów sprawdza próba z [`proba-recenzji/`](proba-recenzji/README.md).
 
 Szczegóły każdego kroku są w plikach skilli (`.claude/skills/<nazwa>/SKILL.md`) i workflowów (`.claude/workflows/`).
 

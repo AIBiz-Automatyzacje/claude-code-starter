@@ -106,7 +106,7 @@ test('dossier: wiedza dla telemetrii — rozmiar indeksu i CLAUDE.md, wycinek re
   naZadaniu((repo, baza, wyjscie) => {
     const { wynik } = cli(['--sciezka', ZADANIE, '--faza', '1', '--baza', baza, '--wyjscie', wyjscie], repo)
     const tresc = readFileSync(wynik.ctxPlik, 'utf8')
-    const wycinek = tresc.slice(tresc.indexOf('## Reguly projektu'), tresc.indexOf('## Zadania fazy'))
+    const wycinek = tresc.slice(tresc.indexOf('## Reguly projektu'), tresc.indexOf('## Reguly z przeoczen'))
     assert.deepEqual(wynik.wiedza, {
       indeksZn: DOKUMENTY['docs/learned-patterns.md'].length, claudeMdZn: DOKUMENTY['CLAUDE.md'].length,
       wycinekZn: wycinek.split('\n').filter((l) => l.startsWith('- [')).join('\n').length, wycinekWpisy: 1, wycinekPominiete: 0,
@@ -123,7 +123,7 @@ test('dossier: plik z sekcjami w stalej kolejnosci, wycinki fazy doslownie, bram
     const wrappery = [
       'Zmiany fazy', 'Profil stacku', 'Sygnaly diffu (pre-skan: miejsca, nie findingi)', 'Bramki domkniecia (ostatni przebieg)',
       'Plan techniczny — sekcja fazy', 'Sledzenie wymagan — wiersze tej fazy', 'Reguly projektu — wycinek wiedzy dla plikow fazy',
-      'Zadania fazy', 'Designerski kontekst zadania',
+      'Reguly z przeoczen (klasy, ktore dotad znajdowal dopiero bot PR)', 'Zadania fazy', 'Designerski kontekst zadania',
     ].map((s) => tresc.indexOf(`\n## ${s}\n`))
     assert.ok(wrappery.every((i, k) => i !== -1 && (k === 0 || i > wrappery[k - 1])), `kolejnosc sekcji: ${wrappery.join(', ')}`)
     assert.match(tresc, /^# Dossier fazy 1 — docs\/active\/oferty$/m)
@@ -135,6 +135,8 @@ test('dossier: plik z sekcjami w stalej kolejnosci, wycinki fazy doslownie, bram
     assert.doesNotMatch(tresc, /Migracje pisz idempotentnie/, 'regula dla plikow spoza fazy nie wchodzi do wycinka')
     assert.match(tresc, /- src\/oferty\.ts:1 complexity — za zlozone/)
     assert.match(tresc, /react 19\.1\.0/)
+    assert.match(tresc, /### correctness\n\n- \[nieznany-wynik-zapisu\] .+\n {2}Miejsca: src\/oferty\.ts:1/, 'regula z przeoczen z miejscem w diffie fazy')
+    assert.doesNotMatch(tresc, /\[atrapa-wlasnego-modulu\]|\[zapytanie-na-wiersz\]/, 'regula bez trafienia w diffie nie wchodzi do dossier')
   })
 })
 

@@ -131,6 +131,15 @@ potem krok zgody od nowa. Bez wyboru operatora niczego nie naprawiasz — P3 id�
 (jak w bloku gh workflowu), tylko isResolved:false. Wypisz je w pytaniu o zgodę (PR, plik:linia, zarzut, link) — operator
 decyduje, czy naprawić je przed wysłaniem części. Etap `start` dopisuje je też do opisu PR (`otwarteWatkiPoprzednich`).
 
+**Klasy błędów z poprzednich części.** `--czesc N` > 1 i PR tej części jeszcze nie istnieje:
+`node .claude/scripts/pr/klasy-czesci.mjs --zadanie <zadanie> --czesc N`. Kod tej części powstał, zanim bot zrecenzował poprzednie,
+więc ich reguł nikt w nim nie sprawdzał. `sprawdz: true` → przed pytaniem o zgodę jedno wywołanie `Agent` z typem
+`correctness-reviewer` i poleceniem: „Część N zadania <zadanie>, zakres `git diff <zakres> -- <plikiKodu>`. Sprawdź tylko poniższe
+klasy błędów, które bot PR znalazł w poprzednich częściach: <reguly, po linii: klasa, regula, wpis>. Dla każdej wypisz miejsca,
+w których może wystąpić, i zwróć finding P1/P2/P3 tylko tam, gdzie kod ją łamie: plik:linia, scenariusz błędu, poprawka. Bez zmian
+w plikach.” Wynik obsługujesz jak findingi krótkiego review niżej. `sprawdz: false` → bez wywołania. Kod wyjścia 3 → podaj `wyjatek`
+jednym zdaniem i idź dalej.
+
 **Zgoda na wysłanie.** Etap `start` wypycha gałąź i tworzy PR, czyli publikuje zmiany na zewnątrz. Przed nim zawsze pytasz
 operatora przez `AskUserQuestion`: „Wysłać PR <zadanie>[, część N]?” z opcjami „Wyślij PR” i „Jeszcze nie”. Przy plikach
 kodu po archiwum opcje to „Krótkie review, potem PR”, „PR bez review” i „Jeszcze nie”, a w pytaniu podajesz liczbę
@@ -148,7 +157,8 @@ skilla przez Ciebie odpowiedzi nie bierzesz i pytasz jak w trybie interaktywnym.
 
 **Krótkie review** (wybór operatora, `--review` albo tryb autonomiczny bez flagi; pytanie o P1/P2 pada w każdym trybie): dwa wywołania naraz narzędziem `Agent` z typami
 `correctness-reviewer` i `security-sentinel`, każde z poleceniem: „Review commitów po archiwizacji zadania <zadanie>: `git show <sha> -- <plikiKodu>`
-dla każdego commitu z `commity` (sha i tematy). Zwróć findingi P1/P2/P3 z plik:linia, scenariuszem
+dla każdego commitu z `commity` (sha i tematy). Reguły z przeoczeń do sprawdzenia: <wynik `node .claude/scripts/przeoczenia/przeoczenia.mjs
+dobierz --baza <archiwum> --czubek feature/<zadanie> --os <correctness albo security>`>. Zwróć findingi P1/P2/P3 z plik:linia, scenariuszem
 błędu i poprawką; bez zmian w plikach.” Pokaż findingi. P1/P2 → `AskUserQuestion`: „Naprawiam przed PR” (poprawka z testem,
 commit jawnymi ścieżkami, potem krok zgody od nowa) albo „PR z findingami w opisie” (wpisz je operatorowi do raportu). Bez
 P1/P2 → etap `start`. P3 (i findingi zostawione przy „PR z findingami w opisie”) dopisujesz do
@@ -261,8 +271,10 @@ CI zielone, recenzja bota dotyczy czubka i krótkie review dużej ostatniej tury
   nigdy „zielone testy na GitHubie”. Testy uruchamiały tylko tury napraw lokalnie (`walidacjaDetal`).
 - `MERGE-NIEUDANY` → komenda merge'a zawiodła (`merge.detal`): raport z treścią błędu, bez innej strategii. Bramka przeszła, więc to nie jest pytanie o warunki.
 - `GOTOWY-DO-MERGE` (tryb interaktywny i `--bez-merge`) → pokaż warunki i zapytaj przez `AskUserQuestion`: „Wszystkie warunki
-  merge'a spełnione. Mergować teraz?” z opcjami „Merguj” (ten sam etap z `auto: true`) i „Jeszcze nie” (raport końcowy; merge
-  zostaje operatorowi).
+  merge'a spełnione. <ryzyko> Mergować teraz?”. `<ryzyko>` to jedno albo dwa zdania z pola `ryzyko`: obszary z `obszary` z najważniejszym
+  plikiem („Zmienia migracje bazy (…) i logowanie”) i to, czego nie cofnie sam revert (`cofniecie`); puste `obszary` = „Bez zmian
+  w migracjach, logowaniu, płatnościach i regułach sprawdzania.”; `null` = „Ryzyka nie policzono.”. Pytanie
+  ma opcje „Merguj” (ten sam etap z `auto: true`) i „Jeszcze nie” (raport końcowy; merge zostaje operatorowi).
 - `ZMERGOWANY` → idź dalej.
 
 **Compound** — uruchom **zawsze**, także gdy merge nie doszedł do skutku. To jest część, która zamienia
@@ -361,7 +373,8 @@ Rekomendacja: <rekomendacja z ostatniego etapu zbierz albo merge, 1:1; po merge'
    - [<szczebel>] <klasa>: <regula> — wdrożone w <mechanizm> (<solution>)
 
 🔁 Propozycje do reviewerów (reguły ogólne, czekają na przeniesienie do repo szablonu; zapis: docs/reviews/propozycje-do-reviewerow.md):
-   Plików agentów w projekcie nie edytujemy: sync szablonu je nadpisze. Przeniesienie robisz ręcznie.
+   Plików agentów w projekcie nie edytujemy: sync szablonu je nadpisze. Przeniesienie: w repo szablonu
+   `node .claude/scripts/przeoczenia/przeoczenia.mjs zbierz --projekt <ścieżka tego projektu>`, potem zatwierdzasz zmianę listy reguł.
    - <agent> ← <klasa uwagi> (wystąpiła w: <PR-y>)
      Proponowana reguła: <treść>
 

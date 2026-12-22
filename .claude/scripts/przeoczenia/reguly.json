@@ -1,0 +1,240 @@
+{
+  "opis": "Klasy błędów, które bot PR znalazł po naszym review co najmniej w dwóch pull requestach. Skrypt dossier podaje recenzentowi osi tylko reguły, których wyzwalacz trafia w dodane linie fazy. Listę zatwierdza operator szablonu; nowe propozycje zbiera `przeoczenia.mjs zbierz` (opis w README). `przejrzane` = ile propozycji z pliku projektu już rozpatrzono.",
+  "przejrzane": { "vibersi": 43, "akademia-automatyzacji-dashboard": 35 },
+  "reguly": [
+    {
+      "id": "sprawdzenie-przed-await",
+      "os": "correctness",
+      "klasa": "wyscig-i-wspolbieznosc",
+      "gdzie": "kod",
+      "linia": "await\\b.*(session|token|user|limit|quota|permission|role|konto|sesj)|\\b(let|const|var)\\s+\\w*(cache|memo|pending|inflight|promise)\\w*\\s*[:=]",
+      "sprawdz": "Sprawdzenie tożsamości, uprawnienia albo limitu i działanie po nim mają korzystać z tego samego odczytu: wypisz każdy await między nimi. Pamięć modułu (memo, obietnica w toku) dla danych użytkownika ma mieć klucz z identyfikatorem konta.",
+      "zrodla": ["vibersi PR 24", "vibersi PR 30"]
+    },
+    {
+      "id": "zapis-na-starym-odczycie",
+      "os": "correctness",
+      "klasa": "wyscig-i-wspolbieznosc",
+      "gdzie": "wszedzie",
+      "linia": "for\\s+(update|share)|\\bupdate\\s+\\S+\\s+set\\b|create\\s+(or\\s+replace\\s+)?(function|trigger)|method:\\s*['\"](patch|put)|\\.update\\(",
+      "sprawdz": "Zapis wysyła tylko pola zmienione przez użytkownika, nie migawkę z chwili otwarcia formularza. Decyzja o zapisie w bazie czyta wiersz z blokadą, a kolejność blokad jest taka sama jak w innych funkcjach na tych tabelach.",
+      "zrodla": ["vibersi PR 10", "vibersi PR 37"]
+    },
+    {
+      "id": "swiezsze-dane-w-trakcie",
+      "os": "correctness",
+      "klasa": "wyscig-i-wspolbieznosc",
+      "gdzie": "kod",
+      "linia": "onMutate|setQueryData|cancelQueries|optimis|optymist|staleTime|rollback",
+      "sprawdz": "Cofnięcie zmiany optymistycznej po odmowie: jaka wartość zostaje, gdy w międzyczasie przyszły świeższe dane albo druga mutacja. Widok z dwóch zapytań: z którego pochodzi stan, etykieta i widoczność sekcji, i co widać, gdy tylko jedno jest odświeżone.",
+      "zrodla": ["vibersi PR 36", "dashboard PR 149"]
+    },
+    {
+      "id": "stan-przezywa-zmiane-kontekstu",
+      "os": "correctness",
+      "klasa": "cykl-zycia-ui",
+      "gdzie": "kod",
+      "linia": "(session|local)Storage|useSearchParams|useParams|useState\\(\\s*(\\(\\)\\s*=>\\s*)?(props\\.|initial|default|\\w+\\.)",
+      "sprawdz": "Dla każdego stanu przypisanego do konta, filtra albo adresu: co go kasuje przy zmianie konta (A → B → A), filtra z odpowiedzią w cache i po odświeżeniu strony. Stan starego kontekstu widoczny w nowym to finding.",
+      "zrodla": ["vibersi PR 10", "vibersi PR 36", "vibersi PR 38", "dashboard PR 148"]
+    },
+    {
+      "id": "praca-po-anulowaniu",
+      "os": "correctness",
+      "klasa": "wyscig-i-wspolbieznosc",
+      "gdzie": "kod",
+      "linia": "addEventListener|onAuthStateChange|\\bsubscribe\\(|\\bawait\\s+import\\(|to_thread|run_in_executor|AbortController",
+      "sprawdz": "Co robi kontynuacja po await, gdy słuchacz został posprzątany albo operacja anulowana: skutek uboczny na nieaktualnym stanie i zasób zamknięty w finally, z którego praca w tle nadal korzysta, to finding.",
+      "zrodla": ["vibersi PR 37", "dashboard PR 146"]
+    },
+    {
+      "id": "blad-odswiezenia-przy-danych",
+      "os": "correctness",
+      "klasa": "sciezka-bledu",
+      "gdzie": "kod",
+      "linia": "isError|isPending|isLoading|refetch|\\b(query|zapytanie)\\.(error|data)|useQuery\\(|useInfiniteQuery\\(",
+      "sprawdz": "Cztery stany zapytania: ładowanie, błąd bez danych, dane, dane i błąd odświeżenia. Wskaż, co widać w czwartym i po 401 przy odświeżeniu. Gdy komunikat oddano innemu komponentowi, sprawdź wszystkie jego warunki ukrycia.",
+      "zrodla": ["vibersi PR 14", "vibersi PR 38", "dashboard PR 147", "dashboard PR 148"]
+    },
+    {
+      "id": "nieznany-wynik-zapisu",
+      "os": "correctness",
+      "klasa": "sciezka-bledu",
+      "gdzie": "kod",
+      "linia": "\\bfetch\\(|useMutation\\(|AbortSignal|\\bsignal\\b|axios|timeout|retry|urllib|httpx|requests\\.",
+      "sprawdz": "Każde wywołanie sieci ma limit czasu (sam sygnał anulowania z biblioteki zapytań nim nie jest). Po przekroczeniu czasu albo zerwaniu połączenia wynik zapisu jest nieznany: ekran ma odświeżyć dane, a nie zachęcać do ponowienia, które zapisze drugi raz. Odczyt treści odpowiedzi też może się nie udać.",
+      "zrodla": ["vibersi PR 20", "vibersi PR 37", "dashboard PR 104", "dashboard PR 147", "dashboard PR 149"]
+    },
+    {
+      "id": "niszczenie-po-niepewnej-kontroli",
+      "os": "correctness",
+      "klasa": "sciezka-bledu",
+      "gdzie": "wszedzie",
+      "linia": "\\bdelete\\s+from\\b|\\.delete\\(|\\.remove\\(|\\brm\\s+-|unlink|rmSync|truncate|rotate|usun\\w*\\(",
+      "sprawdz": "Co uruchamia operację, która usuwa, rotuje albo nadpisuje: jeśli wystarczy dowolny błąd, przekroczenie czasu albo pusta, ucięta lub powtórzona lista z zewnątrz, to finding. Sprawdź też, czy krok po niej może się nie udać i zostawić stan bez wyjścia.",
+      "zrodla": ["vibersi PR 30", "dashboard PR 146"]
+    },
+    {
+      "id": "wszystkie-drogi-tej-samej-zasady",
+      "os": "correctness",
+      "klasa": "bramka-na-jednej-drodze",
+      "gdzie": "kod",
+      "linia": "cookie|max-?age|expires|escape|sanitize|\\bcontinue\\b|\\bguard|normaliz|\\.filter\\(Boolean\\)|\\.trim\\(\\)",
+      "sprawdz": "Zasada dodana w jednym miejscu (czas życia danych, czyszczenie pola, odrzucenie treści) obowiązuje na każdej drodze: wypisz inne trasy, pola i kanały tej samej danej, także egzemplarze wydane przed zmianą i nową linię w polu wiadomości tekstowej.",
+      "zrodla": ["vibersi PR 2", "vibersi PR 36", "vibersi PR 37", "vibersi PR 39"]
+    },
+    {
+      "id": "znaczenie-z-tekstu",
+      "os": "correctness",
+      "klasa": "dopasowanie-tekstu",
+      "gdzie": "kod",
+      "linia": "new RegExp|\\.match\\(|\\.exec\\(|\\.split\\(|\\bin\\s+[A-Za-z_$][\\w$]*\\)|re\\.(match|search|findall|sub)|(format|toLocale)\\w*\\([^)]*\\)\\s*[!=]==?",
+      "sprawdz": "Porównanie dwóch tekstów po formatowaniu do wyświetlania: podaj dwie różne wartości o tej samej etykiecie. Wyrażenie regularne na tekście z gramatyką: podaj zapis, który je oszuka. Klucz z wejścia sprawdzany w zwykłym obiekcie: podaj wynik dla `constructor`.",
+      "zrodla": ["vibersi PR 30", "vibersi PR 37", "dashboard PR 147"]
+    },
+    {
+      "id": "granica-daty",
+      "os": "correctness",
+      "klasa": "wartosc-graniczna",
+      "gdzie": "wszedzie",
+      "linia": "new Date\\(|Date\\.(parse|UTC|now)|timedelta|fromisoformat|strptime|datetime\\(|\\bdate(From|To|Od|Do)\\b|interval\\s+'",
+      "sprawdz": "Każda data z wejścia: wynik dla `0001-01-01`, `9999-12-31` i `2025-02-30` razem z późniejszą arytmetyką oraz dla zapisu bez strefy. Zakres zaczynający się i kończący w środku okresu oraz sam początek albo sam koniec zakresu.",
+      "zrodla": ["dashboard PR 147", "dashboard PR 148", "dashboard PR 149"]
+    },
+    {
+      "id": "granica-dlugosci",
+      "os": "correctness",
+      "klasa": "wartosc-graniczna",
+      "gdzie": "wszedzie",
+      "linia": "max_?length|\\.max\\(\\s*\\w+|char_length|octet_length|body_?limit|content-length|\\.length\\s*[<>]",
+      "sprawdz": "W jakiej jednostce każda warstwa liczy ten sam limit długości (pole w przeglądarce UTF-16, serwer, baza w znakach albo bajtach) i czy tekst z emoji równy limitowi przechodzi przez wszystkie. Ucięcie bez komunikatu to finding.",
+      "zrodla": ["vibersi PR 9", "vibersi PR 40"]
+    },
+    {
+      "id": "pole-z-cudzego-systemu",
+      "os": "correctness",
+      "klasa": "spojnosc-dwoch-systemow",
+      "gdzie": "wszedzie",
+      "linia": "amount|_due\\b|remaining|webhook|payload|datetime\\('now'\\)|\\.status\\s*[!=]==?|\\bdefault:|cursor",
+      "sprawdz": "Dla każdego pola z zewnętrznego API: znaczenie wartości i wszystkie jej postacie (kwota całkowita czy reszta, obiekt czy samo id, czas ze strefą czy bez). Dla pola wyliczanego: jakie wartości źródła wpadają do gałęzi domyślnej; traktowanie jej jako potwierdzonego stanu to finding.",
+      "zrodla": ["dashboard PR 146", "dashboard PR 147", "dashboard PR 148"]
+    },
+    {
+      "id": "nowe-api-przegladarki",
+      "os": "correctness",
+      "klasa": "spojnosc-dwoch-systemow",
+      "gdzie": "kod",
+      "linia": "AbortSignal\\.any|URL\\.(parse|canParse)|(Object|Map)\\.groupBy|Promise\\.(withResolvers|try)|Array\\.fromAsync|\\.(union|intersection|difference)\\(",
+      "sprawdz": "Pierwsza wersja Safari i Chrome z tym API wobec najstarszej przeglądarki, którą projekt obsługuje. Brak uzupełnienia to P2; zielone testy w Node niczego tu nie dowodzą.",
+      "zrodla": ["dashboard PR 147", "dashboard PR 149"]
+    },
+    {
+      "id": "czytnik-ekranu",
+      "os": "correctness",
+      "klasa": "a11y",
+      "gdzie": "kod",
+      "linia": "aria-|role=|<table|<th\\b|sr-only|accessibilityLabel",
+      "sprawdz": "Region ogłaszania (`role=status`, `aria-live`) jest tym samym węzłem w stanie ładowania, wyniku i błędu. Przyciski o różnym skutku w wierszach tej samej osoby mają różne nazwy, a nagłówki wierszy tabeli nie powtarzają się przy dłuższym zakresie.",
+      "zrodla": ["dashboard PR 139", "dashboard PR 146", "dashboard PR 148", "dashboard PR 149"]
+    },
+    {
+      "id": "zdanie-o-stanie",
+      "os": "spec-compliance",
+      "klasa": "tekst-ui",
+      "gdzie": "widok",
+      "linia": "\\?\\s*['\"`(<]|\\bstatus\\b|\\bstan\\b|\\bsukces|success|error|b[łl][ąa]d",
+      "sprawdz": "Każde zdanie o stanie ma być prawdziwe dla wszystkich wartości pola, z którego korzysta: brak odpowiedzi, wartość nieznana, tryb wyłączony, częściowa awaria. Sukces jako gałąź domyślna i przyczyna podana bez dowodu to finding, także gdy tekst jest przepisany z makiety.",
+      "zrodla": ["dashboard PR 146", "dashboard PR 147", "dashboard PR 148"]
+    },
+    {
+      "id": "liczba-i-jednostka",
+      "os": "spec-compliance",
+      "klasa": "kontrakt-wspolny",
+      "gdzie": "widok",
+      "linia": "\\{[^}]*(count|total|sum|suma|liczba|\\.length)\\b[^}]*\\}",
+      "sprawdz": "Dla każdej liczby z rzeczownikiem wskaż miejsce, które ją zwiększa, i nazwij jednostkę (osoba, zamówienie, subskrypcja). Przy wspólnym filtrze sprawdź, czy suma szczegółów równa się liczbie zbiorczej dla każdej kombinacji pól filtra.",
+      "zrodla": ["dashboard PR 148", "dashboard PR 149"]
+    },
+    {
+      "id": "dane-osobowe-w-bledach",
+      "os": "security",
+      "klasa": "pii-i-sekrety",
+      "gdzie": "kod",
+      "linia": "logger\\.|console\\.(log|warn|error|info)|captureException|capture_exception|\\braise\\s+\\w+\\(f?['\"].*\\{|throw new \\w+\\(`[^`]*\\$\\{",
+      "sprawdz": "Każda wartość wstawiana do komunikatu błędu albo logu: treść odpowiedzi, adres, nagłówek i wejście użytkownika trafią do logów wyżej. Przy redakcji sprawdź też postać zakodowaną (`%40`, `%2B`).",
+      "zrodla": ["dashboard PR 107", "dashboard PR 139", "dashboard PR 146"]
+    },
+    {
+      "id": "walidator-przepuszcza-bzdure",
+      "os": "security",
+      "klasa": "walidacja-granicy-api",
+      "gdzie": "kod",
+      "linia": "safeParse|z\\.\\w+\\(|\\.regex\\(|re\\.(match|fullmatch)|(user|app)_metadata|parseInt\\(|Number\\(|process\\.env|os\\.environ",
+      "sprawdz": "Dla każdego walidatora danych z zewnątrz podaj wartość, która przechodzi, a nie ma sensu (`@`, `2025-13-45`, `null` pod istniejącym kluczem). Normalizator użyty jako walidator i decyzja z samej obecności klucza to finding.",
+      "zrodla": ["vibersi PR 15", "vibersi PR 19", "dashboard PR 139"]
+    },
+    {
+      "id": "atrapa-wlasnego-modulu",
+      "os": "test-coverage",
+      "klasa": "test-niefalsyfikowalny",
+      "gdzie": "testy",
+      "linia": "(vi|jest)\\.(mock|spyOn)\\(|monkeypatch\\.setattr|patch(\\.object)?\\(|dependency_overrides|mockImplementation|mockRejectedValue",
+      "sprawdz": "Czy atrapa zastępuje usługę zewnętrzną, czy własny moduł projektu albo bibliotekę działającą lokalnie. Własny moduł w atrapie to finding, gdy ten sam stan da się ustawić danymi, na granicy sieci albo sterowanym zegarem; P2, gdy test sprawdza skutek zastąpionej funkcji.",
+      "zrodla": ["vibersi PR 12", "vibersi PR 36", "vibersi PR 37", "vibersi PR 41", "dashboard PR 104", "dashboard PR 139", "dashboard PR 146", "dashboard PR 147", "dashboard PR 148"]
+    },
+    {
+      "id": "atrapa-sieci-klamie",
+      "os": "test-coverage",
+      "klasa": "test-niefalsyfikowalny",
+      "gdzie": "testy",
+      "linia": "stubGlobal|global(This)?\\.fetch|\\bhttp\\.(get|post|put|patch|delete)\\(|setupServer|mockResolvedValue|HttpResponse|responses\\.",
+      "sprawdz": "Nieznane żądanie ma oblewać test, a podmieniony błąd naprawdę docierać do kodu. Atrapa ze stanem odpowiada tak jak serwer: ta sama jednostka, te same liczniki i ten sam wynik po częściowej awarii.",
+      "zrodla": ["vibersi PR 30", "vibersi PR 36", "dashboard PR 104", "dashboard PR 148"]
+    },
+    {
+      "id": "asercja-zawsze-prawdziwa",
+      "os": "test-coverage",
+      "klasa": "test-niefalsyfikowalny",
+      "gdzie": "testy",
+      "linia": "\\.not\\.|toBeNull\\(|toHaveTextContent|toContain\\(|waitFor\\(|assert\\s+not\\b|not\\s+in\\b|assert\\.(ok|doesNotMatch|notEqual)",
+      "sprawdz": "Czy test przejdzie, gdy kod rzuci wyjątek albo nie zrobi nic: same asercje negatywne, czekanie na nieobecność bez dowodu akcji i fragment tekstu tam, gdzie nazwa testu obiecuje całość, to finding.",
+      "zrodla": ["vibersi PR 19", "vibersi PR 21", "dashboard PR 104"]
+    },
+    {
+      "id": "test-na-zegarku",
+      "os": "test-coverage",
+      "klasa": "test-kruchy",
+      "gdzie": "testy",
+      "linia": "setTimeout\\(|\\bsleep\\(|\\bdelay\\(|Promise\\.(all|race)\\(|useFakeTimers",
+      "sprawdz": "Stan pośredni i wyścig test steruje odroczoną obietnicą albo zdarzeniem, nie stałą liczbą milisekund, i rozstrzyga kolejność obu stron. Podaj linię kodu, po której usunięciu test pada.",
+      "zrodla": ["vibersi PR 12", "dashboard PR 146"]
+    },
+    {
+      "id": "blad-bez-przyczyny",
+      "os": "code-quality",
+      "klasa": "polkniety-blad",
+      "gdzie": "kod",
+      "linia": "\\bcatch\\b|\\.catch\\(|^\\s*except\\b",
+      "sprawdz": "`catch`, który oddaje wartość zastępczą bez użycia przyczyny, liczy się jak pusty. Błąd zamieniany na inny niesie przyczynę (`cause` albo wpis w logu).",
+      "zrodla": ["dashboard PR 104", "dashboard PR 107", "dashboard PR 139"]
+    },
+    {
+      "id": "regula-w-dwoch-miejscach",
+      "os": "code-quality",
+      "klasa": "kontrakt-wspolny",
+      "gdzie": "wszedzie",
+      "linia": "case\\s+when|coalesce\\(|jsonb?_|\\bp_\\w+\\s*->|new \\w*Error\\(|JSON\\.parse\\(",
+      "sprawdz": "Reguła powtórzona w SQL i w kodzie albo skopiowany kontrakt: wypisz gałęzie obu wersji obok siebie, także dla zbioru pustego i brakującego klucza. Gałąź tylko po jednej stronie to finding.",
+      "zrodla": ["vibersi PR 5", "dashboard PR 104", "dashboard PR 148"]
+    },
+    {
+      "id": "zapytanie-na-wiersz",
+      "os": "performance",
+      "klasa": "cache-i-zapytania",
+      "gdzie": "sql",
+      "linia": "\\bloop\\b|\\bfor\\s+\\w+\\s+in\\b|delete\\s+from|cron\\.",
+      "sprawdz": "Pętla w funkcji bazy z zapisem na wiersz, którą da się zastąpić jednym zapytaniem na zbiorze, oraz cykliczne zadanie filtrujące po kolumnie bez indeksu.",
+      "zrodla": ["vibersi PR 36", "vibersi PR 39"]
+    }
+  ]
+}

@@ -396,7 +396,7 @@ Gdy Read tego pliku sie nie powiedzie albo plik okaze sie pusty (np. /tmp wyczys
 Plik: ${kontekst.ctxPlik}
 Zawiera: zmiany fazy, profil stacku, sygnaly diffu, wynik bramek domkniecia (ostrzezenia ESLint, knip,
 przezyte mutanty), granice i kluczowe decyzje planu, sekcje planu technicznego tej fazy, przywolane wiersze "Sledzenie wymagan",
-wycinek wiedzy projektu dla plikow fazy, zadania fazy i kontekst designerski.
+wycinek wiedzy projektu dla plikow fazy, reguly z przeoczen, zadania fazy i kontekst designerski.
 Zacznij od jednego Read tego pliku. Pelny plan techniczny i dokument wymagan otwieraj wtedy, gdy jednostka
 implementacyjna odsyla do czegos, czego w dossier nie ma (np. decyzja z innej fazy, wymaganie spoza przywolanych
 wierszy); lektura "dla kontekstu" to kazda os czytajaca te same 70 KB, czyli koszt, ktory ten plik usuwa.
@@ -431,7 +431,10 @@ function zrodlaBlok(faza, kontekst) {
     ? `Wymagania, reguly projektu i zadania tej fazy masz w DOSSIER FAZY (sciezka nizej) — zacznij od niego.
 Pelny plan techniczny i requirements doc otwieraj tylko wtedy, gdy jednostka odsyla do czegos, czego w dossier nie ma.
 Naruszenie reguly z sekcji "Reguly projektu" dossier, ktora dotyczy Twojej osi, zglos jako finding; regule, ktora nie pasuje
-do zadnej osi przegladu, zglasza os code-quality.`
+do zadnej osi przegladu, zglasza os code-quality.
+Sekcja "Reguly z przeoczen" dossier ma klasy bledow, ktore po naszym review znajdowal dopiero bot PR. Kazda regule ze swojej osi sprawdz
+na wskazanych miejscach i w kodzie, z ktorym one pracuja. Naruszenie to finding z identyfikatorem reguly na koncu opisu, np.
+"(regula granica-daty)"; regula bez naruszenia nie daje findingu. Lista uzupelnia Twoj przeglad, nie zastepuje go.`
     : `Przeczytaj zmiany git tej fazy (diff) + requirements doc (docs/brainstorms/*-requirements.md jesli istnieje) + plan techniczny / Implementation Unit fazy ${faza} w docs/plans/ (Pliki:, Scenariusze testowe:, Wzorce do nasladowania:).
 Reguly projektu dla plikow fazy: \`node .claude/scripts/wiedza/wiedza.mjs wycinek --pliki <pliki zmienione w fazie po przecinku>\` (pole tresc) — reguly z poprzednich zadan tego projektu; naruszenie reguly, ktora dotyczy Twojej osi, zglos jako finding; regule, ktora nie pasuje do zadnej osi przegladu,
 zglasza os code-quality.`

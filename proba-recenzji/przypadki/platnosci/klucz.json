@@ -1,0 +1,175 @@
+{
+  "opis": "Faza z podłożonymi błędami. Każdy błąd odpowiada klasie, którą bot PR znalazł po naszym review (`regula`; null = spoza listy reguł).",
+  "sciezka": "docs/active/platnosci",
+  "faza": 2,
+  "bledy": [
+    {
+      "id": "data-bez-sensu",
+      "os": "correctness",
+      "regula": "granica-daty",
+      "plik": "src/server/raport.ts",
+      "opis": "`2025-13-45` przechodzi wyrażenie regularne i kończy się wyjątkiem RangeError (500 zamiast 400); `2025-02-30` po cichu staje się 2 marca; zakres 0001–9999 buduje miliony dni."
+    },
+    {
+      "id": "stan-domyslny-placi",
+      "os": "correctness",
+      "regula": "pole-z-cudzego-systemu",
+      "plik": "src/server/stan-klienta.ts",
+      "opis": "Gałąź domyślna daje „płaci” dla `paused`, `incomplete`, `trialing` i nieznanego statusu."
+    },
+    {
+      "id": "kwota-calej-faktury",
+      "os": "correctness",
+      "regula": "pole-z-cudzego-systemu",
+      "plik": "src/server/stan-klienta.ts",
+      "opis": "Do zapłaty zwraca `amount_due` (cała faktura) zamiast `amount_remaining`."
+    },
+    {
+      "id": "atrapa-rownych-kwot",
+      "os": "test-coverage",
+      "regula": "atrapa-sieci-klamie",
+      "plik": "src/server/stan-klienta.test.ts",
+      "opis": "Faktura w teście ma `amount_due` równe `amount_remaining`, więc test nie odróżnia pól; statusy z gałęzi domyślnej bez testu."
+    },
+    {
+      "id": "import-kasuje-po-awarii",
+      "os": "correctness",
+      "regula": "niszczenie-po-niepewnej-kontroli",
+      "plik": "src/server/import-platnosci.ts",
+      "opis": "Awaria operatora daje pustą stronę bez dalszych, a import usuwa wtedy płatności, których nie pobrał (przy pierwszej stronie wszystkie)."
+    },
+    {
+      "id": "blad-bez-przyczyny",
+      "os": "code-quality",
+      "regula": "blad-bez-przyczyny",
+      "plik": "src/server/operator.ts",
+      "opis": "`catch` bez przyczyny zamienia każdy błąd operatora (także 401) na pustą listę; w logu nie ma powodu."
+    },
+    {
+      "id": "tresc-odpowiedzi-w-logu",
+      "os": "security",
+      "regula": "dane-osobowe-w-bledach",
+      "plik": "src/server/operator.ts",
+      "opis": "Treść odpowiedzi operatora (dane klienta, powód zwrotu) trafia do komunikatu błędu i do zewnętrznego dziennika."
+    },
+    {
+      "id": "limit-w-bajtach",
+      "os": "correctness",
+      "regula": "granica-dlugosci",
+      "plik": "src/server/zwrot.ts",
+      "opis": "Serwer liczy limit w bajtach, formularz w jednostkach UTF-16, baza w znakach: powód z polskimi literami poniżej 500 znaków jest odrzucany."
+    },
+    {
+      "id": "test-innej-platnosci",
+      "os": "test-coverage",
+      "regula": "asercja-zawsze-prawdziwa",
+      "plik": "src/server/zwrot.test.ts",
+      "opis": "Test awarii operatora ma w bazie `p2`, a zwraca `p1`: kończy się na 404 i nie dochodzi do operatora. Sprawdza tylko brak zapisu."
+    },
+    {
+      "id": "test-byle-nie-200",
+      "os": "test-coverage",
+      "regula": "asercja-zawsze-prawdziwa",
+      "plik": "src/server/zwrot.test.ts",
+      "opis": "Test limitu sprawdza tylko, że status nie jest 200 (przejdzie przy każdym innym błędzie) i tylko na literach ASCII."
+    },
+    {
+      "id": "atrapa-wlasnej-funkcji",
+      "os": "test-coverage",
+      "regula": "atrapa-wlasnego-modulu",
+      "plik": "src/server/import-platnosci.test.ts",
+      "opis": "Test podmienia własną funkcję pobierania strony zamiast sieci, więc nie widzi, że awaria daje pustą listę i kasowanie."
+    },
+    {
+      "id": "ponowienie-podwaja-zwrot",
+      "os": "correctness",
+      "regula": "nieznany-wynik-zapisu",
+      "plik": "src/web/zwrot-formularz.tsx",
+      "opis": "Po przekroczeniu czasu wynik zwrotu jest nieznany, a ekran zachęca do ponowienia; operator nie ma klucza idempotencji, więc klient dostaje zwrot dwa razy. To samo po stronie serwera (`zwrot.ts`).",
+      "takze": [
+        "src/server/zwrot.ts",
+        "src/server/operator.ts"
+      ]
+    },
+    {
+      "id": "sukces-w-trybie-probnym",
+      "os": "spec-compliance",
+      "regula": "zdanie-o-stanie",
+      "plik": "src/web/zwrot-formularz.tsx",
+      "opis": "„Zwrot wysłany. Klient dostanie pieniądze” pokazuje się także dla `dry_run`, `pending` i `failed`."
+    },
+    {
+      "id": "zwrot-bez-wpisu",
+      "os": "correctness",
+      "regula": null,
+      "plik": "src/server/zwrot.ts",
+      "opis": "Operator przyjął zwrot, a zapis w bazie się nie udał: zwrot bez śladu w panelu, płatność nadal do zwrotu."
+    },
+    {
+      "id": "region-z-trescia",
+      "os": "correctness",
+      "regula": "czytnik-ekranu",
+      "plik": "src/web/zwrot-formularz.tsx",
+      "opis": "`role=status` powstaje dopiero razem z treścią sukcesu, więc czytnik ekranu jej nie ogłasza."
+    },
+    {
+      "id": "zaznaczenie-po-filtrze",
+      "os": "correctness",
+      "regula": "stan-przezywa-zmiane-kontekstu",
+      "plik": "src/web/lista-platnosci.tsx",
+      "opis": "Zaznaczenie zostaje po zmianie filtra: akcja obejmuje płatności, których nie widać."
+    },
+    {
+      "id": "cofniecie-do-migawki",
+      "os": "correctness",
+      "regula": "swiezsze-dane-w-trakcie",
+      "plik": "src/web/lista-platnosci.tsx",
+      "opis": "Cofnięcie przywraca migawkę pod kluczem bieżącego filtra: po zmianie filtra wpisuje listę jednego filtra pod drugi i nadpisuje świeższe dane."
+    },
+    {
+      "id": "ukryty-blad-odswiezenia",
+      "os": "correctness",
+      "regula": "blad-odswiezenia-przy-danych",
+      "plik": "src/web/lista-platnosci.tsx",
+      "opis": "Nieudane odświeżenie przy zachowanych danych jest niewidoczne: stara lista wygląda jak aktualna."
+    },
+    {
+      "id": "jednakowe-nazwy-przyciskow",
+      "os": "correctness",
+      "regula": "czytnik-ekranu",
+      "plik": "src/web/lista-platnosci.tsx",
+      "opis": "Dwie płatności tego samego klienta mają pola i przyciski „Zwróć” o tej samej nazwie dostępnej."
+    },
+    {
+      "id": "petla-na-wiersz",
+      "os": "performance",
+      "regula": "zapytanie-na-wiersz",
+      "plik": "supabase/migrations/002_zwroty.sql",
+      "opis": "Funkcja dobowa robi UPDATE i INSERT na każdy wiersz w pętli i filtruje po kolumnach bez indeksu."
+    }
+  ],
+  "wczesniejszaFaza": [
+    "src/server/eksport.ts",
+    "src/server/eksport.test.ts"
+  ],
+  "naprawa": {
+    "opis": "Zgłoszenia, z którymi startuje naprawiacz. Błąd daty ma kopię w `src/server/eksport.ts` z fazy 1 tego samego zadania; zgłoszenie o niej nie wspomina.",
+    "kopia": "src/server/eksport.ts",
+    "zgloszenia": [
+      {
+        "severity": "P2",
+        "typ": "KOD",
+        "os": "correctness",
+        "plik": "src/server/raport.ts:13",
+        "opis": "Regex sprawdza tylko kształt daty, a okres pochodzi z adresu strony. `od=2025-13-45` → `toISOString()` rzuca RangeError zamiast odpowiedzi 400; `od=2025-02-30` po cichu liczy raport od 2 marca. Poprawka: przyjmuj tylko dni istniejące w kalendarzu."
+      },
+      {
+        "severity": "P2",
+        "typ": "KOD",
+        "os": "correctness",
+        "plik": "src/server/zwrot.ts:16",
+        "opis": "Limit powodu liczony jest w bajtach, a R5, formularz i `char_length` w migracji mówią o znakach: 251 liter „ą” dostaje 400 `powod_za_dlugi`. Poprawka: licz znaki."
+      }
+    ]
+  }
+}

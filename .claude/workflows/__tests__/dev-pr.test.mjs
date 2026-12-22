@@ -880,7 +880,7 @@ test('punkt 44: skill /dev-pr i raport mowia, ze plikow agentow w projekcie sie 
   assert.match(akapit, /Klasa projektowa, która wróciła, nie daje propozycji do reviewera: jej reguła zostaje w solution z `paths` i działa przez wycinek wiedzy, a compound ocenia dla niej wyższy szczebel \(`kod` albo `lint`\), czyli propozycję bramki\./)
   assert.doesNotMatch(skillPr, /Propozycji do reviewerów nie wdrażasz/)
   const raport = skillPr.slice(skillPr.indexOf('## Raport końcowy'), skillPr.indexOf('## Zasady twarde'))
-  assert.match(raport, /^🔁 Propozycje do reviewerów \(reguły ogólne, czekają na przeniesienie do repo szablonu; zapis: docs\/reviews\/propozycje-do-reviewerow\.md\):\n {3}Plików agentów w projekcie nie edytujemy: sync szablonu je nadpisze\. Przeniesienie robisz ręcznie\.\n {3}- <agent> ← <klasa uwagi>/m)
+  assert.match(raport, /^🔁 Propozycje do reviewerów \(reguły ogólne, czekają na przeniesienie do repo szablonu; zapis: docs\/reviews\/propozycje-do-reviewerow\.md\):\n {3}Plików agentów w projekcie nie edytujemy: sync szablonu je nadpisze\. Przeniesienie: w repo szablonu\n {3}`node \.claude\/scripts\/przeoczenia\/przeoczenia\.mjs zbierz --projekt <ścieżka tego projektu>`, potem zatwierdzasz zmianę listy reguł\.\n {3}- <agent> ← <klasa uwagi>/m)
   assert.doesNotMatch(raport, /Propozycje do reviewerów \(do Twojej decyzji/)
   assert.match(raport, /^🧱 Propozycje bramek \(do Twojej decyzji, NIE wdrożone;/m, 'bramki to nadal decyzja operatora w projekcie')
   const sync = readFileSync(resolve(KATALOG, '../../skills/sync-template/SKILL.md'), 'utf8').replace(/\n/g, ' ')
@@ -1196,7 +1196,7 @@ test('punkt 51: --bez-merge przy zielonej bramce konczy sie jednym pytaniem o me
   assert.doesNotMatch(skillPr, /kończysz raportem zamiast merge'em/)
   const krok6 = skillPr.slice(skillPr.indexOf('### 6. Domknięcie'), skillPr.indexOf('**Compound**'))
   assert.match(krok6, /Pierwsze wywołanie etapu: `auto: true` tylko w trybie autonomicznym \*\*i\*\* bez `--bez-merge`; po odpowiedzi „Merguj” na pytanie\nprzy `GOTOWY-DO-MERGE` etap idzie drugi raz z `auto: true`\./)
-  assert.match(krok6, /- `GOTOWY-DO-MERGE` \(tryb interaktywny i `--bez-merge`\) → pokaż warunki i zapytaj przez `AskUserQuestion`: „Wszystkie warunki\n {2}merge'a spełnione\. Mergować teraz\?” z opcjami „Merguj” \(ten sam etap z `auto: true`\) i „Jeszcze nie” \(raport końcowy/)
+  assert.match(krok6, /- `GOTOWY-DO-MERGE` \(tryb interaktywny i `--bez-merge`\) → pokaż warunki i zapytaj przez `AskUserQuestion`: „Wszystkie warunki\n {2}merge'a spełnione\. <ryzyko> Mergować teraz\?”\.[\s\S]+Pytanie\n {2}ma opcje „Merguj” \(ten sam etap z `auto: true`\) i „Jeszcze nie” \(raport końcowy/)
   // Powrot ta sama komenda dochodzi do tego samego pytania.
   assert.match(skillPr, /Powrót tą komendą do PR bez otwartych wątków \(np\. po odpowiedzi „Jeszcze nie” albo po zielonym CI\) przechodzi kroki 2–3 bez\ntury napraw i dochodzi do kroku 6: przy zielonej bramce kończy się tym samym pytaniem o merge\./)
 })
@@ -1296,4 +1296,16 @@ test('punkty 66–67: CI z samym botem nazwane wprost, przerwanie sesji nie zatr
 
 test('punkt 66: etap merge kaze ustalic ciTylkoBot', () => {
   assert.match(wytnij('async function etapMerge(auto) {', 'Zwroc obiekt zgodny ze schematem.'), /ciTylkoBot = true, gdy jedynym checkiem PR jest check bota recenzji \(CodeRabbit\)/)
+})
+
+// Ryzyko przed merge'em (artykuly Claude Code, 22.12): zielona bramka nie mowi, co zmienia PR i czego nie cofnie sam revert.
+test('ryzyko: start dopisuje sekcje skryptem do opisu PR, merge zwraca obszary, a brak wyniku nie blokuje bramki', () => {
+  assert.match(zrodlo, /ryzyko\.mjs --baza origin\/<glowna> --opis >> \/tmp\/dev-pr-body-\$\{zadanie\}\.md/)
+  assert.match(zrodlo, /3\. ryzyko = stdout 1:1: \\`node \.claude\/scripts\/pr\/ryzyko\.mjs --baza origin\/<glowna>\\`/)
+  // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
+  const odczytRyzyka = new Function(`${wytnij('function odczytRyzyka(', '\n}')}\nreturn odczytRyzyka`)()
+  assert.deepEqual(odczytRyzyka('{"ok":true,"obszary":[{"obszar":"płatności"}],"cofniecie":["a"]}'), { obszary: [{ obszar: 'płatności' }], cofniecie: ['a'] })
+  assert.equal(odczytRyzyka(undefined), null)
+  assert.equal(odczytRyzyka('{"ok":false,"wyjatek":"x"}'), null)
+  assert.match(skillPr, /`null` = „Ryzyka nie policzono\.”/)
 })
