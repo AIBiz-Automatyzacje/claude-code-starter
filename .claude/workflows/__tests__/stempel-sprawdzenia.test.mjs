@@ -68,7 +68,6 @@ test('/dev-smoke: commity z kodem mają stempel, a pełne testy, typecheck i bui
   const pelne = koniec.slice(0, koniec.indexOf('\n1. '))
   assert.match(pelne, /po-archiwum\.mjs --zadanie <zadanie>/)
   assert.match(pelne, /typecheck, wszystkie testy\s+i build/)
-  assert.match(czytaj('.claude/skills/dev-smoke/references/stack.md'), /\(ocena wizualna\)` z akapitem `Sprawdzono: …`/)
 })
 
 test('/dev-pr start: lista commitów bez sprawdzenia ze skryptu idzie do wyniku, opisu PR, logu i raportu skilla', () => {

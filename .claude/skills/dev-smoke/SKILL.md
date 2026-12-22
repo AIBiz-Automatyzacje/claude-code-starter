@@ -166,8 +166,8 @@ Sekretów nie czytasz: wartości z `.env*` nie wczytujesz do kontekstu, w pliku 
 
 **Pełne sprawdzenie, raz na koniec sesji.** Gdy `node .claude/scripts/pr/po-archiwum.mjs --zadanie <zadanie>` podaje niepuste
 `plikiKodu` albo `sprawdzone` (po archiwizacji zmienił się kod), przed punktem 1 uruchom na czubku gałęzi typecheck, wszystkie testy
-i build. Komendy bierzesz ze `scripts` w `package.json` (testy backendu w innym języku z `CLAUDE.md`), runner i zimny start
-z `.claude/stack/walidacja.md`. Wcześniejsze commity sprawdzały tylko swoje pliki, a CI projektu może nie mieć testów.
+i build. Komendy bierzesz ze `scripts` w `package.json` (testy backendu w innym języku z `CLAUDE.md`), a runner, krok
+build i zimny start z `.claude/stack/walidacja.md`. Wcześniejsze commity sprawdzały tylko swoje pliki, a CI projektu może nie mieć testów.
 
 - Przeszło → wynik wpisujesz w commicie z punktu 1 jako drugie `-m`: `Sprawdzono: typecheck OK, testy <N>/<N>, build OK`.
 - Porażka → napraw przyczynę z testem, osobny commit `fix(<zadanie>): <co naprawione> (smoke)`, i uruchom ponownie to, co padło,
