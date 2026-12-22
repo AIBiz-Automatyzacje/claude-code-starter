@@ -39,6 +39,12 @@ czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człow
    Stan punktów wizualnych, także odhaczonych, czytasz według slotu `references/stack.md`, sekcja „Punkty wizualne”.
 5. Powiedz operatorowi w dwóch zdaniach: ile decyzji, ile pozycji listy, ile z nich wymaga człowieka.
 
+**Commit z kodem.** Każdy commit tej sesji ze zmianą kodu (decyzja, usterka, grupa punktów wizualnych, zgłoszenie z makiety,
+aktualizacja biblioteki) ma pod tematem osobny akapit, drugie `-m`: `Sprawdzono: <komendy uruchomione na kodzie tego commita i ich
+wynik>`, np. `Sprawdzono: typecheck OK, testy ceny.test.ts 12/12`. Przed commitem uruchamiasz typecheck i testy zmienionych plików,
+a wpisujesz tylko to, co naprawdę uruchomiłeś. Nic nie uruchomiłeś → `Sprawdzono: nie (<powód>)`. Commity bez tej linii `/dev-pr`
+wypisuje operatorowi jako niesprawdzone. To inna linia niż `Sprawdzone: <sha>` w commicie-znaczniku z sekcji 2.
+
 ## 1. Decyzje przed PR
 
 Pozycje sekcji „Decyzje przed PR” pokazujesz po jednej, narzędziem `AskUserQuestion`. Przed pytaniem przeczytaj kod pod
@@ -157,6 +163,19 @@ Te pozycje zawsze robi operator, a Ty prowadzisz:
 Sekretów nie czytasz: wartości z `.env*` nie wczytujesz do kontekstu, w pliku smoke'u zostają nazwy zmiennych.
 
 ## 5. Koniec
+
+**Pełne sprawdzenie, raz na koniec sesji.** Gdy `node .claude/scripts/pr/po-archiwum.mjs --zadanie <zadanie>` podaje niepuste
+`plikiKodu` albo `sprawdzone` (po archiwizacji zmienił się kod), przed punktem 1 uruchom na czubku gałęzi typecheck, wszystkie testy
+i build. Komendy bierzesz ze `scripts` w `package.json` (testy backendu w innym języku z `CLAUDE.md`), a runner, krok
+build i zimny start z `.claude/stack/walidacja.md`. Wcześniejsze commity sprawdzały tylko swoje pliki, a CI projektu może nie mieć testów.
+
+- Przeszło → wynik wpisujesz w commicie z punktu 1 jako drugie `-m`: `Sprawdzono: typecheck OK, testy <N>/<N>, build OK`.
+- Porażka → napraw przyczynę z testem, osobny commit `fix(<zadanie>): <co naprawione> (smoke)`, i uruchom ponownie to, co padło,
+  a po ostatniej naprawie jeszcze raz całość. Testu nie osłabiasz ani nie wyłączasz.
+- Porażka, której nie naprawisz bez decyzji o zakresie, albo komenda, której nie da się uruchomić → powiedz operatorowi, co padło
+  i czy blokuje PR. W commicie z punktu 1 wpisz prawdziwy wynik, np. `Sprawdzono: typecheck OK, testy 211/212 (pada <test>), build OK`.
+
+Wynik podajesz operatorowi jednym zdaniem w podsumowaniu (punkt 2). W trybie po wdrożeniu ten krok pomijasz.
 
 1. Zacommituj plik smoke'u i dokumenty zmienione w sesji jawnymi ścieżkami, bez `git add -A` (`/dev-pr` wymaga czystego
    drzewa): `docs(<zadanie>): smoke operatora` (tryb po wdrożeniu: `docs(<zadanie>): smoke po wdrożeniu` na gałęzi głównej,

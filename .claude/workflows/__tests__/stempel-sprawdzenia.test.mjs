@@ -58,6 +58,18 @@ test('reguły kodu: stempel obowiązuje też commit w sesji', () => {
   assert.match(czytaj('.claude/rules/coding-rules.md'), /`Sprawdzono: /)
 })
 
+test('/dev-smoke: commity z kodem mają stempel, a pełne testy, typecheck i build idą raz na koniec sesji', () => {
+  // Dashboard PR 201 (22.12): 11 poprawek ze smoke'u bez linii `Sprawdzono:`, bo skill podawał wzór commita bez niej.
+  const skill = czytaj('.claude/skills/dev-smoke/SKILL.md')
+  const start = skill.slice(skill.indexOf('## 0. Start'), skill.indexOf('## 1. Decyzje przed PR'))
+  assert.match(start, /\*\*Commit z kodem\.\*\*[\s\S]*`Sprawdzono: </)
+  assert.match(start, /`Sprawdzono: nie \(<powód>\)`/)
+  const koniec = skill.slice(skill.indexOf('## 5. Koniec'))
+  const pelne = koniec.slice(0, koniec.indexOf('\n1. '))
+  assert.match(pelne, /po-archiwum\.mjs --zadanie <zadanie>/)
+  assert.match(pelne, /typecheck, wszystkie testy\s+i build/)
+})
+
 test('/dev-pr start: lista commitów bez sprawdzenia ze skryptu idzie do wyniku, opisu PR, logu i raportu skilla', () => {
   const pr = czytaj(PLIKI[2] ?? '')
   const start = pr.slice(pr.indexOf("if (etap === 'start') {"), pr.indexOf('// ── Etap: zbierz'))

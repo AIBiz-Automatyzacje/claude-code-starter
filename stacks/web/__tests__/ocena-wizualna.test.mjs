@@ -84,7 +84,7 @@ test('slot: reguły zapisu, jednoznacznej grupy, ponowień i ponownej oceny cał
   zawiera(PUNKTY, [
     'najpierw cała odpowiedź roli do `<katalogStanu>/ocena/wynik-<numer>.json`, bo linia punktu nie przechowuje opisu różnic, potem `W`',
     'Grupa jest jednoznaczna, gdy wszystkie źródła mówiące o elemencie są zgodne (makieta i opis ekranu, katalog komponentów, plik decyzji zadania w `docs/decisions/`, sekcja `## Decyzje operatora` w `known-issues.md`, kluczowe decyzje planu) i poprawka mieści się w plikach zadania.',
-    'Taką grupę naprawiasz sam: test, który bez poprawki pada, commit jawnymi ścieżkami `fix(<zadanie>): G<n> — <co poprawione> (ocena wizualna)` i ponowna ocena jej punktów tą samą rolą.',
+    'Taką grupę naprawiasz sam: test, który bez poprawki pada, commit jawnymi ścieżkami `fix(<zadanie>): G<n> — <co poprawione> (ocena wizualna)` z akapitem `Sprawdzono: …` (sekcja 0 skilla) i ponowna ocena jej punktów tą samą rolą.',
     'dopisz w kolumnie „Propozycja” „poprawka <sha> nie wystarczyła” i popraw jeszcze raz; po drugiej nieudanej poprawce grupa idzie do operatora: wyczyść „Decyzję” i zapytaj.',
     '<numer> to kolejny wolny numer w `<katalogStanu>/ocena/`, także po wznowieniu i przy ponownej ocenie',
     'Odpowiedź wpisujesz do tabeli od razu, przed pracą nad nią',

@@ -61,7 +61,7 @@ otwartych punktów grupy — decyzję zapisujesz tylko w tabeli grup.
 6. **Naprawa i decyzje.** Grupa jest jednoznaczna, gdy wszystkie źródła mówiące o elemencie są zgodne (makieta i opis ekranu,
    katalog komponentów, plik decyzji zadania w `docs/decisions/`, sekcja `## Decyzje operatora` w `known-issues.md`, kluczowe
    decyzje planu) i poprawka mieści się w plikach zadania. Taką grupę naprawiasz sam: test, który bez poprawki pada, commit
-   jawnymi ścieżkami `fix(<zadanie>): G<n> — <co poprawione> (ocena wizualna)` i ponowna ocena jej punktów tą samą rolą. Gdy
+   jawnymi ścieżkami `fix(<zadanie>): G<n> — <co poprawione> (ocena wizualna)` z akapitem `Sprawdzono: …` (sekcja 0 skilla) i ponowna ocena jej punktów tą samą rolą. Gdy
    ponowna ocena zgłasza tę samą różnicę, dopisz w kolumnie „Propozycja” „poprawka <sha> nie wystarczyła” i popraw jeszcze raz;
    po drugiej nieudanej poprawce grupa idzie do operatora: wyczyść „Decyzję” i zapytaj.
    Po samodzielnych naprawach powiedz operatorowi raz: „Punkty wizualne: <N> zgodnych, <M> niesprawdzonych, <K> z różnicami
