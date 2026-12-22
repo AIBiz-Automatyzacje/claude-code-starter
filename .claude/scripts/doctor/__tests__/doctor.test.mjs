@@ -51,6 +51,7 @@ function srodowisko() {
   // Znany plan konta: bez niego wiersz Dynamic Workflows dodaje uwage do kazdego testu.
   writeFileSync(join(dom, '.claude.json'), '{"oauthAccount":{"organizationType":"claude_max"}}')
   atrapa(bin, 'git', 'echo "git version 2.39.5"')
+  atrapa(bin, 'claude', 'echo "2.1.354 (Claude Code)"')
   atrapa(bin, 'gh', '[ "$1" = auth ] && exit 0; echo "gh version 2.80.0"')
   return { katalog, projekt, dom, bin }
 }
@@ -122,6 +123,29 @@ test('gh bez logowania → BRAK z "gh auth login"', () => zSrodowiskiem((s) => {
   const w = doctor(s)
   assert.notEqual(w.status, 0)
   assert.deepEqual(wiersz(w.stdout, 'gh').slice(1, 4), ['BRAK', 'gh version 2.80.0 — niezalogowany', 'gh auth login'])
+}))
+
+test('wersja Claude Code: ponizej 2.1.354 → UWAGA z aktualizacja (exit 0), od 2.1.354 → OK, brak claude → UWAGA', () => zSrodowiskiem((s) => {
+  const zPath = (/** @type {string} */ v) => {
+    atrapa(s.bin, 'claude', `echo "${v} (Claude Code)"`)
+    const w = doctor(s)
+    assert.equal(w.status, 0, w.stdout + w.stderr)
+    return wiersz(w.stdout, 'Claude Code').slice(1)
+  }
+  rmSync(join(s.bin, 'claude'))
+  assert.deepEqual(wiersz(doctor(s).stdout, 'Claude Code').slice(1, 3), ['UWAGA', 'nie odczytano wersji (minimum 2.1.354)'])
+  assert.deepEqual(zPath('2.1.353'), ['UWAGA', '2.1.353 (claude z PATH), minimum 2.1.354',
+    'claude update (aplikacja desktopowa: zaktualizuj aplikację), potem nowa sesja'])
+  assert.deepEqual(zPath('2.1.99').slice(0, 1), ['UWAGA'], 'porownanie liczbowe, nie tekstowe')
+  assert.deepEqual(zPath('2.1.354'), ['OK', '2.1.354 (claude z PATH)', '—'])
+  assert.deepEqual(zPath('2.2.0').slice(0, 1), ['OK'])
+}))
+
+test('wersja Claude Code: dzialajaca sesja (AI_AGENT) wygrywa z claude z PATH', () => zSrodowiskiem((s) => {
+  atrapa(s.bin, 'claude', 'echo "2.1.360 (Claude Code)"')
+  assert.deepEqual(wiersz(doctor(s, { AI_AGENT: 'claude-code_2-1-353_agent' }).stdout, 'Claude Code').slice(1, 3),
+    ['UWAGA', '2.1.353 (ta sesja), minimum 2.1.354'])
+  assert.deepEqual(wiersz(doctor(s, { AI_AGENT: 'inny-agent' }).stdout, 'Claude Code').slice(1, 3), ['OK', '2.1.360 (claude z PATH)'])
 }))
 
 /** @param {string} katalog @param {string} sciezka @param {string} tresc */

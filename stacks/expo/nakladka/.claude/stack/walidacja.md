@@ -1,7 +1,7 @@
 # Walidacja — stack Expo (jest-expo + RNTL)
 
 Slot stackowy (rejestr: `stacks/sloty.json`). Rdzeń odsyła tu po wszystko, co w walidacji zależy od runnera testów
-i narzędzia builda. Prawa środowiska agenta (watchdog 180 s ciszy, limit 600 s foreground Bash, praca w tle z pollingiem)
+i narzędzia builda. Prawa środowiska agenta (limit 600 s jednego wywołania Bash, praca w tle powyżej 10 minut)
 są w rdzeniu i obowiązują niezależnie od tego pliku.
 
 ## Runner testów i build
@@ -58,9 +58,10 @@ Plik `jest-css-stub.js` w korzeniu to `module.exports = {};`. Skrypt testów: `"
 - Jest wypisuje linię po każdym skończonym zestawie, ale przed pierwszym zestawem zimny bieg może milczeć w fazie transformacji.
 - Pomiar na małym projekcie (3 zestawy, 4 testy): bez cache 13 s, z cache 7 s. Dużego projektu nie mierzono, więc przy pełnym
   zestawie po zmianie zależności stosujesz procedurę tła.
-- Komendy mogące trwać >100 s: pełny zestaw na dużym projekcie, `expo export` po zmianie zależności.
+- Może przekroczyć 10 minut, więc idzie w tło: pełny zestaw na dużym projekcie po zmianie zależności. Reszta biegnie na
+  pierwszym planie.
 - Po zmianie `package.json` / lockfile / `babel.config.*` / klucza `jest` / `metro.config.js` przez kogokolwiek w tym runie: pierwszy
-  bieg traktuj jako ZIMNY (pełna procedura tła).
+  bieg traktuj jako ZIMNY.
 - Jednostka dodająca nową zależność (paczka, konfiguracja Jest albo Babela) → sama w swojej fali budowania: równoległe zimne biegi powielają
   tę samą transformację.
 

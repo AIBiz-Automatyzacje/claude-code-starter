@@ -9,6 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { zAktualnymCennikiem } from './cennik.mjs'
 import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_KODU_SESJI, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kodWPlanowaniu, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skutecznoscRecenzentow, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
 import { otwarteTrafienia, plikKluczy } from './klucze.mjs'
 import { miaryZmian } from './raport-miary.mjs'
@@ -39,7 +40,7 @@ const CELE_CTX = 'cele po It. 3a: mechaniczny ~9–10k, orkiestracyjny/sceptyk/n
 if (!op['bez-skanu']) {
   zbierzWszystko({ projekty: op.projekty, plik: op.plik, bledy: op.bledy, terazMs: Date.now(), szybko: false, sesjeWToku: new Set(), pominSesje: new Set() })
 }
-const wszystkie = [...odczytajRekordy(op.plik).ostatnie.values()]
+const wszystkie = [...odczytajRekordy(op.plik).ostatnie.values()].map(zAktualnymCennikiem)
 /** @param {Record<string, unknown>} r */
 const wOkresie = (r) => typeof r.start === 'string' && r.start >= OD && r.start < DO_WYL && (!op.projekt || r.projekt === op.projekt)
 // Przynaleznosc do pipeline'u po workflowie runu (z calej historii — run moze zaczac sie przed okresem, a jego agenci w nim).
@@ -63,7 +64,7 @@ const LIMIT_PYTANIA = czas(LIMIT_CZEKANIA_S)
 
 const out = [`Raport telemetrii pipeline'u dev-* — ${op.od} … ${op.do}${op.projekt ? ` — projekt ${op.projekt}` : ''} (wygenerowano ${new Date().toISOString()})`]
 const koszt = kosztPerEtap(agenci)
-out.push('', '1. Koszt (jednostki wzgledne: in 1, cache write 1,25, cache read 0,1, out 5)')
+out.push('', '1. Koszt (jednostka = token wejscia Opusa 5.6; Opus: cache write 1,25, cache read 0,05, out 5; inne modele wg ceny)')
 out.push(`   razem ${m(koszt.razem)}; agentow: ${agenci.length}; runow: ${runy.length}; faz: ${fazy.length}; poza etapami fazy ${m(koszt.poza_etapami)}`)
 for (const [etap, v] of Object.entries(koszt.etapy).sort((a, b) => b[1].jedn - a[1].jedn)) out.push(`   ${etap.padEnd(17)} ${m(v.jedn).padStart(9)}  ${v.udzial}%`)
 const perProjekt = Map.groupBy(agenci, (a) => String(a.projekt))

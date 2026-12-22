@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Uruchomienie flow Maestro przez testera i naprawę E2E. Urządzenie wybiera ta sama logika co start, tylko bez włączania symulatora, bo
 // adapter nie zapisuje wyboru między procesami. Konto i klucze idą w środowisku procesu (w argumentach widać je w `ps`), a hasło i klucze są maskowane, więc nie trafiają do wyniku agenta,
-// a limit czasu daje wynik zamiast zawieszonej komendy. Wyjście Maestro idzie na stderr, co resetuje watchdog ciszy agenta.
+// a limit czasu daje wynik zamiast zawieszonej komendy. Wyjście Maestro idzie na stderr, więc widać postęp biegu.
 //
 // Użycie (z korzenia projektu albo z --projekt <katalog>):
 //   expo-flow.mjs --urzadzenie                               preflight: wybrane włączone urządzenie albo przyczyna braku

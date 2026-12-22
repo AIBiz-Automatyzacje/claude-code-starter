@@ -9,7 +9,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { analizujTranskrypt } from '../transkrypt.mjs'
-import { KOSZT_CACHE_READ, KOSZT_CACHE_WRITE, KOSZT_INPUT, KOSZT_OUTPUT } from '../cennik.mjs'
 
 /** @param {Record<string, unknown>} pola */
 const zalacznik = (pola) => ({ type: 'attachment', attachment: pola })
@@ -75,8 +74,7 @@ test('odpowiedz API w kilku wpisach liczona RAZ, output z OSTATNIEGO wpisu', () 
   assert.equal(t.cache_w, 1200)
   assert.equal(t.cache_r, 1000)
   assert.equal(t.in, 3)
-  const oczekiwany = 3 * KOSZT_INPUT + 1200 * KOSZT_CACHE_WRITE + 1000 * KOSZT_CACHE_READ + 235 * KOSZT_OUTPUT
-  assert.equal(t.koszt_jedn, Math.round(oczekiwany))
+  assert.equal(t.koszt_jedn, 3 + 1200 * 1.25 + 1000 * 0.05 + 235 * 5)
 })
 
 test('ctx_start to kontekst PIERWSZEJ tury, ctx_sr i ctx_max z wszystkich tur', () => {
@@ -202,4 +200,12 @@ test('api-request-shape po pierwszej odpowiedzi nie zmienia kontekstu startowego
   assert.equal(analizujTranskrypt(zDelta).kontekst.narzedzia_n, 3)
   assert.equal(analizujTranskrypt(zDelta).kontekst.narzedzia_zapytania_n, 5)
   assert.equal(analizujTranskrypt(poOdpowiedzi).kontekst.narzedzia_zapytania_n, null)
+})
+
+test('koszt wg modelu z transkryptu: te same tokeny na Haiku 5.5 kosztuja 1/40 Opusa', () => {
+  const na = (/** @type {string} */ model) => analizujTranskrypt([
+    { type: 'assistant', message: { id: 'm1', model, content: [], usage: { input_tokens: 40_000, output_tokens: 4000 } } },
+  ]).koszt_jedn
+  assert.equal(na('claude-opus-5-6'), 60_000)
+  assert.equal(na('claude-haiku-5-5'), 1500)
 })

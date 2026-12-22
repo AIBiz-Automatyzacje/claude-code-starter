@@ -12,7 +12,7 @@
 // narzędziem) i jak otwarto odbiór: pytanie o próbę kontrolną i czas czekania na operatora należą do odbioru. Krokiem odbioru
 // otwartego narzędziem jest też skill z listy SKILLE_KROKI (slot odbioru sięga po skill przeglądarki).
 
-import { kosztJednostek } from './cennik.mjs'
+import { kosztOdpowiedzi } from './cennik.mjs'
 import { nowyOdczytKodu, przyjmijWynikOdczytu, przyjmijWywolanieOdczytu, scalOdczytKodu, znakiKodu } from './odczyt-kodu.mjs'
 import { artefaktyPlanu, poleceniePlanu, wynikJson } from './planowanie.mjs'
 import { podsumowanieZatrzyman, przyjmijOdpowiedz, pytanieOperatora, scalPytania, zatrzymaniaOperatora } from './zatrzymania.mjs'
@@ -31,8 +31,8 @@ import { podsumowanieZatrzyman, przyjmijOdpowiedz, pytanieOperatora, scalPytania
  * @property {string} koniec
  * @property {boolean} zamkniety true = zamknal go nastepny skill albo (dev-plan) wywolanie Workflow; false = trwal do konca pliku
  * @property {number | null} ctxStart kontekst pierwszej odpowiedzi API epizodu (in + cache_w + cache_r); ~65–70k = swieza sesja
- * @property {Map<string, Uzycie>} odpowiedzi odpowiedzi API w epizodzie (ostatni wpis per id)
- * @property {Map<string, Uzycie>} pierwszaOdpowiedz odpowiedzi do pierwszej wiadomosci typu user
+ * @property {Map<string, import('./cennik.mjs').Odpowiedz>} odpowiedzi odpowiedzi API w epizodzie (ostatni wpis per id)
+ * @property {Map<string, import('./cennik.mjs').Odpowiedz>} pierwszaOdpowiedz odpowiedzi do pierwszej wiadomosci typu user
  * @property {Set<string>} operator uuid wiadomosci operatora (tekst czlowieka)
  * @property {Set<string>} subagenci id wywolan narzedzia Agent
  * @property {Map<string, string>} typySubagentow id wywołania narzędzia Agent → typ podagenta
@@ -195,8 +195,9 @@ export function epizodySesji(wpisy, sesja) {
     for (const e of otwarte) {
       if (u && id) {
         if (e.ctxStart === null) e.ctxStart = kontekstTury(u)
-        e.odpowiedzi.set(id, u)
-        if (e.e0) e.pierwszaOdpowiedz.set(id, u)
+        const odpowiedz = { uzycie: u, model: w.message?.model ?? null }
+        e.odpowiedzi.set(id, odpowiedz)
+        if (e.e0) e.pierwszaOdpowiedz.set(id, odpowiedz)
       }
       if (czas > e.koniec) e.koniec = czas
       for (const b of narzedzia) {
@@ -259,11 +260,11 @@ function kontekstTury(u) {
   return (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
 }
 
-/** @param {Iterable<Uzycie>} uzycia */
-function suma(uzycia) {
+/** @param {Iterable<import('./cennik.mjs').Odpowiedz>} odpowiedzi */
+function suma(odpowiedzi) {
   const s = { in: 0, cache_w: 0, cache_r: 0, out: 0 }
   let ctxMax = 0
-  for (const u of uzycia) {
+  for (const { uzycie: u } of odpowiedzi) {
     const tura = { in: u.input_tokens ?? 0, cache_w: u.cache_creation_input_tokens ?? 0, cache_r: u.cache_read_input_tokens ?? 0 }
     s.in += tura.in; s.cache_w += tura.cache_w; s.cache_r += tura.cache_r; s.out += u.output_tokens ?? 0
     ctxMax = Math.max(ctxMax, tura.in + tura.cache_w + tura.cache_r)
@@ -321,8 +322,8 @@ export function rekordSkilla(e, kosztSubagenta, kodSubagenta = () => null) {
     koniec: e.koniec,
     tury: e.odpowiedzi.size,
     ...s,
-    koszt_jedn: kosztJednostek(s),
-    pierwsza_odpowiedz_jedn: kosztJednostek(suma(e.pierwszaOdpowiedz.values())),
+    koszt_jedn: kosztOdpowiedzi(e.odpowiedzi.values()),
+    pierwsza_odpowiedz_jedn: kosztOdpowiedzi(e.pierwszaOdpowiedz.values()),
     // Kontekst odziedziczony po poprzedniej pracy sesji (P20 A8): /dev-plan po /dev-prep bez /clear startowal z 215–237k.
     ctx_start: e.ctxStart,
     czysty_start: e.czystyStart,

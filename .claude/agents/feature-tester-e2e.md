@@ -58,7 +58,7 @@ Skrypt `.claude/scripts/e2e/e2e.mjs` podaje scenariusze fazy i stan serwera apli
   5. Porównanie z makietą bez zrzutu ekranu idzie do człowieka jak w trybie `bez-interakcji` (sekcja o makietach), a wynik funkcjonalny scenariusza zostaje.
 
   Zrzutu nie obchodzisz innym narzędziem (Playwright, własny skrypt), bo scenariusz z wpisem SKIP trafia na `[Manual]` do smoke'u operatora, a obejście kosztuje więcej niż ręczne sprawdzenie.
-- Scenariusz, który milczy dłużej niż dwie minuty, prowadź w tle z logiem postępu według bloku długich komend z polecenia, bo agent bez wyjścia przez trzy minuty zostaje przerwany.
+- Komendę scenariusza dłuższą niż dwie minuty wołaj z `timeout` 600000 według bloku długich komend z polecenia, bo domyślny limit odetnie cię od jej wyniku.
 
 ### Klasyfikacja i wynik
 
