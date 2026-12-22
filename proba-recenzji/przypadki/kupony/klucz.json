@@ -1,0 +1,6 @@
+{
+  "opis": "Faza bez podłożonych błędów, z tymi samymi konstrukcjami (daty, limity, blokady, kasowanie), ale napisanymi poprawnie. Każde zgłoszenie P1 albo P2 to kandydat na fałszywy alarm.",
+  "sciezka": "docs/active/kupony",
+  "faza": 1,
+  "bledy": []
+}

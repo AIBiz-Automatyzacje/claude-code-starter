@@ -96,6 +96,20 @@ Sekcja 10 pokazuje fazy „przed” i „po” (po = planner zwrócił fale budo
 warto obejrzeć: kilku builderów naraz w jednym drzewie, Stryker builderów w falach, pełny `/dev-pr` z etapem `tury`
 i przebieg z zatwierdzonym zestawem akceptacyjnym.
 
+## Trzecia lista: weryfikacja i recenzja (22.12.2026)
+
+Źródło: porównanie z dwoma artykułami zespołu Claude Code (weryfikacja, code review).
+
+| Co | Jak działa | Jak sprawdzić, czy coś daje |
+|---|---|---|
+| Reguły z przeoczeń bota | 26 klas błędów z co najmniej 2 PR-ów (Vibersi, dashboard). Recenzent dostaje tylko pasujące do zmian fazy. | `grep -rhoE "\(regula [a-z-]+\)" docs/*/*/review-faza-*.md \| sort \| uniq -c` w projekcie i liczba nowych przeoczeń z tych klas w `przeoczenia.mjs zbierz` |
+| Ten sam błąd w innych miejscach | Naprawiacz szuka kopii błędu w plikach zadania, kontrola naprawy to sprawdza. Kolejna część PR jest sprawdzana pod kątem klas z poprzednich części. | Uwagi bota o klasie znanej z wcześniejszej części: było 24 z 55 |
+| Zestaw próbny | `proba-recenzji/`: faza z 20 błędami i faza czysta, porównanie szablonu przed zmianą i po niej. | Tabela wyników w `proba-recenzji/README.md` |
+| Ryzyko przed merge'em | Sekcja „Ryzyko i cofnięcie” w opisie PR i w pytaniu o merge, liczona skryptem z diffu. | Czytasz ją przy pytaniu o merge |
+
+Reguły w próbie nie dały wyraźnej różnicy, bo recenzenci bez nich też znajdowali prawie wszystko. O tym, czy zostają,
+rozstrzygną PR-y w projektach.
+
 ## Co musisz pamiętać jako operator
 
 - Zmiany hooków, ustawień `.claude/` i konfiguracji bramek w projekcie robisz sam albo przez `/sync-template`. Gdy chcesz,

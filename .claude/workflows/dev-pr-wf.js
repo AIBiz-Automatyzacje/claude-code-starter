@@ -300,6 +300,8 @@ const MERGE_STAN = {
     ciBrak: { type: 'boolean', description: 'true, gdy statusCheckRollup jest pusty: PR nie ma zadnego checka' },
     ciTylkoBot: { type: 'boolean', description: 'true, gdy jedynym checkiem PR jest check bota recenzji (CodeRabbit): na GitHubie nie ma testow' },
     stanPr: { type: 'string', description: 'stdout stan-pr.mjs 1:1 (JSON w jednej linii)' },
+    // Poza required: brak skryptu albo blad nie moze zatrzymac bramki — ryzyko jest informacja do pytania o merge, nie warunkiem.
+    ryzyko: { type: 'string', description: 'stdout ryzyko.mjs 1:1 (JSON w jednej linii); "" gdy komenda nic nie wypisala' },
   },
   required: ['mergeable', 'mergeStateStatus', 'ciZielone', 'ciDetal', 'ciBrak', 'stanPr'],
 }
@@ -548,6 +550,16 @@ function odczytStanuPr(stdout) {
   try {
     const stan = JSON.parse(String(stdout || '').trim().split('\n').pop() || 'null')
     return stan && Number.isInteger(stan.pr) && Array.isArray(stan.watki) ? stan : null
+  } catch {
+    return null
+  }
+}
+
+/** @param {unknown} stdout wynik ryzyko.mjs @returns {{ obszary: any[], cofniecie: string[] } | null} null = nie policzono */
+function odczytRyzyka(stdout) {
+  try {
+    const r = JSON.parse(String(stdout || '').trim().split('\n').pop() || 'null')
+    return r && r.ok && Array.isArray(r.obszary) && Array.isArray(r.cofniecie) ? { obszary: r.obszary, cofniecie: r.cofniecie } : null
   } catch {
     return null
   }
@@ -1152,6 +1164,8 @@ STAN PULL REQUESTA:
        wpisz w tej sekcji jedna linie "Brak — wszystkie findingi review zamkniete."
      - sekcja \`## Commity bez sprawdzenia\` z pola niesprawdzone, po linii na element (\`- <element>\`); pusta lista =
        jedna linia "Brak — kazdy commit z kodem ma linie Sprawdzono z wynikiem."
+     - na koniec sekcja \`## Ryzyko i cofnięcie\` ze skryptu, dopisana komenda, bez Twoich zmian w tresci:
+       \`node .claude/scripts/pr/ryzyko.mjs --baza origin/<glowna> --opis >> /tmp/dev-pr-body-${zadanie}.md\`
      - ZADNYCH wartosci sekretow, tokenow ani hasel, takze gdy cytujesz known-issues.
   b) \`gh pr create --title "<tytul zadania>" --body-file /tmp/dev-pr-body-${zadanie}.md\`.
      NIGDY przez stdin — patrz blok gh nizej.
@@ -1454,6 +1468,7 @@ nie zmieniaj kodu i nie odpowiadaj w watkach — masz TYLKO odczytac fakty.
 1. Stan PR i CI wg bloku stanu nizej. ciBrak = true, gdy \`statusCheckRollup\` jest pusty (PR nie ma zadnego checka), inaczej false.
    ciTylkoBot = true, gdy jedynym checkiem PR jest check bota recenzji (CodeRabbit), inaczej false.
 2. stanPr = stdout 1:1 komendy \`${KOMENDA_STANU}\`. Watkow nie liczysz i nie oceniasz: robi to orkiestrator.
+3. ryzyko = stdout 1:1: \`node .claude/scripts/pr/ryzyko.mjs --baza origin/<glowna>\` (glowna = galaz bazowa PR).
 
 Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
     { schema: MERGE_STAN, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `pr:merge-stan:${zadanie}` }
@@ -1483,13 +1498,16 @@ Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
   const warunki = warunkiMerge(faktyBramki).map(({ nazwa, ok, jest }) => ({ nazwa, ok, jest }))
   const rek = rekomendacja(faktyBramki, tury)
   log(`/dev-pr: rekomendacja ${rek}`)
+  // Zielona bramka mowi, ze kod przeszedl sprawdzenie. Ryzyko mowi, co boli, gdy mimo to jest zly — operator widzi je w pytaniu o merge.
+  const ryzyko = odczytRyzyka(stan.ryzyko)
+  log(`/dev-pr: ryzyko — ${ryzyko ? ryzyko.obszary.map((o) => o.obszar).join(', ') || 'bez wrazliwych obszarow' : 'NIE POLICZONO'}`)
   if (rek !== 'MERGUJ') {
     const niespelnione = warunki.filter((w) => !w.ok)
-    return { status: 'GOTOWY-DO-DECYZJI', etap: 'merge', rekomendacja: rek, stan: faktyBramki, niespelnione, warunki, informacje, krotkieReview }
+    return { status: 'GOTOWY-DO-DECYZJI', etap: 'merge', rekomendacja: rek, stan: faktyBramki, niespelnione, warunki, informacje, krotkieReview, ryzyko }
   }
   if (!auto) {
     log("/dev-pr: wszystkie warunki merge'a spelnione — merge zostaje decyzja operatora (tryb interaktywny albo --bez-merge)")
-    return { status: 'GOTOWY-DO-MERGE', etap: 'merge', rekomendacja: rek, stan: faktyBramki, warunki, informacje }
+    return { status: 'GOTOWY-DO-MERGE', etap: 'merge', rekomendacja: rek, stan: faktyBramki, warunki, informacje, ryzyko }
   }
   const merge = await agent(
     `Decyzje o merge'u pull requesta zadania "${zadanie}" podjal operator, a warunki bramki zweryfikowal kod orkiestratora
@@ -1501,7 +1519,7 @@ ani \`--admin\`: zwroc zmergowany=false z trescia bledu. Zwroc obiekt zgodny ze 
   )
   if (!merge) return { status: 'BLAD', etap: 'merge', stan, powod: 'Merge zwrocil null — sprawdz stan PR recznie przed ponowieniem.' }
   log(`/dev-pr: merge ${merge.zmergowany ? 'wykonany' : 'NIE wykonany'} — ${merge.detal}`)
-  return { status: merge.zmergowany ? 'ZMERGOWANY' : 'MERGE-NIEUDANY', etap: 'merge', rekomendacja: rek, stan: faktyBramki, merge, warunki, informacje }
+  return { status: merge.zmergowany ? 'ZMERGOWANY' : 'MERGE-NIEUDANY', etap: 'merge', rekomendacja: rek, stan: faktyBramki, merge, warunki, informacje, ryzyko }
 }
 if (etap === 'merge') return etapMerge(auto)
 

@@ -564,6 +564,23 @@ const FIX_RESULT = {
     // Punkt 6 listy testow: numery `nr` findingow z listy fixa, ktorych przebieg nie zamknal — JS liczy z nich naprawione per os reviewera.
     // Poza required: wyniki sprzed punktu 6 i tura poprawkowa (jej lista nie ma numerow).
     zostaly: { type: 'array', items: { type: 'integer' }, description: 'nr findingow z listy, ktore zostaja otwarte: P1 nierozwiazane, P2 do known-issues, OPERATOR; zamkniete jako nieaktualne i przeniesione na reczne nie wchodza' },
+    // Ta sama przyczyna w innych miejscach: bot PR zglaszal w kolejnych plikach i czesciach klase, ktora review raz juz znalazlo.
+    // Poza required: starsze wyniki i tura poprawkowa (naprawia pozycje kontroli, nie findingi).
+    blizniaki: {
+      type: 'array',
+      description: 'po jednym wpisie na finding KOD, dla ktorego szukano tego samego defektu w plikach zadania; takze gdy nic nie znaleziono',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          nr: { type: 'integer', description: 'nr findingu z listy' },
+          wzorzec: { type: 'string', description: 'przyczyna jednym zdaniem i komenda, ktora szukales' },
+          poprawione: { type: 'array', items: { type: 'string' }, description: 'plik:linia innych miejsc z tym samym defektem, naprawionych w tym przebiegu' },
+          pozaZadaniem: { type: 'array', items: { type: 'string' }, description: 'plik:linia miejsc z tym samym defektem w plikach, ktorych zadanie nie zmienialo (tylko wpis w known-issues)' },
+        },
+        required: ['nr', 'wzorzec', 'poprawione', 'pozaZadaniem'],
+      },
+    },
     nierozwiazaneP1: { type: 'integer', description: 'P1 ktorych fix NIE zamknal (krytyczne -> STOP)' },
     nierozwiazaneP2: { type: 'integer', description: 'P2 przeniesione do known-issues (graceful)' },
     // Guard plikow binarnych (run team-os-onboarding-instalatory, 2026-07-26): fix wpisal do
@@ -943,8 +960,18 @@ KOLEJNOSC PRACY (lista zawiera P1 i P2; P3 z tej fazy sa w ${sciezka}/known-issu
 1. NAJPIERW wszystkie P1 (blocking). Kazdy musi zostac zamkniety albo policzony w nierozwiazaneP1.
 2. POTEM wszystkie P2 (important).
 
-MIEJSCE ZMIAN: zmieniasz kod wskazany przez findingi i testy do nich. Zmiana w pliku, ktorego nie wskazuje zaden
-finding, wraca do cofniecia — kontrola fixa porownuje pliki commitow z lista findingow (K-7); pliki w ${sciezka}/ to ksiegowosc.
+MIEJSCE ZMIAN: zmieniasz kod wskazany przez findingi, inne miejsca z tym samym defektem (blok nizej) i testy do nich. Inna zmiana
+w pliku, ktorego nie wskazuje zaden finding, wraca do cofniecia — kontrola fixa porownuje pliki commitow z lista findingow (K-7);
+pliki w ${sciezka}/ to ksiegowosc.
+TA SAMA PRZYCZYNA W INNYCH MIEJSCACH (kazdy finding typu KOD, po jego naprawie): recenzent wskazal jedno miejsce, a ten sam blad
+bywa skopiowany w sasiednich plikach i wraca dopiero od bota PR.
+1. Nazwij przyczyne jednym zdaniem, bez nazwy pliku (np. „odpowiedz API trafia do bazy bez sprawdzenia ksztaltu”).
+2. Szukaj jej w plikach kodu zmienionych przez zadanie: \`git diff --name-only $(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main) -- ':!docs' ':!.claude'\`.
+   Szukasz po wywolaniu albo konstrukcji, ktora byla zrodlem bledu, i kazde trafienie czytasz w kodzie: podobny zapis bez tego bledu zostaje bez zmian.
+3. Miejsce z tym samym bledem naprawiasz w tym samym commicie ta sama metoda, z testem, ktory pada bez poprawki (gdy finding go wymagal).
+4. Miejsce w pliku, ktorego zadanie nie zmienialo, zostawiasz. Dopisujesz je do ${sciezka}/known-issues.md w sekcji "## P3 faza ${numerFazy}"
+   (brak = utworz): \`- 🟡 [P3/<os findingu>] <plik:linia> — ten sam blad co w <plik:linia findingu>: <opis> (kod sprzed zadania)\`.
+Do blizniaki[] wpisujesz kazdy taki finding, takze z pustymi listami: brak wpisu znaczy, ze nie szukales. Miejsc z blizniaki[] nie liczysz w naprawione.
 OPISY I STARE NAZWY (przed commitem, dla kazdej poprawki; kontrola fixa sprawdza to samo listami K-4 i K-5, a pominiecie wraca do tury poprawek):
 - Funkcja albo blok, ktory zmieniles: przeczytaj komentarz nad nim, JSDoc i akapit dokumentacji, ktory go opisuje
   (\`git grep -n '<nazwa funkcji>' -- '*.md'\`), i popraw opis niezgodny z kodem po poprawce.
@@ -1189,7 +1216,7 @@ function testyPrzedPoprawka(findingi, kontrola) {
   return { p1: licz('P1'), p2: licz('P2') }
 }
 
-function kontrolaFixaPrompt(sciezka, numerFazy, commity, findingi, zastrzezone = []) {
+function kontrolaFixaPrompt(sciezka, numerFazy, commity, findingi, zastrzezone = [], blizniaki = []) {
   const doK6 = findingi.filter(wymagaTestuPrzedPoprawka).map((f) => `${f.plik} (${f.severity})`)
   const worktree = `/tmp/kontrola-fixa-faza-${numerFazy}`
   const plikBramek = `/tmp/bramki-fix-${String(sciezka).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}-faza-${numerFazy}.json`
@@ -1204,6 +1231,16 @@ ${JSON.stringify(findingi, null, 2)}
 ${zastrzezone.length ? `
 ZASTRZEZONE DLA OPERATORA (fix celowo tego nie ruszyl; to nie sa pozycje do poprawy, nawet gdy ryzyko jest realne, opisz je tylko w sprawdzono):
 ${JSON.stringify(zastrzezone, null, 2)}
+` : ''}${blizniaki.length ? `
+TEN SAM DEFEKT W INNYCH MIEJSCACH (raport fixa; fix mial zlecone szukanie w plikach zadania):
+${JSON.stringify(blizniaki, null, 2)}
+Dla kazdego miejsca z \`poprawione\` obejrzyj kod sprzed fixa (\`git show <najstarszy>^:<plik>\`): defekt tam byl = zmiana dozwolona i nie jest
+pozycja K-1 ani K-7; defektu nie bylo = pozycja K-7 do cofniecia. Powtorz szukanie z \`wzorzec\` w plikach kodu zadania: miejsce z tym
+samym defektem, ktorego fix nie poprawil ani nie wymienil, to pozycja K-3 z numerem findingu w opisie.
+` : findingi.some((f) => f.typ === 'KOD') ? `
+TEN SAM DEFEKT W INNYCH MIEJSCACH (fix nie podal, czy go szukal): dla kazdego findingu typu KOD szukasz Ty, w plikach kodu zmienionych
+przez zadanie (\`git diff --name-only $(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main) -- ':!docs' ':!.claude'\`).
+Miejsce z tym samym defektem, ktory w kodzie potwierdziles, to pozycja K-3 z numerem findingu w opisie.
 ` : ''}
 Wynik kazdej listy ma pole sprawdzono: co i jaka komenda sprawdziles, takze przy zerze pozycji i gdy warunek listy
 nie zachodzi. Pozycja = {plik: "plik:linia", opis: co commity fixa zmienily albo pominely i co poprawic}. Problemy kodu
@@ -1244,7 +1281,7 @@ node_modules pakietu z testem; Windows: \`ln -s\` kopiuje caly katalog, wiec wor
 czerwonyPrzedPoprawka: czy test padl na kodzie sprzed poprawki}. Czy wpis jest pozycja, liczy orkiestrator.
 K-7: wypisz pliki commitow fixa, ktorych nie wskazuje zaden finding z listy ani test do niego. Zmiana w takim pliku to
 pozycja do cofniecia. Pliki w ${sciezka}/ pomin: checkboxy, zwiniecie "Do poprawy" i known-issues to ksiegowosc zlecona fixowi.
-Pomin tez plik, w ktorym fix zmienil tylko odwolania do nazwy zmienionej przez fix albo opis kodu zmienionego przez fix
+Pomin plik wymieniony w \`poprawione\` bloku TEN SAM DEFEKT, gdy defekt w nim byl. Pomin tez plik, w ktorym fix zmienil tylko odwolania do nazwy zmienionej przez fix albo opis kodu zmienionego przez fix
 (fix robi to sam wg list K-4 i K-5). Kazda inna zmiana w takim pliku zostaje pozycja.
 
 Bramki mechaniczne na plikach fixa (drzewo robocze = stan po fixie):
@@ -1271,7 +1308,8 @@ DO POPRAWY (lista autorytatywna):
 ${JSON.stringify(pozycje, null, 2)}
 
 Zasady wg pola zrodlo:
-- K-1, K-3: cofnij zmiane zachowania, o ktora nie prosil zaden finding, albo napraw defekt wprowadzony przez fix.
+- K-1, K-3: cofnij zmiane zachowania, o ktora nie prosil zaden finding, albo napraw defekt wprowadzony przez fix. K-3 z numerem
+  findingu w opisie = to samo miejsce bledu pominiete przez fix: napraw je tak jak tamten finding, z testem.
 - K-2: dopisz test odmowy — po jednym na wejscie obejscia z opisu; test sprawdza, ze bramka odrzuca zle wejscie.
 - K-4: zaktualizuj odwolania do starej nazwy wskazane w opisie (kod, docs/, CLAUDE.md).
 - K-5: popraw komentarz, JSDoc albo akapit dokumentacji, zeby opisywal kod po fixie.
@@ -2507,8 +2545,16 @@ for (const numerFazy of kolejka) {
       return await stopRun({ ...stopBrakOdpowiedzi(`fix fazy ${numerFazy} zwrocil null`, sciezka), faza: numerFazy, raporty })
     }
     cykle = 1
-    fixInfo = { naprawione: fix.naprawione, nierozwiazaneP2: fix.nierozwiazaneP2, perOs: naprawionePerOs(faza.otwarteFindingi, fix.zostaly) }
+    fixInfo = { naprawione: fix.naprawione, nierozwiazaneP2: fix.nierozwiazaneP2, perOs: naprawionePerOs(faza.otwarteFindingi, fix.zostaly), blizniaki: (fix.blizniaki || []).reduce((n, b) => n + b.poprawione.length, 0) }
     log(`Fix fazy ${numerFazy}: naprawiono ${fix.naprawione}, nierozwiazane P1=${fix.nierozwiazaneP1} P2=${fix.nierozwiazaneP2}, walidacja ${fix.walidacja}`)
+    const blizniaki = Array.isArray(fix.blizniaki) ? fix.blizniaki : []
+    if (blizniaki.length) {
+      const poprawione = blizniaki.flatMap((b) => b.poprawione)
+      const poza = blizniaki.flatMap((b) => b.pozaZadaniem)
+      log(`Fix fazy ${numerFazy}: ten sam blad w innych miejscach — poprawione ${poprawione.length}${poprawione.length ? ` (${poprawione.join(', ')})` : ''}, poza zadaniem ${poza.length}`)
+    } else if (faza.otwarteFindingi.some((f) => f.typ === 'KOD')) {
+      log(`Fix fazy ${numerFazy}: UWAGA — fix nie podal, czy szukal tego samego bledu w innych plikach zadania (blizniaki[] puste)`)
+    }
     if (fix.serwerE2e === 'martwy') {
       srodowiskoE2E = 'martwe'
       log(`Faza ${numerFazy}: serwer E2E nie wstal po padzie (fix) — scenariusze na [Manual], do nastepnej fazy (restart) tester bez przegladarki`)
@@ -2558,7 +2604,7 @@ for (const numerFazy of kolejka) {
     doDecyzjiOperatora = zastrzezoneFixa
     // Zapis od razu po fixie: STOP tury poprawkowej (walidacja FAIL albo nieuruchomiona) nie moze zgubic decyzji z fixa.
     const decyzjeFixaZapisane = await zapiszDecyzje(numerFazy, 'fix', zastrzezoneFixa)
-    const kontrola = await agent(kontrolaFixaPrompt(sciezka, numerFazy, fix.commity, faza.otwarteFindingi, zastrzezoneFixa), { schema: KONTROLA_FIXA, agentType: 'klasa-sceptyk', effort: 'medium', label: `fix:kontrola:faza-${numerFazy}` })
+    const kontrola = await agent(kontrolaFixaPrompt(sciezka, numerFazy, fix.commity, faza.otwarteFindingi, zastrzezoneFixa, blizniaki), { schema: KONTROLA_FIXA, agentType: 'klasa-sceptyk', effort: 'medium', label: `fix:kontrola:faza-${numerFazy}` })
     if (!kontrola) log(`Faza ${numerFazy}: kontrola diffu fixa zwrocila null — faza idzie dalej bez kontroli (best-effort)`)
     const doPoprawki = pozycjeKontroliFixa(kontrola)
     testyPrzed = testyPrzedPoprawka(faza.otwarteFindingi, kontrola)

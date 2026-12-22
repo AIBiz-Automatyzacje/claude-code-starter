@@ -5,15 +5,15 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const UI_PLIK = /\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?)$/i
+export const UI_PLIK = /\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?)$/i
 const UI_KATALOG = /(^|\/)public\//
 const DANE_PLIK = /\.(sql|prisma)$/i
 const DANE_KATALOG = /(^|\/)(supabase|migrations?|prisma|seeds?|db|database)\//i
 // Dane/IO w tresci: HTTP, klient bazy, SQL, pliki, pamiec przegladarki, cache, warstwa zapytan.
 const DANE_TRESC = /\bfetch\(|\baxios\b|\.from\(\s*['"`]|\.rpc\(|supabase|createClient\(|\b(select\b[^;]*\bfrom|insert\s+into|update\s+\w+\s+set|delete\s+from)\b|\b(readFile|writeFile|appendFile|createReadStream|createWriteStream|readdir)\w*\(|localStorage|sessionStorage|indexedDB|\bcache\b|useQuery|useMutation|prisma\.|\bknex\b|\.query\(|XMLHttpRequest|WebSocket/i
 const TYPOWANY_PLIK = /\.(ts|tsx|mts|cts)$/i
-const KOD_PLIK = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py|go|rs)$/i
-const PLIK_TESTU = /\.(test|spec)\.[^./]+$|(^|\/)(__tests__|tests?)\//
+export const KOD_PLIK = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py|go|rs)$/i
+export const PLIK_TESTU = /\.(test|spec)\.[^./]+$|(^|\/)(__tests__|tests?)\//
 const PUSTY_CATCH = /catch\s*(?:\([^)]*\))?\s*\{\s*\}/g
 
 /** @typedef {import('./zmiany.mjs').PlikFazy} PlikFazy */

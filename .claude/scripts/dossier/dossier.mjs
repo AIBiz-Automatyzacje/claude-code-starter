@@ -8,8 +8,8 @@
 // Pliki (sciezki deterministyczne z zadania i fazy — ponowne uruchomienie nadpisuje):
 //   review-diff-<zadanie>-faza-N.diff   pelny diff fazy (limit 300 KB, znacznik uciecia),
 //   review-ctx-<zadanie>-faza-N.md      dossier: zmiany, profil stacku, sygnaly diffu, bramki (ostatni przebieg),
-//                                       sekcja planu fazy, wiersze wymagan, wycinek wiedzy dla plikow fazy, zadania fazy,
-//                                       kontekst designerski.
+//                                       sekcja planu fazy, wiersze wymagan, wycinek wiedzy dla plikow fazy, reguly z przeoczen
+//                                       pasujace do dodanych linii, zadania fazy, kontekst designerski.
 //   Bez --bramki: bramki-<zadanie>-faza-N.json z katalogu wyjscia (domkniecie zapisuje tam wynik bramek), o ile istnieje.
 // Wynik (stdout, JSON) = pole `dossier` w schemacie KONTEKST z dev-docs-review-wf.js:
 //   { diffStat, pliki: [{ plik, czegoDotyczy }], warstwy: { ui, dane, typowanie, nowyModul }, e2eCheckboxy, figmaScreens,
@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 
+import { blokRegul, dobierzReguly, wczytajReguly } from '../przeoczenia/reguly.mjs'
 import { KATALOG_TYMCZASOWY } from '../system/platforma.mjs'
 import { blokBramek } from './bramki-blok.mjs'
 import { profilStacku } from './profil.mjs'
@@ -94,6 +95,7 @@ const tresc = [
   '## Plan techniczny — sekcja fazy', '', zadanie.planFazy, '',
   '## Sledzenie wymagan — wiersze tej fazy', '', zadanie.wymagania, '',
   '## Reguly projektu — wycinek wiedzy dla plikow fazy', '', wiedza.blok, '',
+  '## Reguly z przeoczen (klasy, ktore dotad znajdowal dopiero bot PR)', '', blokRegul(dobierzReguly(dodane, wczytajReguly().reguly)), '',
   '## Zadania fazy', '', zadanie.zadaniaFazy, '',
   '## Designerski kontekst zadania', '', zadanie.designerski, '',
 ].join('\n')
