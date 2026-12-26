@@ -38,7 +38,7 @@ const zielone = (...drzewa) => async (/** @type {string} */ d) => drzewa.include
 
 test('dokument: docs/ bez kodu i pliki .md w korzeniu; regulamin w src i strona dokumentacji to kod', () => {
   for (const p of ['docs/plans/x.md', 'docs/active/z/zrzut.png', 'docs/active/z/stan.json', 'README.md', 'CLAUDE.md']) assert.equal(dokument(p), true, p)
-  for (const p of ['src/tresci/regulamin.md', '.claude/skills/x/SKILL.md', 'docs/app/page.tsx', 'docs/wstep.mdx', 'docs/package.json', 'package.json']) assert.equal(dokument(p), false, p)
+  for (const p of ['src/tresci/regulamin.md', '.claude/skills/x/SKILL.md', 'docs/app/page.tsx', 'docs/wstep.mdx', 'docs/package.json', 'package.json', 'requirements.txt']) assert.equal(dokument(p), false, p)
 })
 
 test('wskazujeDokument: ten plik, katalog nad nim, samo docs; inny dokument i komentarz bez cudzyslowu nie', () => {
@@ -90,6 +90,14 @@ test('dokument razem z kodem, dokument czytany przez aplikacje i zatwierdzony pl
   for (const p of [zKodem, wAplikacji, plan]) {
     assert.equal((await ustalZakres(p.repo, { zdarzenie: 'push', przed: p.przed, zielone: zielone(p.drzewoPrzed) })).tryb, 'pelny')
   }
+})
+
+test('skrypt pomocniczy w docs/ nie wymusza pelnej kontroli; strona dokumentacji z wlasnym package.json tak', async (t) => {
+  const skrypt = { 'docs/przeglad/licz.py': "open('docs/przeglad/dane.md')\n" }
+  const pomocniczy = projekt(t, skrypt, { 'docs/przeglad/dane.md': 'x' })
+  const strona = projekt(t, { ...skrypt, 'docs/package.json': '{}' }, { 'docs/przeglad/dane.md': 'x' })
+  const tryb = async (/** @type {typeof strona} */ p) => (await ustalZakres(p.repo, { zdarzenie: 'push', przed: p.przed, zielone: zielone(p.drzewoPrzed) })).tryb
+  assert.deepEqual([await tryb(pomocniczy), await tryb(strona)], ['dokumenty', 'pelny'])
 })
 
 test('test, ktory czyta dokumenty, biegnie takze przy samej dokumentacji', async (t) => {

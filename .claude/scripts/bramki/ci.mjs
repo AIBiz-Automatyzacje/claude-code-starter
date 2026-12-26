@@ -46,7 +46,7 @@ const CONFIG_RUNNERA = /^(?:vitest|vite|jest)\.config\.(?:[cm]?[jt]s|json)$/
 /** @param {string} plik @returns {boolean} dokumentacja: plik .md w korzeniu albo plik w docs/, ktory nie jest kodem */
 export function dokument(plik) {
   if (plik.startsWith('docs/')) return !KOD_W_DOCS.test(plik)
-  return /^[^/]+\.(?:md|txt)$/i.test(plik)
+  return /^[^/]+\.md$/i.test(plik)
 }
 
 /**
@@ -100,13 +100,15 @@ function opisProjektu(projekt) {
   const skrypt = JSON.parse(readFileSync(join(projekt, 'package.json'), 'utf8')).scripts?.test
   const pliki = git(projekt, ['ls-files', '-z']).split('\0').filter((p) => p && !p.startsWith('.claude/'))
   const testy = pliki.filter((p) => PLIK_TESTU.test(p))
+  // Skrypt pomocniczy w docs/ (np. z przegladu) nie jest czescia aplikacji; strona dokumentacji z wlasnym package.json juz tak.
+  const stronaDocs = pliki.some((p) => /^docs\/(?:.*\/)?package\.json$/.test(p))
   const configi = ['package.json', ...pliki.filter((p) => CONFIG_RUNNERA.test(p))]
   return {
     skrypt: typeof skrypt === 'string' ? skrypt : null,
     runner: typeof skrypt === 'string' ? prostyRunner(skrypt) : null,
     pokrycie: /coverage/.test(skrypt ?? '') || configi.some((p) => POKRYCIE_W_CONFIGU.test(tresc(projekt, p))),
     testy,
-    kod: pliki.filter((p) => PLIK_KODU.test(p) && !PLIK_TESTU.test(p) && !dokument(p)),
+    kod: pliki.filter((p) => PLIK_KODU.test(p) && !PLIK_TESTU.test(p) && (stronaDocs || !p.startsWith('docs/'))),
   }
 }
 

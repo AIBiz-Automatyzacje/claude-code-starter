@@ -14,10 +14,10 @@ agent, więc łapie też zmiany zrobione poza autopilotem.
 Decyduje skrypt `.claude/scripts/bramki/ci.mjs`, więc poprawki zakresu przychodzą z `/sync-template` bez kopiowania pliku CI:
 
 - **Podział testów:** jedna część na 75 plików testów, najwyżej 4. Mały projekt ma jedną. Dzielone są tylko projekty,
-  w których skrypt `test` to samo wywołanie vitest albo jest. Polecenie złożone (`a && b`), inny runner i testy z włączonym
-  pokryciem biegną w całości.
-- **Sama dokumentacja** (`docs/` bez plików kodu oraz pliki `.md` i `.txt` w korzeniu) pomija pełną kontrolę. Biegną tylko
-  testy, które te dokumenty czytają. Gdy dokument czyta sama aplikacja (np. regulamin), kontrola jest pełna.
+  w których skrypt `test` wywołuje sam runner testów z szablonu. Polecenie złożone (`a && b`), inny runner i testy
+  z włączonym pokryciem biegną w całości.
+- **Sama dokumentacja** (`docs/` bez plików kodu oraz pliki `.md` w korzeniu) pomija pełną kontrolę. Biegną tylko testy,
+  które te dokumenty czytają. Gdy dokument czyta sama aplikacja (np. regulamin), kontrola jest pełna.
 - **Po scaleniu** ten sam kod nie jest sprawdzany drugi raz. Zielony przebieg zostawia artefakt z nazwą liczoną z całej
   treści repo, a `main` go szuka. Jedna inna linia w kodzie = pełna kontrola.
 - **W każdej wątpliwości biegnie wszystko:** brak zielonego wyniku z ostatnich 90 dni, błąd GitHuba, nieznana historia.
