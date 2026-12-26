@@ -1,0 +1,176 @@
+# Sprawdzanie poprawek szablonu po prawdziwym zadaniu
+
+Do każdej poprawki są tu dwa pytania: **czy krok się wykonał** i **czy daje to, czego oczekiwaliśmy**. Opis samych zmian jest
+w `2026-12-20-testy-i-orkiestracja-LISTA.md`. Stan na 26.12.2026: poprawki do PR #20 przeszły prawdziwe zadania, poprawki
+z PR #21–#32 jeszcze żadnego.
+
+## Jak sprawdzić
+
+1. **Przed zadaniem** uruchom `/sync-template` i zapisz datę. „Po” liczysz od następnego dnia, bo raport bierze przebiegi po dacie
+   startu. Potem przejdź część A.
+2. **Po zadaniu** uruchom w terminalu projektu raport telemetrii, na tym komputerze, na którym szedł autopilot. W dashboardzie folder `data/` jest poza gitem; w innym
+   projekcie podaj w `--wyj` folder, który też jest w `.gitignore`.
+
+   ```bash
+   node .claude/scripts/telemetria/raport.mjs --od <dzień po synchronizacji> --do <dzisiaj> --projekt <nazwa folderu projektu> --wyj data/telemetria
+   ```
+
+3. **Daj Claude'owi to polecenie** (w sesji, która widzi folder projektu i folder szablonu):
+
+   ```text
+   Sprawdź poprawki szablonu po zadaniu <nazwa zadania> w projekcie <nazwa projektu>. Idź po kolei według
+   docs/plans/2026-12-26-SPRAWDZANIE-POPRAWEK.md z repo szablonu. Raport telemetrii jest w <ścieżka>. Projekt tylko czytaj.
+   Przy każdej poprawce podaj: czy się wykonała (z dowodem), jaka jest liczba teraz i jaka była, i czy to efekt, na który
+   liczyliśmy. Gdy nie da się sprawdzić, napisz dlaczego. Na koniec zaktualizuj kolumnę „Stan” i dopisz wiersz w „Wynikach”.
+   ```
+
+Czy projekt ma już wszystkie poprawki do PR #32, pokaże komenda w folderze szablonu (po `git pull --ff-only`):
+
+```bash
+git merge-base --is-ancestor 108cc59 "$(cat <ścieżka projektu>/.claude/.template-version)" && echo "ma wszystkie" || echo "starsza wersja"
+```
+
+Komunikat „fatal: Not a valid commit name” znaczy, że folder szablonu nie zna tej wersji (projekt mobilny ma inne repo szablonu),
+a nie że wersja jest starsza.
+
+**Zanim wyciągniesz wniosek:**
+
+- Jedno zadanie pokazuje, czy krok działa. Czy daje efekt, widać dopiero po 2–3 zadaniach, bo zadania różnią się wielkością.
+- Wszystkie paczki wchodzą naraz, więc lepszy wynik ogólny nie powie, która pomogła. Dlatego każda ma własną miarę.
+- Podział „przed / po” w sekcji 10 raportu dotyczy zmian z 21.12 (fale budowania). Dla późniejszych poprawek zrób dwa raporty:
+  z datami sprzed synchronizacji i po niej.
+- Brak sekcji w podsumowaniu nie zawsze jest błędem. „Porządki” i „Kontrole, które nie działały” pojawiają się tylko wtedy,
+  gdy jest co pokazać.
+- Gdy autopilot się zatrzymał i ruszył nowym przebiegiem, sekcje „Test przed poprawką”, „Kontrole, które nie działały”
+  i „Niestabilne testy” obejmują tylko fazy z ostatniego przebiegu. Pełne liczby są wtedy w raporcie telemetrii.
+- Liczby z sekcji „przepuszczone do bota” mają sens dopiero po `/dev-pr` z botem.
+
+## Punkt odniesienia: trzy zadania sprzed paczek
+
+Dashboard Akademii, policzone z gita i raportów recenzji. E3 budował szablon z PR #17, faktury i E5 szablon z PR #20.
+
+| Miara | E3 (22.12) | Faktury (23.12) | E5 (25.12) |
+|---|---|---|---|
+| Fazy | 5 | 6 | 6 |
+| Dodane linie: kod / testy | 4,3 tys. / 7,8 tys. | 7,7 tys. / 13,6 tys. | 13,2 tys. / 20,9 tys. |
+| Linie testów na 1000 linii kodu | 1802 | 1770 | 1585 |
+| Uwagi P1 / P2 | 3 / 30 | 1 / 42 | 1 / 54 |
+| Uwagi P1 i P2 na 1000 linii kodu i testów | 2,7 | 2,0 | 1,6 |
+| W tym od recenzenta testów | 17 z 33 (52%) | 24 z 43 (56%) | 22 z 55 (40%) |
+| Uwagi P3 na liście znanych problemów | 34 | 55 | 73 |
+| Czas na 1000 linii kodu i testów | ok. 20 min | ok. 21 min | ok. 16 min (z historii gita, bez odliczania przerw) |
+
+Linie testów na 1000 linii kodu policzysz tak (`<od>` to commit „inicjalizacja planu”, `<do>` to commit „archiwum”):
+
+```bash
+git diff --numstat --no-renames <od> <do> -- '*.ts' '*.tsx' '*.py' '*.css' '*.sql' ':!docs' ':!.claude' \
+  | awk '{if($3~/\.test\.|\.spec\.|(^|\/)(tests?|__tests__)\/|test_/)t+=$1;else k+=$1} END{printf "kod %d, testy %d, testy na 1000 linii kodu %d\n",k,t,1000*t/k}'
+```
+
+Komenda rozpoznaje testy po nazwie pliku, więc pojedyncze pliki może policzyć źle. Do porównania z tabelą to wystarczy, bo tabela
+powstała tak samo.
+
+Starsze liczby, z 45 przebiegów autopilota (9.10–20.12.2026), stoją w tabelach niżej i w samym raporcie jako „odniesienie”.
+Koszty w tych „odniesieniach” i w raportach zapisanych przed PR #20 są zawyżone o 20–35%. Dwa raporty zrobione dziś możesz porównać,
+bo raport przelicza stare przebiegi na nowy cennik.
+
+## A. Przed zadaniem (kilka minut)
+
+| PR | Poprawka | Czy działa: co zrobić i co zobaczysz | Czy daje efekt: było → oczekiwane | Stan |
+|---|---|---|---|---|
+| #20 | Wersja Claude Code w doctorze | `bash .claude/scripts/doctor/doctor.sh`: wiersz „Claude Code” z numerem wersji | Nie dotyczy, to ostrzeżenie | niesprawdzone |
+| #31 | Doctor pokazuje brakujące kontrole | Ta sama komenda: wiersze „brak kontroli: …” z komendą naprawy | Braki: dashboard 5, Vibersi 3, Exam Platform 4 → mniej po każdej naprawie. Porównuj tylko, gdy w wierszu „kontrole jakości” nie ma „nie sprawdzono” | sprawdzone na kopiach projektów |
+| #26 | Limit 360 linii nie obejmuje testów | Doctor: wiersz „bramki domknięcia” ma stan OK. Przy uwadze o limicie 360 linii popraw blok TESTY w `eslint.config`. Przy innej uwadze albo „nie dotyczy” sprawdź ten blok ręcznie, bo doctor o limicie wtedy nie mówi | Nie dotyczy, to warunek dla paczki 3 | niesprawdzone |
+| #24 | Opis projektu dla recenzentów | `node -e "import('./.claude/scripts/dossier/profil.mjs').then((m) => console.log(m.profilStacku('.')))"` wypisuje paczki | Dashboard: „brak package.json” → paczki z `frontend` i `backend`, jeśli mają `package.json` | niesprawdzone |
+| #30 | Kontrola „kopie” | Komenda pod tabelą podaje liczbę grup. Widzi JavaScript i TypeScript, nie widzi Pythona ani SQL | Grupy w kodzie / tylko w testach: Vibersi 16 / 80, dashboard 8 / 30 → nie rosną | sprawdzone na dwóch projektach, bez autopilota |
+| #31 | Kontrola typów naprawdę sprawdza pliki | `node .claude/scripts/bramki/bramki.mjs --baza <commit sprzed zmiany w kodzie klienta> --bez-strykera`: `typecheck` ma `ok` i trwa kilka sekund | Dashboard: zielono w 0,2 s bez sprawdzenia pliku → ok. 8 s | sprawdzone na kopii dashboardu |
+
+Liczba kopii, bez czytania całej listy:
+
+```bash
+node .claude/scripts/bramki/kopie.mjs | node -e "const g=JSON.parse(require('fs').readFileSync(0,'utf8')).grupy,t=/\.(test|spec)\.|(^|\/)(tests?|__tests__)\//;const k=g.filter(x=>x.miejsca.some(m=>!t.test(m.plik))).length;console.log('w kodzie',k,'tylko w testach',g.length-k)"
+```
+
+## B. `/dev-prep` i `/dev-plan`
+
+| PR | Poprawka | Czy działa: gdzie to widać | Czy daje efekt: było → oczekiwane | Stan |
+|---|---|---|---|---|
+| #25 | Kwota przy płatnej usłudze | Linia `Koszt:` z kwotą, linkiem i datą w `docs/operator/<zadanie>-przygotowanie.md` | W dashboardzie nie ma dziś ani jednej takiej linii → jest przy każdej usłudze z płatnym planem. Efekt mały: kwoty bywały podawane już wcześniej | niesprawdzone |
+| #25 | Pytanie przed płatną funkcją | `/dev-plan` pyta, zanim wpisze ją do planu. W trakcie zadania sprawa trafia do „Decyzje operatora” w `known-issues.md` | Vibersi: raz włączona bez pytania; w próbie 2 z 2 napraw → 0 z 2. Oczekiwane: 0 włączonych bez Twojej zgody | niesprawdzone |
+| #25 | Próg powrotu | Sprawa odłożona z powodu małej liczby danych ma w `docs/operator/odlozone.md` etykietę `[etap: próg …]` i miejsce, gdzie sprawdzić liczbę | 0 takich spraw → `/dev-prep` i `/dev-plan` nie pytają o nie przed progiem | niesprawdzone |
+| #31 | Pytanie o kontrolę martwego kodu | `/dev-plan` pyta raz w projekcie bez `knip`. Odmowa: `"kontrolaMartwegoKodu": "nie"` w `.claude/projekt.json` | Zadania szły bez tej kontroli po cichu → świadoma decyzja, jedno pytanie na projekt | niesprawdzone |
+| #19 | Przegląd planu i ocena makiet zawsze na `high` | `grep effort .claude/agents/spojnosc-planu.md .claude/agents/oceniacz-wizualny.md` pokazuje `high` | Brak miary: raport nie pokazuje wysiłku tych dwóch agentów | niemierzalne |
+
+## C. Autopilot
+
+Podsumowanie zadania to `docs/completed/<zadanie>/<zadanie>-podsumowanie.md`. „Raport” to raport telemetrii z kroku 2.
+
+| PR | Poprawka | Czy działa: gdzie to widać | Czy daje efekt: było → oczekiwane | Stan |
+|---|---|---|---|---|
+| #14 | Fale budowania | Raport, 10a: „równolegle N z M faz” | 4 z 99 faz wielojednostkowych → większość. E3: 4 z 5, zysk ok. 14 min z 91 | działa |
+| #19 | Kolizja pliku w fali | Raport, 10a: „jednostki ponowione po kolizji plików” | Kolizja zatrzymywała zadanie → faza idzie dalej. Zero znaczy tylko, że kolizji nie było | nieodczytane (faktury i E5 już ją miały) |
+| #16 | Testy dopisuje builder | Raport, 10b: „testy dopisane przez builderów” | Uwagi P1/P2 o testach na fazę: 4,1 → mniej. E3: 3,4, faktury 4,0, E5 3,7 | działa częściowo: dashboard nie ma Strykera |
+| #16 | Notatki między jednostkami | Raport, 10c: „notatki doręczone N z M”. Niedoręczona wraca do recenzenta, więc nie ginie | 63 uwagi szły do recenzenta zamiast do kolejnej jednostki → prawie wszystkie doręczone. E3: 34 z 34 | działa |
+| #16 | Baza tymczasowa | Raport, 10d: jednostki z bazą lokalną, tymczasową i bez bazy. Potrzebny lokalny Supabase albo paczka PGlite | 24 uwagi o braku bazy na 11 faz → „bez bazy 0”. Samej liczby uwag nie porównuj, bo teraz powstaje najwyżej jedna na fazę | niesprawdzone: sprawdź w Vibersi |
+| #16 | Testy akceptacyjne | Raport, 10e. Potrzebny zestaw zatwierdzony przez Ciebie w terminalu | Brak liczby sprzed zmiany, to nowa kontrola | nieużyte w 3 zadaniach |
+| #17 | Naprawiacz poprawia też opisy i stare nazwy | Raport, 10g | Pozycje K-4 i K-5 na fazę: 1,9 → mniej. E3: 1,0 | działa |
+| #20 | Długie komendy jednym wywołaniem | Osobnego śladu nie ma. Pośrednio: raport, sekcja 5, zatrzymania z powodu braku odpowiedzi | Brak liczby sprzed zmiany | słabo mierzalne |
+| #20 | Koszt według modelu i nowego cennika | Raport, nagłówek sekcji 1: „cache read 0,05” | Koszty zawyżone o 20–35% → według aktualnego cennika | niesprawdzone |
+| #21 | Reguły z przeoczeń bota | `grep -rhoE "\(regula [a-z-]+\)" docs/completed/<zadanie>/review-faza-*.md \| sort \| uniq -c` | Patrz część D: czy bot nadal znajduje błędy z tych klas. W próbie bez wyraźnego efektu | niesprawdzone |
+| #21 | Ten sam błąd w innych miejscach | Log przebiegu w sesji autopilota: „ten sam blad w innych miejscach” (skopiuj go, zanim zamkniesz sesję). Wpis „ten sam blad co w” w `known-issues.md` dotyczy tylko starego kodu, więc jego brak nie jest błędem | W próbie naprawiona kopia 0 z 2 → 2 z 2. W PR: patrz część D | niesprawdzone |
+| #24 | Recenzenci: utrata danych, awarie, indeksy, blokady | Raport, sekcja 4: wiersze `correctness` i `performance`, „przepuszczone do bota” | Próba: 9 z 11 błędów → 10–11 z 11. Liczby na żywo: z raportu za okres sprzed synchronizacji | niesprawdzone |
+| #24 | Usterka sprzed zadania trafia do Ciebie | `known-issues.md`, „Decyzje operatora”: wpisy recenzji o starym kodzie. Brak wpisu może znaczyć, że takiej usterki nie było | Brak liczby sprzed zmiany. Takie usterki znikały bez śladu | niesprawdzone |
+| #26 | Mniej zbędnych testów | Raporty recenzji: uwagi o powtórkach. Usunięte testy: dziennik w `<zadanie>-kontekst.md` i commity naprawy, z powodem „powtorka — zostaje …” (bywa bez polskich znaków) | Linie testów na 1000 linii kodu: 1585–1802 → mniej. Uwagi o testach na fazę: 3,4–4,0 → mniej, ale na początku mogą wzrosnąć, bo recenzent zgłasza nowy rodzaj | niesprawdzone |
+| #30 | Kopie funkcji w fazie | Raport, 10h: „sprawdzone fazy” większe od zera, gdy zadanie zmieniało JavaScript albo TypeScript. Linie „kopia:” w dzienniku (`<zadanie>-kontekst.md`) | Vibersi, na jedną część zadania: 0–21 zgłoszeń, w kodzie aplikacji 0–7 → mniej z zadania na zadanie. Podział na kod i testy tylko z linii „kopia:” | niesprawdzone |
+| #31 | „Kontrole, które nie działały” | Sekcja w podsumowaniu. Dashboard bez `knip` i Strykera powinien ją mieć, gdy zadanie zmienia kod w `frontend/` | Braki były niewidoczne → każdy jest nazwany | niesprawdzone |
+| #31 | Kod używany tylko przez własny test | Raporty recenzji: uwaga o kodzie używanym tylko w testach. Potrzebny `knip` | Brak liczby sprzed zmiany. Dashboard i Exam Platform: po dwa takie miejsca w sprawdzonym pliku | niesprawdzone |
+| #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | niesprawdzone |
+| #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | działa |
+| #10 | Test przed poprawką | Sekcja „Test przed poprawką” w podsumowaniu | Uwagi P2 o poprawności i bezpieczeństwie: E3 2 z 2, faktury 1 z 1, E5 6 z 6. P1: 0 z 3, 1 z 1, 0 z 1. W fakturach liczba może nie obejmować faz sprzed zatrzymania | działa przy P2, przy P1 do obejrzenia |
+
+## D. `/dev-smoke` i `/dev-pr`
+
+| PR | Poprawka | Czy działa: gdzie to widać | Czy daje efekt: było → oczekiwane | Stan |
+|---|---|---|---|---|
+| #22 | Zapis sprawdzenia w commitach smoke'u | Przed `/dev-pr`: `node .claude/scripts/pr/niesprawdzone.mjs`, a potem „Commity bez sprawdzenia” w opisie PR. Licz tylko commity po „archiwum”, bo lista obejmuje też autopilota | 11 poprawek ze smoke'u E3 bez zapisu → 0 | niesprawdzone |
+| #22 | Pełne testy na koniec smoke'u | Ostatni commit sesji smoke'u ma `Sprawdzono:` z typecheckiem, testami i buildem, jeśli po archiwizacji zmienił się kod | Brak liczby sprzed zmiany | niesprawdzone |
+| #15 | Tury `/dev-pr` w workflowie | Uruchom `/dev-pr 3 --bez-merge`; samo `/dev-pr` prowadzi tury po staremu. Raport, 10f: „tury sesji p50” | 58 → wyraźnie mniej | `/dev-pr` przeszedł do merge'a, liczba nieodczytana |
+| #19 | Czekanie na bota i CI do 10 minut | `/dev-pr` wraca z wynikiem bota bez Twojego „sprawdź jeszcze raz” | Brak liczby sprzed zmiany | nieodczytane |
+| #21 | Ryzyko przed merge'em | Sekcja „Ryzyko i cofnięcie” w opisie PR, a w pytaniu o merge jedno lub dwa zdania. „Ryzyka nie policzono” = nie zadziałało | Nie dotyczy. Oceniasz sam, czy pomaga w decyzji | niesprawdzone |
+| #21, #24 | Bot znajduje mniej tego, co przeoczyliśmy | Raport, sekcja 4: „uwagi bota” na 100 plików i „przepuszczone do bota”. W folderze szablonu: `node .claude/scripts/przeoczenia/przeoczenia.mjs zbierz --projekt <ścieżka projektu>`, tylko propozycje z zadań zbudowanych po synchronizacji | Liczby sprzed zmiany: z raportu za okres przed synchronizacją. Przy PR w częściach błąd znany z wcześniejszej części: 24 z 55 uwag → mniej (liczone ręcznie). Niepuste `regulyNaLiscie` to podejrzenie, że błąd przeszedł mimo reguły; czy recenzent ją dostał, pokaże `przeoczenia.mjs dobierz` | niesprawdzone |
+
+## E. CI i nowe projekty
+
+Te poprawki to wzory plików. Istniejący projekt zmieni się dopiero wtedy, gdy je skopiujesz. Dashboard nie użyje wzoru CI wprost
+(`package.json` jest w `frontend/`, a testy serwera w Pythonie).
+
+| PR | Poprawka | Czy działa: co zrobić i co zobaczysz | Czy daje efekt: było → oczekiwane | Stan |
+|---|---|---|---|---|
+| #28 | Kontrole naraz i testy w częściach | Komenda z „Czas i koszt” w `.claude/templates/ci/README.md`. Bierz tylko PR-y z kodem po zmianie, bo same dokumenty zaniżają wynik | Projekt z ok. 300 plikami testów: 12 min 19 s → poniżej 5 min | próba na małym projekcie: 60 s |
+| #28 | Bez powtórki po scaleniu | Po merge'u: `gh run list --workflow ci.yml --limit 3`. Pełna kontrola jest poprawna, gdy `main` ma inną treść niż sprawdzony PR | Pełna kontrola drugi raz → ok. pół minuty na `main` | niesprawdzone |
+| #28 | Sama dokumentacja bez pełnej kontroli | Podsumowanie przebiegu w Actions: „Zakres kontroli: dokumenty”. Pełna kontrola jest poprawna, gdy dokument czyta aplikacja albo kod nie ma jeszcze zielonego wyniku | Vibersi: 27 z 60 ostatnich zmian na `main` to sama dokumentacja → krótka ścieżka | niesprawdzone |
+| #29 | Zapas czasu w testach | `pnpm test`: przy testach znacznik `logika` albo `ekrany` | Vibersi: 6 czerwonych kontroli w 30 dni przez losowe testy → 0–1 w 30 dni po przeniesieniu ustawień | niesprawdzone |
+| #29 | Testy bez prawdziwego `.env` | W konfiguracji testów jest `envDir: false` | Wartość z `.env` widoczna w testach → niewidoczna | sprawdzone na próbnym projekcie |
+| #25 | Sentry nagrywa tylko sesje z błędem | W kodzie projektu `replaysSessionSampleRate: 0`. Projekt z działającym Sentry zmieniasz osobno | Zwykłe sesje zużywały limit nagrań → nie zużywają | niesprawdzone |
+
+PR #27 poprawia tylko test samego szablonu na Windows, w projektach nie ma czego sprawdzać.
+
+## Decyzje, które czekają na te dane
+
+| Kiedy | Decyzja | Skąd dane |
+|---|---|---|
+| ok. 3.01.2027 | Czy testy na koniec odpowiedzi mają blokować | `node .claude/hooks/stop-testy.mjs --podsumowanie` |
+| po 2 zadaniach | Czy kontrola „kopie” ma blokować, osobno dla kodu i dla testów | linie „kopia:” i raport, 10h |
+| po kilku PR-ach z botem | Czy reguły z przeoczeń bota zostają | część D, `przeoczenia.mjs zbierz` |
+| po kilku zadaniach | Czy usunąć zdanie o funkcji wyłączającej indeks (w próbie bez efektu) | uwagi recenzenta wydajności |
+| po ok. 30 fazach | Które osie recenzji zostają (punkt 8 drugiej listy) | raport, sekcja 4 |
+
+## Wyniki
+
+Po każdym sprawdzonym zadaniu dopisz jeden wiersz.
+
+| Data | Zadanie | Szablon | Co wyszło |
+|---|---|---|---|
+| 22.12.2026 | Dashboard, E3 | autopilot PR #17, smoke i `/dev-pr` PR #20 | Zadziałały fale, notatki, kontrola naprawy i `/dev-pr` do merge'a z jedną turą poprawek. Bez Strykera (projekt go nie ma), bazy tymczasowej (SQLite) i testów akceptacyjnych. Na 1000 linii kodu i testów koszt i czas jak w starszym E2 (ok. 2,3–2,4 M jednostek według nowego cennika, ok. 20 min), więc oszczędności nie widać. Recenzja czekała na testera E2E 20 min w fazie 4 i 11 min w fazie 5; zawieszały się wtedy zrzuty ekranu, więc sprawdź, czy to wraca. |
+| 23.12.2026 | Dashboard, faktury | PR #20 | Jedno zatrzymanie przy naprawie w fazie 5, strata ok. 30 min, przyczyna niepotwierdzona. Mniej uwag P1/P2 na 1000 linii niż w E3 (2,0 wobec 2,7), czas bez zmian. Raportu telemetrii nie odczytano. |
+| 25.12.2026 | Dashboard, E5 | PR #20 | Policzone tylko liczby z tabeli odniesienia. Sekcja „Niestabilne testy” zadziałała. Raportu telemetrii nie odczytano. |
