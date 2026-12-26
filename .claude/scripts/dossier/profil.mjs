@@ -83,7 +83,7 @@ function supabase(projekt) {
 
 /** @param {string} projekt @param {string[]} katalogi @returns {string} */
 function typescript(projekt, katalogi) {
-  const konfiguracje = ['', ...katalogi].map((k) => join(k, 'tsconfig.json')).filter((p) => existsSync(join(projekt, p)))
+  const konfiguracje = ['tsconfig.json', ...katalogi.map((k) => `${k}/tsconfig.json`)].filter((p) => existsSync(join(projekt, p)))
   return `TypeScript: ${konfiguracje.join(', ') || 'brak tsconfig.json'}`
 }
 
