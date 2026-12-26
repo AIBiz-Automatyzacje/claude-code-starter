@@ -154,6 +154,22 @@ test('zle argumenty: brak --baza albo baza spoza repo = kod 2 z komunikatem na s
   }
 })
 
+// Wzor CI projektu: Stryker trwa najdluzej, a w CI nikt nie czyta jego listy.
+test('--bez-strykera: Stryker pominiety z powodem, pozostale bramki bez zmian', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/json.test.ts': 'export const t = 1\n', 'src/json.ts': KOD })
+    const pelny = cli(['--baza', baza, '--projekt', repo]).wynik
+    const { kod, wynik } = cli(['--baza', baza, '--bez-strykera', '--projekt', repo])
+    assert.equal(kod, 0)
+    assert.notEqual(pelny.stryker.status, 'pominieta')
+    assert.deepEqual([wynik.stryker.status, wynik.stryker.powod], ['pominieta', 'wylaczona opcja --bez-strykera'])
+    assert.deepEqual(BRAMKI.map((b) => (b === 'stryker' ? '' : wynik[b].status)), BRAMKI.map((b) => (b === 'stryker' ? '' : pelny[b].status)))
+  } finally {
+    usun(repo)
+  }
+})
+
 // Tryb buildera (lista wdrozen 21.12, punkt 2): sam Stryker dla plikow jednostki, zawsze kod 0.
 test('--stryker-pliki: wynik tylko z bramka stryker dla plikow jednostki; bez narzedzia = brak; zle argumenty = kod 2', () => {
   const { repo, baza } = projekt()
