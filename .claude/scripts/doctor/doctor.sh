@@ -223,6 +223,20 @@ sprawdz_bramki() {
   wiersz "$element" "$stan" "$szczegol" "$instalacja"
 }
 
+# Brakujące kontrole jakości (paczka 4): martwy kod, rozmiar strony, testy i czas CI, ochrona main. Bramka bez narzędzia nie
+# blokuje fazy, więc bez tych wierszy nikt nie wie, że kontroli nie ma. Wiersze TSV z brakujace-kontrole.mjs; brak = UWAGA.
+sprawdz_kontrole() {
+  local wynik element stan szczegol instalacja
+  command -v node >/dev/null 2>&1 || return 0
+  if ! wynik="$(node "$KATALOG_DOCTORA/brakujace-kontrole.mjs" "$PROJEKT" 2>&1)"; then
+    wiersz "kontrole jakości" UWAGA "nie odczytano: $(printf '%s\n' "$wynik" | grep -m1 -i error)" "node .claude/scripts/doctor/brakujace-kontrole.mjs ."
+    return
+  fi
+  while IFS=$'\t' read -r element stan szczegol instalacja; do
+    [[ -n "$element" ]] && wiersz "$element" "$stan" "$szczegol" "$instalacja"
+  done <<< "$wynik"
+}
+
 # Runner testów projektu (P22 A1): vitest/jest nie może zbierać testów maszynerii z .claude/** — bez configu z wykluczeniem
 # `npm test` autopilota pada na 113 plikach node:test (live-10-demo). Wiersz TSV z runner-testow.mjs; problem = BRAK.
 sprawdz_runner() {
@@ -406,6 +420,7 @@ fi
 if ma_dockerfile; then narzedzie docker UWAGA "$(instalacja docker)"; else nie_dotyczy docker "brak Dockerfile"; fi
 sprawdz_ustawienia
 sprawdz_bramki
+sprawdz_kontrole
 sprawdz_runner
 sprawdz_zapis_hookow
 sprawdz_advisors

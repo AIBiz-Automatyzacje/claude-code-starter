@@ -138,7 +138,9 @@ autopilota, **UWAGA** nie blokuje.
 
 Każda faza kończy się skryptem bramek zamiast agenta, który „gra lintera”: tsc, ESLint, knip, size-limit, niezmienność
 migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie, kopie funkcji i Stryker na zmienionych liniach.
-Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainstalujesz.
+Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainstalujesz. Czego brakuje, mówi doctor (wiersze
+„brak kontroli” z komendą naprawy: martwy kod, rozmiar strony, ochrona `main`, testy i czas CI), a po zadaniu sekcja
+podsumowania „Kontrole, które nie działały”.
 
 Bramka `kopie` nie wymaga instalacji. Szuka funkcji, która ma w projekcie drugą o tej samej treści, i na razie tylko
 ostrzega: trafienia są w dzienniku zadania. Listę kopii w całym projekcie pokaże `node .claude/scripts/bramki/kopie.mjs`.
@@ -151,6 +153,12 @@ cp .claude/templates/bramki/knip.json .claude/templates/bramki/.size-limit.json 
 pnpm add -D -E $(node -p "Object.entries(require('./.claude/templates/bramki/package.json').devDependencies).map(([n, v]) => n + '@' + v).join(' ')")
 echo '.stryker-tmp/' >> .gitignore
 ```
+
+Next.js: zamiast `.size-limit.json` skopiuj `cp .claude/templates/bramki/size-limit.next.mjs .size-limit.mjs`. Ten wzór mierzy każdą
+stronę osobno. Aplikacja w podkatalogu (np. `frontend/`): konfiguracje i paczki idą do katalogu z jej `package.json`.
+
+Kod, którego używa tylko jego własny test, też liczy się jako martwy. Kontrola nie zatrzymuje fazy, bo funkcja może czekać na
+następną; ocenia go recenzent, który zna plan. Eksport zrobiony celowo dla testu oznacz komentarzem `/** @internal */`.
 
 TypeScript musi być < 6.1 (lista instaluje 5.9.3), bo reguły typowane ESLint i Stryker nie działają z TS 7. W istniejącym
 projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.

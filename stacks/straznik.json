@@ -59,6 +59,7 @@
     { "plik": ".claude/scripts/doctor/doctor.sh", "rodzaj": "staly", "slowa": ["vite"], "linie": ["vitest/jest"], "powod": "runner testów rozpoznawany w obu stackach" },
     { "plik": ".claude/scripts/doctor/doctor.sh", "rodzaj": "staly", "slowa": ["vite", "port-dev"], "linie": ["# Port serwera E2E (P19): 5173"], "powod": "komentarz z historią P19; port bierze adapter E2E" },
     { "plik": ".claude/scripts/doctor/port-e2e.mjs", "rodzaj": "staly", "slowa": ["vite", "port-dev", "pnpm-dev"], "linie": ["PORT_DEV, w webie 5173", "// dev servera Vite) — `pnpm dev`"], "powod": "komentarz z historią P19; port bierze adapter E2E" },
+    { "plik": ".claude/scripts/doctor/brakujace-kontrole.mjs", "rodzaj": "staly", "slowa": ["vite"], "linie": ["const URUCHOMIENIE_TESTOW"], "powod": "rozpoznaje uruchomienie testów w plikach CI niezależnie od runnera" },
     { "plik": ".claude/scripts/doctor/runner-testow.mjs", "rodzaj": "staly", "slowa": ["vite"], "powod": "rozpoznaje runner vitest albo jest i jego config" },
     { "plik": ".claude/scripts/dossier/profil.mjs", "rodzaj": "staly", "slowa": ["vite", "tailwind"], "powod": "profil stacku rozpoznaje paczki wielu stacków (także expo, react-native)" },
     { "plik": ".claude/scripts/bramki/", "rodzaj": "staly", "slowa": ["vite", "size-limit"], "powod": "bramki warunkowe: uruchamiają się tylko, gdy narzędzie jest w projekcie" },
