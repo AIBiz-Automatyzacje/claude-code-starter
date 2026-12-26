@@ -114,7 +114,7 @@ const BUILD_RESULT = {
 }
 
 // Bramki domkniecia (PLAN-POPRAWY P6): kolejnosc i nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs.
-const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
+const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const STATUS_BRAMKI = { type: 'string', enum: ['ok', 'porazka', 'brak', 'blad', 'pominieta'] }
 const WYNIK_BRAMKI = {
   type: 'object',
@@ -124,6 +124,7 @@ const WYNIK_BRAMKI = {
     sekundy: { type: ['number', 'null'] },
     trafienia: { type: 'integer', description: 'liczba trafien' },
     poNaprawie: { type: ['string', 'null'], enum: [...STATUS_BRAMKI.enum, null] },
+    powod: { type: 'string', description: 'przy status albo poNaprawie rownym brak lub blad: pole powod z tego przebiegu 1:1; podsumowanie zadania mowi z niego, ktore kontrole nie dzialaly' },
   },
   required: ['status', 'sekundy', 'trafienia'],
 }
@@ -259,7 +260,14 @@ zmieniajaca lub usuwajaca dane), bezpieczenstwa (uwierzytelnienie, uprawnienia, 
 kwoty); bez pracy wykluczonej w Granicach jednostki nie da sie ukonczyc. Gdy elementu wykluczonego w Granicach zada tylko nizsze
 zrodlo (Podejscie, scenariusz, obecny kod albo wzorzec), a reszte jednostki da sie zrobic bez niego: pomijasz element, dopasowujesz
 scenariusz i wpisujesz wybor do pola decyzje (np. scenariusz chce imienia w mailu, a Granice zabraniaja tekstow spoza makiet →
-mail bez imienia jako decyzja, nie blocked).`
+mail bez imienia jako decyzja, nie blocked).
+Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
+(np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
+zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
+Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
+Platnej funkcji dostawcy nie wlaczasz: robisz rozwiazanie bez oplaty. Gdy funkcji zada zrodlo jednostki, wpisujesz do pola decyzje:
+"<plik:linia> — <zrodlo> chce <funkcja>, platna: <co podnosi rachunek> → wybrano <rozwiazanie bez oplaty>; cofniecie: …". Status blocked
+zwracasz tylko, gdy bez platnej funkcji jednostki nie da sie ukonczyc.`
 
 // Pytanie blokera idzie 1:1 do powodu STOP-u, ktory operator czyta bez kontekstu buildera (punkt 41, aa-exam E3: pytanie po
 // angielsku, bez opcji). Blok doklejany w JS, wiec obowiazuje kazdego buildera kazdego stacku niezaleznie od plannera i pliku roli.
@@ -285,12 +293,17 @@ Review fazy najczesciej zglasza brak testu. Taka uwage obrabia potem czterech ag
 wiec test dopisany teraz jest wielokrotnie tanszy.
 (1) Warunki. Dla kazdego warunku, ktory dodales albo zmieniles w kodzie produkcyjnym jednostki (if, operator warunkowy,
     && albo ||, porownanie z granica, wczesny return, galaz bledu), wskaz test, ktory padnie po usunieciu albo odwroceniu
-    tego warunku. Nie ma takiego testu: dopisujesz go, z konkretnym wejsciem i doslownym wynikiem albo obserwowalnym skutkiem.
+    tego warunku. Szukasz go we wszystkich plikach testow repo, nie tylko w swoich. Nie ma takiego testu: rozszerzasz istniejacy
+    plik testow tego modulu, a nowy zakladasz tylko, gdy modul go nie ma. Dajesz konkretne wejscie i doslowny wynik albo
+    obserwowalny skutek. Warunku, ktory pilnuje juz inny test, nie sprawdzasz drugi raz.
+    Liczy sie tylko test, ktory biegnie w zwyklym zestawie (nie akceptacyjny, nie E2E, nie pominiety). Plik testow spoza pola
+    Pliki mozesz rozszerzyc i wpisujesz go do pola pliki: tuz przed zapisem czytasz go od nowa i dopisujesz tylko swoj przypadek,
+    bo druga jednostka fali moze zmieniac ten sam plik.
 (2) Mutanty. \`node .claude/scripts/bramki/bramki.mjs --stryker-pliki ${lista} --baza ${baza}\`
     Komenda czeka w kolejce na innych builderow i moze przekroczyc 10 minut, wiec idzie w tle (regula tla z bloku DLUGIE KOMENDY).
     Wynik (JSON): {stryker: {status, trafienia: [{plik, linia, regula, opis}], powod?}}.
     - status ok z trafieniami: kazde trafienie to zmiana kodu, ktorej nie zauwazyl zaden test (regula = rodzaj zmiany,
-      opis = co wstawiono). Dopisujesz albo wzmacniasz test, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
+      opis = co wstawiono). Wzmacniasz istniejacy test albo dopisujesz przypadek, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
     - status brak, pominieta albo blad: narzedzia nie instalujesz i nie naprawiasz, idziesz dalej.
 (3) Jedna runda. Po dopisaniu testow uruchamiasz testy jednostki i konczysz: komendy z punktu (2) nie powtarzasz, kodu
     produkcyjnego dla wyniku mutantow nie zmieniasz, asercji nie oslabiasz.
@@ -855,7 +868,8 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    istniejace testy przechodza, nowe testy pokrywaja happy path + error case, checkboxy "Test:" napisane i przechodza,
    importy nie lamia modulow, build (krok build wg .claude/stack/walidacja.md) przechodzi. Komendy z package.json.
    Checkbox "Test:" tej fazy bez napisanego testu — napisz ten test przed zamknieciem fazy ("Test: [E2E]" pomijasz,
-   patrz punkt 2). Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
+   patrz punkt 2). Istniejacy test, ktory sprawdza ten scenariusz, zalicza checkbox: podajesz jego plik i nazwe, nowego nie piszesz.
+   Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
    UWAGA: jesli ktorykolwiek builder raportowal dodanie zaleznosci — pierwszy bieg testow jest ZIMNY (procedura tla z bloku).
 1a. BRAMKI MECHANICZNE (po punkcie 1, przed commitem — skrypt czyta drzewo robocze):
    \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
@@ -880,15 +894,24 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      W \`decyzjeDomkniecia\` wymieniasz kazdy tekst dopisany do tej listy od bazy fazy (\`git diff ${baza} -- .claude/projekt.json\`,
      takze przez poprzednie, przerwane podejscie), ktorego nie ma w sekcji decyzji pliku ${sciezka}/known-issues.md.
    - Po naprawie uruchom bramki jeszcze raz ta sama komenda. Porazka w drugim przebiegu: status=partial, w problem nazwa bramki i trafienia.
-   - blad: narzedzie padlo — powod do odchylen, narzedzia nie naprawiasz. brak, pominieta: nic nie robisz.
+   - blad: narzedzie padlo — powod do odchylen, narzedzia nie naprawiasz. brak: projekt nie ma tej kontroli, narzedzia nie
+     instalujesz; powod trafia do pola bramki, a stamtad do podsumowania zadania. pominieta: nic nie robisz.
    - Pole bramki: dla kazdej bramki z PIERWSZEGO przebiegu {status, sekundy, trafienia: liczba trafien}, poNaprawie =
-     status z drugiego przebiegu (null, gdy drugiego nie bylo).
-   - ostrzezenia bramki eslint i trafienia bramki stryker zostawiasz bez naprawy — review fazy dostaje
-     je w dossier (punkt 6).
+     status z drugiego przebiegu (null, gdy drugiego nie bylo); przy statusie brak albo blad
+     w ktorymkolwiek przebiegu takze powod 1:1 z wyniku tego przebiegu.
+   - ostrzezenia bramek eslint i knip oraz trafienia bramki stryker zostawiasz bez naprawy — review fazy dostaje
+     je w dossier (punkt 6). Ostrzezenie knipa to kod uzywany tylko przez testy: moze czekac na dalsza faze, wiec go nie usuwasz.
    - ostrzezenia bramki stack to stan sprzed fazy (np. paczki z rozjazdem wersji, ktorych faza nie zmienila): nie naprawiasz
      ich i nie zmieniasz przez nie zaleznosci — przepisz je do odchylen z komenda naprawy dla operatora.
-   - Kazde trafienie bramki testyUsuniete przepisz do pola testyUsuniete z uzasadnieniem (funkcja usunieta w tej fazie
-     albo nowa nazwa testu). Test usuniety bez usuniecia testowanej funkcji przywroc.
+   - Kazde trafienie bramki testyUsuniete przepisz do pola testyUsuniete z uzasadnieniem: funkcja usunieta w tej fazie, nowa
+     nazwa testu, test niefalsyfikowalny, test, ze usunieta rzecz nie wrocila (poza odmowa dostepu, sekretami i danymi osobowymi),
+     test samego wygladu albo powtorka: "powtorka — zostaje <plik>: <nazwa testu>". Przy powtorce otwierasz test, ktory zostaje: ma
+     sprawdzac te sama galaz i ten sam skutek, a Ty nie umiesz wskazac zmiany kodu, po ktorej padlby tylko usuniety test. Test bez
+     takiego uzasadnienia przywroc. Bramka nie widzi usunietych wierszy tabel przypadkow: przejrzyj je w \`git diff\`.
+   - Trafienie bramki kopie to funkcja fazy, ktora ma w projekcie druga funkcje o tej samej tresci. Bramka na razie tylko
+     ostrzega: kodu przez nia nie zmieniasz. Kazde trafienie wpisz do \`## Dziennik\` (punkt 3) jako osobna linie
+     "kopia: <plik>:<linia> — <opis>", chyba ze ta linia juz tam jest po przerwanym domknieciu: plik wyniku
+     bramek znika, a operator z tych linii oceni, czy bramka ma blokowac.
    - Na koniec \`node .claude/scripts/bramki/bramki.mjs --dopisz-sume\` — dopisuje nowe migracje do supabase/migrations.sum
      (plik commitujesz razem z migracjami).
 1b. AUDYT ERROR-HANDLINGU (przed commitem — hooki sesyjne nie widza zmian commitowanych przez workflow):

@@ -43,6 +43,8 @@ test('blok mowi o jednej rundzie, o narzedziu, ktorego nie ma, i o polu wyniku',
   const blok = String(prompty.get('build:IU-1')).split('=== TESTY JEDNOSTKI PRZED ODDANIEM')[1].split('=== KONIEC BLOKU TESTOW JEDNOSTKI ===')[0]
   assert.match(blok, /komendy z punktu \(2\) nie powtarzasz/)
   assert.match(blok, /asercji nie oslabiasz/)
+  assert.match(blok, /we wszystkich plikach testow repo[\s\S]*rozszerzasz istniejacy\s+plik testow tego modulu/)
+  assert.match(blok, /pilnuje juz inny test, nie sprawdzasz drugi raz/)
   assert.match(blok, /status brak, pominieta albo blad: narzedzia nie instalujesz i nie naprawiasz/)
   assert.match(blok, /W polu testyJednostki zwracasz/)
   assert.match(blok, /nie wpisujesz do doPodjecia/, 'pozostale mutanty nie wracaja jako uwagi buildera')

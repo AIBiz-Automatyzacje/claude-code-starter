@@ -49,7 +49,7 @@ wypisuje operatorowi jako niesprawdzone. To inna linia niż `Sprawdzone: <sha>` 
 
 Pozycje sekcji „Decyzje przed PR” pokazujesz po jednej, narzędziem `AskUserQuestion`. Przed pytaniem przeczytaj kod pod
 `plik:linia` i napisz prostym językiem: o co chodzi, co użytkownik aplikacji widzi dziś, co zobaczy po każdej opcji, Twoja
-rekomendacja i dlaczego. Pytanie ma trzy wyjścia (pierwsze to rekomendacja z dopiskiem „(Recommended)”):
+rekomendacja i dlaczego. Przy opcji, która włącza płatną funkcję dostawcy, podajesz też, co podnosi rachunek, i opcję bez opłaty. Pytanie ma trzy wyjścia (pierwsze to rekomendacja z dopiskiem „(Recommended)”):
 
 - **Popraw** — zmiana kodu od razu, z testem, który bez zmiany pada. Jeden commit na decyzję, jawnymi ścieżkami:
   `fix(<zadanie>): decyzja D<n> — <co zmienione>`. Przy zmianie widocznej na ekranie sprawdź ją narzędziem sesji.
@@ -62,6 +62,12 @@ rekomendacja i dlaczego. Pytanie ma trzy wyjścia (pierwsze to rekomendacja z do
   `- [ ] [etap: <etykieta>] <zadanie> D<n>: <pytanie> — \`<plik:linia>\` (smoke <YYYY-MM-DD>)`. Etykieta to etap, do którego
   operator odkłada sprawę; nie podał go → „następny etap”. Pozycję odhacza (`[x]` z numerem commitu) sesja, która sprawę
   później wykona; plik czytają `/dev-prep` i bramka gotowości planu.
+
+**Próg powrotu.** Gdy powodem „Zostaw jak jest” albo „Odłóż” jest dzisiejsza mała liczba danych („planów jest 80, więc lista
+działa szybko”), sprawa wraca przy liczbie, nie przy etapie. Dopisujesz ją do `docs/operator/odlozone.md` wzorem z „Odłóż”, z etykietą
+`próg <liczba> <czego>` (np. `[etap: próg 1500 planów]`), a przed `(smoke …)` podajesz, gdzie tę liczbę sprawdzić:
+`; liczba: <ekran, panel albo polecenie bez sekretów>`. Przy „Zostaw jak jest” robisz to oprócz linii w pliku decyzji. Próg podajesz
+w pytaniu: z pomiaru albo z opisu uwagi, a gdy żadnego nie ma, jako własny szacunek z kodu, nazwany szacunkiem. Operator może podać inny.
 
 **Opcje z pozycji.** Pozycja smoke'u ma 2–3 opcje ze skutkiem dla użytkownika (pisze je archiwizacja; jedna to zawsze „zostaw
 jak jest”). Każdy wariant zmiany pokazujesz jako osobną odpowiedź „Popraw: <wariant>”, do tego „Zostaw jak jest” i „Odłóż”.
@@ -79,6 +85,9 @@ albo usterka, którą zgłosił, a żaden recenzent jej nie rozliczył. Sprawdze
 tylko o to, co zostało. Gdy nic nie zostało, nie pytasz: w obu śladach niżej wpisujesz `sprawdzone: <co widać>`. Pozycję z dopiskiem
 „(po deployu)” zostawiasz otwartą do trybu po wdrożeniu; tam też zapisujesz oba ślady, bo wiersz bez `ROZSTRZYGNIĘTA` wraca
 w `/dev-prep` następnego etapu.
+
+**Porządki** (wiersz ze znacznikiem `[DECYZJA · faza N · porządki]`): plan wymaga kodu, którego nic nie używa, albo automat nie
+sprawdził lub nie umiał cofnąć commita z porządków. Zanim zapytasz, sprawdź w kodzie i w planie, czego użytkownik przez to nie dostaje, i podaj to w pytaniu.
 
 Po każdej decyzji zapisz ślad w dwóch miejscach:
 - plik smoke'u: linia `- [ ] D<n> …` → `- [x] D<n> … → <poprawione w <sha 12 znaków> | zostaw jak jest | odłożone | sprawdzone: <co widać>>`;
@@ -126,7 +135,7 @@ Pozostałe pozycje smoke'u przechodzisz po kolei, sam, narzędziem sesji z `refe
 2. Zgodne → odhacz w pliku `[x]` i dopisz krótko, co widać (`→ OK: <jedno zdanie>`).
 3. Niezgodne → usterka: odtwórz ją, napraw z testem, który bez poprawki pada, commit jawnymi ścieżkami
    `fix(<zadanie>): <co naprawione> (smoke)`, sprawdź pozycję jeszcze raz i odhacz z dopiskiem `→ poprawione w <sha>`.
-   Usterki, której nie umiesz naprawić bez decyzji o zakresie, nie zgadujesz: zapytaj operatora z trzema wyjściami jak w sekcji 1.
+   Usterki, której nie umiesz naprawić bez decyzji o zakresie albo bez włączenia płatnej funkcji dostawcy, nie zgadujesz: zapytaj operatora z trzema wyjściami jak w sekcji 1.
    Usterkę odłożoną przez operatora zapisujesz w `docs/operator/odlozone.md` jak decyzję, z numerem `U<n>` (kolejna usterka
    tej sesji) zamiast `D<n>`: `- [ ] [etap: <etykieta>] <zadanie> U<n>: <opis usterki> — \`<plik:linia>\` (smoke <YYYY-MM-DD>)`.
 4. Pozycja z wyjątku dla człowieka → zatrzymaj się i prowadź operatora krok po kroku: co otworzyć, gdzie kliknąć, czego się

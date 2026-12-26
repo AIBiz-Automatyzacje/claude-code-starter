@@ -14,7 +14,7 @@ Mechanizmy stacku do reguł z `.claude/rules/coding-rules.md`; sekcje mają te s
 
 ## Organizacja kodu
 
-- Testy leżą obok plików źródłowych.
+- Testy leżą obok plików źródłowych. Wspólny folder przygotowania testów (atrapy, przykładowe dane, renderowanie z providerami) to `src/test/`, a gdy projekt ma już inny, to ten istniejący.
 
 ## Zależności
 

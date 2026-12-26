@@ -4,8 +4,8 @@
 // -> faza z defektami (kazda bramka z wlasciwa regula) -> naprawa -> faza czysta, drzewo bez smieci, czas w budzecie.
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, readFileSync, symlinkSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, readFileSync, symlinkSync, unlinkSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
@@ -245,6 +245,36 @@ describe('atrapy dobre', () => {
   }
 })
 
+// Paczka 3 z audytow (26.12.2026): prog 360 linii konczyl sie drugim plikiem testow z kopia przygotowania, a testy klas odstepow
+// i kolorow padaly przy kazdej zmianie wygladu.
+test('eslint.config.ts: dlugi plik testow bez uwagi; asercja wygladu = ostrzezenie, zwykle klasy i teksty bez uwagi', () => {
+  const repo = projekt()
+  try {
+    const naglowek = "import { expect, it } from 'vitest'\n\nconst el = { className: 'x' }\n\n"
+    const testy = (/** @type {string[]} */ asercje) => naglowek + asercje.map((a, i) => `it('t${i}', () => {\n  ${a}\n})\n`).join('')
+    const wyglad = [
+      "expect(el).toHaveClass('gap-3.5', 'md:gap-3')", "expect(el.className).toContain('text-red-600')", "expect(el).toHaveClass('flex bg-marka/10')",
+      "expect(el).not.toHaveClass('-mt-2')", "expect(el).toHaveClass('border-[#fff]')", "expect(el).toHaveStyle({ backgroundColor: 'red' })",
+      "expect(el.className).toBe('p-4 flex')", "expect(el.className).toMatch(/text-red-600/)", "expect(el).toHaveClass('w-full')",
+    ]
+    const zwykle = [
+      "expect(el).toHaveClass('sr-only', 'text-sm', 'border-b', 'flex')", "expect(el.className).toContain('to-do')", "expect('Suma: 12-5 zł').toContain('12-5')",
+      "expect(el).toHaveStyle({ display: 'none' })", "expect('text').toMatch('text')",
+      "expect('text-plain; bg-image.png').toContain('text-plain')", "expect('p-1').toBe('p-1')",
+    ]
+    zapisz(repo, {
+      'src/dlugi.test.ts': testy(Array.from({ length: 150 }, (_, i) => `expect(${i}).toBe(${i})`)),
+      'src/wyglad.test.ts': testy(wyglad),
+      'src/zwykle.test.ts': testy(zwykle),
+    })
+    const bezTypow = (/** @type {{ regula: string | null }[]} */ uwagi) => uwagi.filter((u) => !u.regula?.startsWith('@typescript-eslint/'))
+    assert.deepEqual(bezTypow(lint(repo, ['src/dlugi.test.ts', 'src/zwykle.test.ts'])), [])
+    assert.deepEqual(bezTypow(lint(repo, ['src/wyglad.test.ts'])), Array.from({ length: wyglad.length + 1 }, () => ({ regula: 'no-restricted-syntax', poziom: OSTRZEZENIE })))
+  } finally {
+    usun(repo)
+  }
+})
+
 // Projekt sprawdza typy plikow konfiguracji (`include` z `*.config.ts`, vibersi) — szablon ESLint musi przejsc tsc.
 // Typy Node z korzenia szablonu: pakiet bramek ich nie instaluje, a projekt Vite ma je zawsze.
 test('eslint.config.ts z szablonu przechodzi tsc (projekt z *.config.ts w include)', () => {
@@ -259,6 +289,34 @@ test('eslint.config.ts z szablonu przechodzi tsc (projekt z *.config.ts w includ
     })
     const p = spawnSync(...polecenie(join(repo, 'node_modules', '.bin', 'tsc'), ['-p', 'tsconfig.konfiguracja.json']), { cwd: repo, encoding: 'utf8' })
     assert.equal(p.status, 0, p.stdout + p.stderr)
+  } finally {
+    usun(repo)
+  }
+})
+
+// Next.js: nazwy plikow w .next/ sa losowe, wiec wzor z Vite nic by nie zmierzyl (egzamin nie mial zadnego limitu).
+test('size-limit.next.mjs: kazda strona osobno ze swoim limitem; bez listy stron suma calego JS', () => {
+  const repo = projekt()
+  try {
+    unlinkSync(join(repo, '.size-limit.json'))
+    copyFileSync(join(BRAMKI, 'size-limit.next.mjs'), join(repo, '.size-limit.mjs'))
+    // Dane, ktorych brotli nie sciska: 1 kB zrodla = ok. 1 kB wyniku.
+    const js = (/** @type {number} */ kB) => randomBytes(kB * 1000).toString('latin1')
+    const chunk = (/** @type {string} */ nazwa) => `.next/static/chunks/${nazwa}.js`
+    zapisz(repo, {
+      [chunk('wspolny')]: js(100), [chunk('edytor')]: js(250), [chunk('lekki')]: js(5),
+      '.next/diagnostics/route-bundle-stats.json': JSON.stringify([
+        { route: '/', firstLoadChunkPaths: [chunk('wspolny'), chunk('lekki')] },
+        { route: '/proba/[id]', firstLoadChunkPaths: [chunk('wspolny'), chunk('edytor')] },
+      ]),
+    })
+    const zmierz = () => {
+      const p = spawnSync(...polecenie(join(repo, 'node_modules', '.bin', 'size-limit'), ['--json']), { cwd: repo, encoding: 'utf8' })
+      return JSON.parse(p.stdout).map((/** @type {{ name: string, passed: boolean }} */ s) => [s.name, s.passed])
+    }
+    assert.deepEqual(zmierz(), [['strona /', true], ['strona /proba/[id]', false]])
+    unlinkSync(join(repo, '.next/diagnostics/route-bundle-stats.json'))
+    assert.deepEqual(zmierz().map((/** @type {[string, boolean]} */ s) => s[0]), ['cały JS aplikacji'])
   } finally {
     usun(repo)
   }

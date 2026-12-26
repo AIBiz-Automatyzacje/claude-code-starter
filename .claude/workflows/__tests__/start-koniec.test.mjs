@@ -293,6 +293,14 @@ test('instrukcja commita: temat w pierwszym -m, stopka tylko w drugim -m (git ws
   const tekst = A.instrukcjaCommita("docs(zadanie-x): stan pipeline'u po STOP (faza 2)")
   assert.ok(tekst.includes('git commit -m "docs(zadanie-x): stan pipeline\'u po STOP (faza 2)"'))
   assert.match(tekst, /drugim `-m`/)
+  assert.match(A.instrukcjaCommita('docs(x): stan', 'docs/active/x/'), /git commit -m "docs\(x\): stan" -- docs\/active\/x\/`[\s\S]*drugim `-m`, przed `--`/, 'cudze zmiany z indeksu nie wchodza do commita')
+})
+
+test('niezacommitowane zmiany przy gotowych fazach: naprawa mowi tez, jak cofnac przerwane porzadki', () => {
+  const zmiany = [' M src/a.ts']
+  const gotowe = [{ numer: 1, execute: 'done', review: 'done', fix: 'done' }]
+  assert.match(A.decyzjaWejscia(ZADANIE, { ...CZYSTO, zmiany }, gotowe, null).stop.naprawa, /porzadki\.mjs domknij --zadanie \S+ --od-nowa/)
+  assert.doesNotMatch(A.decyzjaWejscia(ZADANIE, { ...CZYSTO, zmiany }, FAZY_NOWE, null).stop.naprawa, /porzadki/)
 })
 
 // ── Archiwizacja (dev-docs-complete-wf) ───────────────────────────────────

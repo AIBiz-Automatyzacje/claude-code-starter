@@ -1,0 +1,8 @@
+{
+  "name": "sprawdziany-backend",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": { "test": "node --test \"src/**/*.test.ts\"" },
+  "dependencies": { "@supabase/auth-js": "2.86.0", "pg": "8.16.3" }
+}

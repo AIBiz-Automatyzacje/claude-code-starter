@@ -123,7 +123,7 @@ test('dossier: plik z sekcjami w stalej kolejnosci, wycinki fazy doslownie, bram
     const wrappery = [
       'Zmiany fazy', 'Profil stacku', 'Sygnaly diffu (pre-skan: miejsca, nie findingi)', 'Bramki domkniecia (ostatni przebieg)',
       'Plan techniczny — sekcja fazy', 'Sledzenie wymagan — wiersze tej fazy', 'Reguly projektu — wycinek wiedzy dla plikow fazy',
-      'Reguly z przeoczen (klasy, ktore dotad znajdowal dopiero bot PR)', 'Zadania fazy', 'Designerski kontekst zadania',
+      'Reguly z przeoczen (klasy, ktore przeszly przez wczesniejsze review)', 'Zadania fazy', 'Designerski kontekst zadania',
     ].map((s) => tresc.indexOf(`\n## ${s}\n`))
     assert.ok(wrappery.every((i, k) => i !== -1 && (k === 0 || i > wrappery[k - 1])), `kolejnosc sekcji: ${wrappery.join(', ')}`)
     assert.match(tresc, /^# Dossier fazy 1 — docs\/active\/oferty$/m)

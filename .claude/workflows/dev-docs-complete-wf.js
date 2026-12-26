@@ -247,11 +247,14 @@ Zbierz WYLACZNIE to, czego automat nie sprawdzil:
    naprawa po decyzji zmienia kod, ktory operator sprawdza w dalszych sekcjach. Dla kazdego wiersza przeczytaj kod pod plik:linia
    i zapisz pozycje wg ukladu ze skilla: pytanie jednym zdaniem po polsku, miejsce (plik:linia), 2–3 opcje ze skutkiem dla uzytkownika
    na ekranie (jedna z opcji to zawsze „zostaw jak jest”) i czesc PR, w ktorej lezy plik (tabela czesci; zadanie bez czesci: bez tego pola).
+   Opcja, ktora wlacza platna funkcje dostawcy, ma w tresci „płatne: <co podnosi rachunek>”, a obok stoi opcja bez oplaty, jezeli wiersz ja podaje.
    Wiersz ze znacznikiem "autopilot" to wybor, ktory builder juz wprowadzil przy sprzecznosci zrodel planu (punkt 41): opcja
    „zostaw jak jest” opisuje ten wybor (co uzytkownik widzi dzis), druga opcja — zrodlo, ktore przegralo (np. tekst ze scenariusza).
    Wiersz ze znacznikiem "uwaga buildera" to uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl; bez plik:linia na poczatku
    miejsce i pytanie ustalasz z jej tresci i z sekcji "## Dziennik" pliku kontekstu. Pytanie zaczynajace sie od „Po wdrożeniu:” daje pozycje
    z dopiskiem „(po deployu)” na koncu linii.
+   Wiersz ze znacznikiem "porządki" to kod, ktorego wymaga plan, a nic go nie uzywa (opcje: podlaczyc albo usunac), albo commit z porzadkow,
+   ktorego automat nie sprawdzil lub nie umial cofnac (opcje: cofnac \`git revert\` albo zostawic).
    Skutku, ktorego nie da sie ustalic z kodu, nie zgadujesz: piszesz „skutek do ustalenia” i co sprawdzic. Wiersza nie pomijasz,
    nie laczysz z innym i nie przenosisz do „Znanych problemow”; liczbe pozycji zwracasz w polu decyzje.
 

@@ -19,6 +19,17 @@ const TESTY = ['**/*.{test,spec}.{ts,tsx}', '**/__tests__/**/*.{ts,tsx}']
 // Warstwa prezentacji: klient bazy i auth tylko przez hook albo modul z src/lib (bez wyjatku dla ekranow logowania).
 const PREZENTACJA = ['src/app/**', 'app/**', 'src/components/**', 'components/**', 'src/screens/**', 'src/features/**/components/**']
 
+// Klasy i style odstepow, rozmiarow i kolorow w asercji testu (coding-rules, sekcja Testowanie): 1 473 linie takich testow w trzech
+// projektach padaly przy kazdej zmianie wygladu. Ostrzezenie, nie blokada: wyglad zalezny od danych jest dozwolony, a tego lint nie widzi.
+const KLASA_WYGLADU = String.raw`(?:^|[\s:])-?(?:(?:[mp][trblxyse]?|gap(?:-[xy])?|space-[xy]|(?:min-|max-)?[wh]|size)-(?:full\b|screen\b|auto\b|fit\b|\d|\[|px\b)|(?:bg|fill|stroke|ring|divide|decoration)-[a-z\[]|text-(?!xs\b|sm\b|base\b|lg\b|xl\b|left\b|center\b|right\b|justify\b|start\b|end\b|wrap\b|nowrap\b|balance\b|pretty\b|ellipsis\b|clip\b)[a-z\[]|border-(?![trblxyse]\b|solid\b|dashed\b|dotted\b|none\b|collapse\b|separate\b)[a-z\[])`
+const STYL_WYGLADU = String.raw`^(?:margin|padding|gap|rowGap|columnGap|width|height|color|backgroundColor|borderColor)`
+const WYGLAD_W_TESCIE = [
+  `CallExpression[callee.property.name='toHaveClass'] :matches(Literal[value=/${KLASA_WYGLADU}/], TemplateElement[value.raw=/${KLASA_WYGLADU}/])`,
+  // Inne asercje tylko na className/classList/'class': ten sam ksztalt maja zwykle teksty ('text-plain', 'bg-image.png').
+  `CallExpression[callee.property.name=/^(?:toContain|toMatch|toBe|toEqual)$/]:has(.callee :matches(Identifier[name=/^class(?:Name|List)$/], Literal[value='class'])) > :matches(Literal[value=/${KLASA_WYGLADU}/], Literal[regex.pattern=/${KLASA_WYGLADU}/])`,
+  `CallExpression[callee.property.name='toHaveStyle'] Property[key.name=/${STYL_WYGLADU}/]`,
+].map((selector) => ({ selector, message: 'Test przepisuje wyglad z kodu. Usun asercje, chyba ze wyglad zalezy od danych (np. czerwona etykieta po terminie).' }))
+
 /** Reguly z zestawu typescript-eslint z wymuszonym poziomem; reguly wylaczone zostaja wylaczone. */
 function zPoziomem(zestaw: typeof tseslint.configs.recommendedTypeChecked, poziom: 'error' | 'warn', pomin: Set<string>): Linter.RulesRecord {
   const wynik: Linter.RulesRecord = {}
@@ -157,8 +168,10 @@ export default defineConfig(
     files: TESTY,
     plugins: { jest, lokalne: { rules: { 'atrapa-z-argumentami': atrapaZArgumentami } } },
     rules: {
-      // Opis testu (describe) przekracza 60 linii z natury; rozmiar pliku testow nadal liczony.
+      // Opis testu (describe) przekracza 60 linii z natury. Prog pliku konczyl sie drugim plikiem z kopia calego przygotowania.
       'max-lines-per-function': 'off',
+      'max-lines': 'off',
+      'no-restricted-syntax': ['warn', ...WYGLAD_W_TESCIE],
       'no-console': 'off',
       // Slabe asercje: test bez expect, expect w warunku, toHaveBeenCalled bez argumentow, expect poza testem.
       'jest/expect-expect': ['error', { assertFunctionNames: ['expect'] }],

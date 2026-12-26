@@ -54,7 +54,7 @@ Całość jest zestrojona pod stack **React 19 + TypeScript + Supabase + Vite + 
    (PR, CI, krótkie review zmian po archiwizacji, merge).
    Opis PR i pytanie o merge mówią, co wrażliwego zmienia PR (migracje, logowanie, płatności, reguły sprawdzania) i jak to cofnąć.
 
-**Recenzja uczy się na przeoczeniach.** Klasy błędów, które bot znalazł po naszym review co najmniej w dwóch PR-ach, są
+**Recenzja uczy się na przeoczeniach.** Klasy błędów, które przeszły przez nasze review co najmniej w dwóch PR-ach (znalazł je bot albo audyt), są
 w `.claude/scripts/przeoczenia/reguly.json`. Recenzent dostaje tylko te, które pasują do zmian fazy, i dopisuje do zgłoszenia
 `(regula <nazwa>)`. Nowe przeoczenia zbierasz w tym repo:
 `node .claude/scripts/przeoczenia/przeoczenia.mjs zbierz --projekt <katalog projektu>`; listę zatwierdzasz Ty.
@@ -137,8 +137,15 @@ autopilota, **UWAGA** nie blokuje.
 ## Bramki domknięcia
 
 Każda faza kończy się skryptem bramek zamiast agenta, który „gra lintera”: tsc, ESLint, knip, size-limit, niezmienność
-migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie i Stryker na zmienionych liniach. Bramka bez narzędzia
-w projekcie nie blokuje, więc działa tylko to, co zainstalujesz. W nowym projekcie, od pierwszego commita:
+migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie, kopie funkcji i Stryker na zmienionych liniach.
+Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainstalujesz. Czego brakuje, mówi doctor (wiersze
+„brak kontroli” z komendą naprawy: martwy kod, rozmiar strony, ochrona `main`, testy i czas CI), a po zadaniu sekcja
+podsumowania „Kontrole, które nie działały”.
+
+Bramka `kopie` nie wymaga instalacji. Szuka funkcji, która ma w projekcie drugą o tej samej treści, i na razie tylko
+ostrzega: trafienia są w dzienniku zadania. Listę kopii w całym projekcie pokaże `node .claude/scripts/bramki/kopie.mjs`.
+
+W nowym projekcie, od pierwszego commita:
 
 ```bash
 cp .claude/templates/bramki/eslint.config.szablon.ts eslint.config.ts
@@ -147,14 +154,21 @@ pnpm add -D -E $(node -p "Object.entries(require('./.claude/templates/bramki/pac
 echo '.stryker-tmp/' >> .gitignore
 ```
 
+Next.js: zamiast `.size-limit.json` skopiuj `cp .claude/templates/bramki/size-limit.next.mjs .size-limit.mjs`. Ten wzór mierzy każdą
+stronę osobno. Aplikacja w podkatalogu (np. `frontend/`): konfiguracje i paczki idą do katalogu z jej `package.json`.
+
+Kod, którego używa tylko jego własny test, też liczy się jako martwy. Kontrola nie zatrzymuje fazy, bo funkcja może czekać na
+następną; ocenia go recenzent, który zna plan. Eksport zrobiony celowo dla testu oznacz komentarzem `/** @internal */`.
+
 TypeScript musi być < 6.1 (lista instaluje 5.9.3), bo reguły typowane ESLint i Stryker nie działają z TS 7. W istniejącym
 projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
 
 ## Sprawdziany poza bramkami
 
 - **CI na każdym PR-ze** (`.claude/templates/ci/`): typecheck, lint, testy, build i bramki domknięcia na zmianach PR-a,
-  niezależnie od tego, co zrobił agent. Kopiujesz plik raz do `.github/workflows/` i włączasz ochronę gałęzi `main`
-  wymagającą zielonego checka `sprawdzenie` (bez wymaganej akceptacji). Kroki: [`.claude/templates/ci/README.md`](.claude/templates/ci/README.md).
+  niezależnie od tego, co zrobił agent. Kontrole biegną naraz, testy dużego projektu w częściach, sama dokumentacja pomija
+  pełną kontrolę, a po scaleniu ten sam kod nie jest sprawdzany drugi raz. Kopiujesz plik raz do `.github/workflows/`
+  i włączasz ochronę gałęzi `main` wymagającą zielonego checka `sprawdzenie` (bez wymaganej akceptacji). Kroki: [`.claude/templates/ci/README.md`](.claude/templates/ci/README.md).
 - **Test przed poprawką**: przy P1 oraz P2 z osi poprawności i bezpieczeństwa fix najpierw pisze test, który pada na kodzie
   sprzed poprawki. Kontrola fixa to sprawdza, a podsumowanie zadania podaje, ile napraw ma taki dowód.
 - **Blokada plików, które oceniają pracę** (hook `blokady-bramek`): Claude nie zmienia hooków, ustawień `.claude/`,
@@ -167,6 +181,10 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
   albo `"wylaczone"`. Po dwóch tygodniach obserwacji sprawdź wyniki: `node .claude/hooks/stop-testy.mjs --podsumowanie`.
 - **Linia `Sprawdzono:` w commicie**: każdy commit z kodem mówi, co uruchomiono i z jakim wynikiem, albo `Sprawdzono: nie (powód)`.
   `/dev-pr` wypisuje commity z kodem bez tej linii albo z „nie” w opisie PR i w raporcie (skrypt `.claude/scripts/pr/niesprawdzone.mjs`).
+- **Porządki na końcu zadania**: przed końcowymi testami autopilot usuwa martwy kod i kopie, które dołożyło to zadanie (z kontroli
+  `knip` i `kopie` oraz z drobnych uwag recenzentów, najwyżej 10 pozycji). Każda zmiana to osobny commit, a osobny agent
+  sprawdza, czy usunięty kod nie był potrzebny. Zmiana bez potwierdzenia jest cofana, a gdy końcowe testy padną, cofane są wszystkie
+  porządki. Co zniknęło, co zostało i dlaczego, mówi sekcja „Porządki” w podsumowaniu zadania.
 - **Testy niestabilne**: test, który w autopilocie padł w pełnym zestawie i przeszedł w izolacji, trafia do telemetrii.
   Gdy ten sam plik zrobi tak w dwóch różnych runach, podsumowanie zadania i następne kroki podają go do naprawy przyczyny.
   Lista z całej historii projektu: `node .claude/scripts/telemetria/niestabilne.mjs`.

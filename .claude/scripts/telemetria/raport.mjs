@@ -140,7 +140,7 @@ if (!pomiary.length) out.push('   brak')
 
 // Lista wdrozen 2026-12-21: czy zmiany szablonu daja to, po co powstaly. Opis miar: raport-miary.mjs.
 out.push('', '10. Miary zmian szablonu z 21.12.2026 (fazy przed i po zmianach w tym samym okresie)')
-out.push(...miaryZmian(fazy, skille, Date.now(), wszystkie.filter((r) => r.typ === 'agent' && idRunow.has(r.run))))
+out.push(...miaryZmian(fazy, skille, Date.now(), wszystkie.filter((r) => r.typ === 'agent' && idRunow.has(r.run)), runy))
 
 const perRola = [...Map.groupBy(agenci, (a) => `${a.rola}|${a.klasa_roli}`)].map(([klucz, l]) => {
   const [rola, klasa] = klucz.split('|')

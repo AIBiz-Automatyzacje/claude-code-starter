@@ -108,6 +108,8 @@ test('dlugosc "dzis" rozjechana z plikiem o wiecej niz 20% i 10 linii jest odrzu
 test(`plik kodu powyzej ${PROG_ESLINT} linii po zmianie jest odrzucony (prog ESLint max-lines)`, () => {
   const md = zmien(WIERSZ_SERWISU, '| Modyfikuj | `src/services/oferty-service.ts` | 12 → 400 | powody zmiany: 3 | zostaje |')
   assert.match(sprawdz(md).bledy.join('\n'), /IU-1: `src\/services\/oferty-service\.ts` po zmianie 400 linii > 360/)
+  // Pliku testow prog nie obejmuje (audyt testow 25.12.2026: limit konczyl sie drugim plikiem z kopia przygotowania).
+  assert.deepEqual(sprawdz(zmien('`src/services/oferty-service.test.ts` | 0 → 80 |', '`src/services/oferty-service.test.ts` | 0 → 900 |')).bledy, [])
 })
 
 test('plik kodu 301–360 linii po zmianie wymaga ocenionych wymiarow; z wymiarami przechodzi', () => {

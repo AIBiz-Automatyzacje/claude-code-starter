@@ -52,7 +52,7 @@ test('przejscie -> zly typ w tescie typow -> porazka z plikiem i nazwa testu -> 
   try {
     zapisz(repo, { 'src/suma.test-d.ts': TEST_TYPOW('number') })
     assert.equal(bramka(repo).status, 'ok')
-    assert.equal(argumentyAtrapy(repo, 'vitest'), 'run --typecheck.only --reporter=json')
+    assert.equal(argumentyAtrapy(repo, 'vitest'), 'run --typecheck.only --reporter=json src/suma.test-d.ts')
 
     zapisz(repo, { 'src/suma.test-d.ts': TEST_TYPOW('string') })
     const w = bramka(repo)
@@ -63,6 +63,21 @@ test('przejscie -> zly typ w tescie typow -> porazka z plikiem i nazwa testu -> 
 
     zapisz(repo, { 'src/suma.test-d.ts': TEST_TYPOW('number') })
     assert.equal(bramka(repo).status, 'ok')
+  } finally {
+    usun(repo)
+  }
+})
+
+test('config z projects bez typecheck: vitest nie uruchamia zadnego testu typow = blad z podpowiedzia, a nie ok', () => {
+  const repo = projekt()
+  try {
+    zapisz(repo, { 'src/suma.test-d.ts': TEST_TYPOW('string') })
+    // Wyjscie vitest 4.1.11 z filtrem na plik, ktorego zaden projekt nie zbiera (skrocone do pol czytanych przez bramke).
+    writeFileSync(join(repo, 'node_modules', '.bin', 'vitest'), '#!/bin/sh\necho \'{"success":false,"testResults":[]}\'\nexit 1\n')
+    chmodSync(join(repo, 'node_modules', '.bin', 'vitest'), 0o755)
+    const w = bramka(repo)
+    assert.equal(w.status, 'blad')
+    assert.match(w.powod ?? '', /typecheck: \{ enabled: true, only: true \}/)
   } finally {
     usun(repo)
   }

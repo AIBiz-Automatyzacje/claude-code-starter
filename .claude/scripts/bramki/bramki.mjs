@@ -2,8 +2,9 @@
 // Skrypt bramek domkniecia fazy (PLAN-POPRAWY P6): deterministyczne bramki mechaniczne zamiast agenta, ktory "gra lintera".
 //
 // Uzycie:
-//   node .claude/scripts/bramki/bramki.mjs --baza <commit sprzed fazy> [--faza N] [--projekt <katalog>]
+//   node .claude/scripts/bramki/bramki.mjs --baza <commit sprzed fazy> [--faza N] [--bez-strykera] [--projekt <katalog>]
 //     (--faza: numer domykanej fazy; bramka akceptacja uruchamia wtedy testy akceptacyjne, ktore maja juz przechodzic)
+//     (--bez-strykera: CI projektu; Stryker trwa najdluzej, niczego nie blokuje, a jego liste czyta builder w autopilocie)
 //   node .claude/scripts/bramki/bramki.mjs --dopisz-sume [--projekt <katalog>]   (nowe migracje do supabase/migrations.sum)
 //   node .claude/scripts/bramki/bramki.mjs --scal-sume [--projekt <katalog>]     (konflikt rebase'u w supabase/migrations.sum)
 //   node .claude/scripts/bramki/bramki.mjs --stryker-pliki <a,b> --baza <commit> [--projekt <katalog>]
@@ -11,7 +12,7 @@
 //
 // Wynik (stdout, JSON): { <bramka>: { status, sekundy, trafienia: [{ plik, linia, regula, opis }], powod?, ostrzezenia?, zastane? } }
 //   status: ok | porazka (naprawa w domknieciu) | brak (narzedzie albo dane nieobecne) | blad (narzedzie padlo) | pominieta (nie dotyczy fazy)
-//   Stryker i testyUsuniete sa informacyjne: lista bez porazki. ostrzezenia ESLint = wejscie code-quality.
+//   Stryker, testyUsuniete i kopie sa informacyjne: lista bez porazki. ostrzezenia ESLint i knipa = wejscie code-quality.
 //   akceptacja (akceptacja.mjs): testy akceptacyjne i plan zatwierdzone przez operatora; bez manifestu status brak.
 // Kod wyjscia: 0 = bez porazki, 1 = co najmniej jedna porazka, 2 = zle argumenty.
 // Stan = drzewo robocze (bramki biegna przed commitem domkniecia); baza = commit sprzed fazy.
@@ -26,6 +27,7 @@ import { bramkaAkceptacja } from './akceptacja.mjs'
 import { zmianyFazy } from './diff.mjs'
 import { bramkaEslint } from './eslint.mjs'
 import { bramkaKnip } from './knip.mjs'
+import { bramkaKopie } from './kopie.mjs'
 import { bramkaNiezmiennoscMigracji } from './migracje.mjs'
 import { bramkaMigrationsSum, dopiszSume, scalSume } from './migrations-sum.mjs'
 import { wykryjNarzedzia } from './narzedzia.mjs'
@@ -45,13 +47,13 @@ const KOD_ZLYCH_ARGUMENTOW = 2
 /** @typedef {import('./narzedzia.mjs').Narzedzie} Narzedzie */
 
 /**
- * Bramka narzedziowa: brak narzedzia = status brak z powodem z wykrycia.
+ * Bramka narzedziowa: brak narzedzia = status brak z powodem z wykrycia, a tam, gdzie narzedzia nie oczekujemy — pominieta.
  * @param {Narzedzie} n
  * @param {(n: { bin: string, konfiguracja: string | null }) => WynikBramki} bramka
  * @returns {WynikBramki}
  */
 function zNarzedziem(n, bramka) {
-  return n.jest ? bramka(n) : { status: 'brak', sekundy: null, trafienia: [], powod: n.powod }
+  return n.jest ? bramka(n) : { status: n.nieDotyczy ? 'pominieta' : 'brak', sekundy: null, trafienia: [], powod: n.powod }
 }
 
 /**
@@ -61,17 +63,18 @@ function zNarzedziem(n, bramka) {
  * @param {string} projekt
  * @param {string} baza
  * @param {number | null} faza numer domykanej fazy albo null
+ * @param {boolean} bezStrykera
  * @returns {Promise<Record<string, WynikBramki>>}
  */
-async function uruchomBramki(projekt, baza, faza) {
+async function uruchomBramki(projekt, baza, faza, bezStrykera) {
   const zmiany = zmianyFazy(projekt, baza)
   const pakiety = pakietyFazy(projekt, zmiany.pliki)
-  if (!pakiety.length) return bramkiKatalogu(projekt, baza, zmiany, projekt, faza)
+  if (!pakiety.length) return bramkiKatalogu(projekt, baza, zmiany, projekt, faza, bezStrykera)
   /** @type {[string, Record<string, WynikBramki>][]} */
-  const przebiegi = [['.', await bramkiKatalogu(projekt, baza, zmiany, projekt, faza)]]
+  const przebiegi = [['.', await bramkiKatalogu(projekt, baza, zmiany, projekt, faza, bezStrykera)]]
   for (const k of pakiety) {
     const katalog = join(projekt, k)
-    przebiegi.push([k, await bramkiKatalogu(katalog, baza, zmianyFazy(katalog, baza), projekt, faza)])
+    przebiegi.push([k, await bramkiKatalogu(katalog, baza, zmianyFazy(katalog, baza), projekt, faza, bezStrykera)])
   }
   return scalWyniki(przebiegi)
 }
@@ -83,9 +86,10 @@ async function uruchomBramki(projekt, baza, faza) {
  * @param {import('./diff.mjs').ZmianyFazy} zmiany
  * @param {string} korzen projekt z plikiem ustawien (pakiet monorepo go nie ma)
  * @param {number | null} faza
+ * @param {boolean} bezStrykera
  * @returns {Promise<Record<string, WynikBramki>>}
  */
-async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza) {
+async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza, bezStrykera) {
   const n = wykryjNarzedzia(projekt)
   /** @type {[string, () => WynikBramki | Promise<WynikBramki>][]} */
   const kolejka = [
@@ -94,6 +98,8 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza) {
     ['polskieZnaki', () => bramkaPolskieZnaki(projekt, zmiany, korzen)],
     ['testyTypow', () => zNarzedziem(n.vitest, (t) => bramkaVitestTypecheck(projekt, t))],
     ['knip', () => zNarzedziem(n.knip, (t) => bramkaKnip(projekt, t, zmiany))],
+    // Kopia moze lezec w innym pakiecie, wiec porownanie obejmuje caly projekt i biegnie raz, w przebiegu korzenia.
+    ['kopie', () => (projekt === korzen ? bramkaKopie(korzen, zmiany) : { status: 'pominieta', sekundy: null, trafienia: [], powod: 'kopie szuka przebieg korzenia projektu' })],
     ['sizeLimit', () => zNarzedziem(n.sizeLimit, (t) => bramkaSizeLimit(projekt, t))],
     ['stack', () => bramkaStacku(projekt, zmiany)],
     ['migracje', () => bramkaNiezmiennoscMigracji(projekt, baza)],
@@ -101,7 +107,7 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza) {
     ['testyUsuniete', () => bramkaTestyUsuniete(projekt, zmiany)],
     // Manifest testow akceptacyjnych jest jeden na projekt, wiec bramka biegnie tylko w przebiegu korzenia.
     ['akceptacja', () => (projekt === korzen ? bramkaAkceptacja(korzen, faza) : { status: 'pominieta', sekundy: null, trafienia: [], powod: 'manifest testow akceptacyjnych jest w korzeniu projektu' })],
-    ['stryker', () => zNarzedziem(n.stryker, (t) => bramkaStryker(projekt, t, zmiany))],
+    ['stryker', () => (bezStrykera ? { status: 'pominieta', sekundy: null, trafienia: [], powod: 'wylaczona opcja --bez-strykera' } : zNarzedziem(n.stryker, (t) => bramkaStryker(projekt, t, zmiany)))],
   ]
   /** @type {Record<string, WynikBramki>} */
   const wyniki = {}
@@ -115,7 +121,7 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza) {
 
 /** @param {string} komunikat @returns {never} */
 function zleArgumenty(komunikat) {
-  process.stderr.write(`bramki: ${komunikat}\nUzycie: bramki.mjs --baza <commit> [--faza N] [--stryker-pliki <a,b>] [--projekt <katalog>] | --dopisz-sume | --scal-sume [--projekt <katalog>]\n`)
+  process.stderr.write(`bramki: ${komunikat}\nUzycie: bramki.mjs --baza <commit> [--faza N] [--bez-strykera] [--stryker-pliki <a,b>] [--projekt <katalog>] | --dopisz-sume | --scal-sume [--projekt <katalog>]\n`)
   process.exit(KOD_ZLYCH_ARGUMENTOW)
 }
 
@@ -133,14 +139,14 @@ function strykerDlaPlikow(projekt, baza, pliki) {
   return { stryker: { ...wynik, sekundy: Math.round((performance.now() - start) / 100) / 10 } }
 }
 
-/** @returns {{ baza: string | undefined, projekt: string, dopiszSume: boolean, scalSume: boolean, strykerPliki: string[] | null, faza: number | null }} */
+/** @returns {{ baza: string | undefined, projekt: string, dopiszSume: boolean, scalSume: boolean, strykerPliki: string[] | null, faza: number | null, bezStrykera: boolean }} */
 function argumenty() {
   try {
-    const { values } = parseArgs({ options: { baza: { type: 'string' }, projekt: { type: 'string' }, 'dopisz-sume': { type: 'boolean' }, 'scal-sume': { type: 'boolean' }, 'stryker-pliki': { type: 'string' }, faza: { type: 'string' } } })
+    const { values } = parseArgs({ options: { baza: { type: 'string' }, projekt: { type: 'string' }, 'dopisz-sume': { type: 'boolean' }, 'scal-sume': { type: 'boolean' }, 'stryker-pliki': { type: 'string' }, faza: { type: 'string' }, 'bez-strykera': { type: 'boolean' } } })
     const strykerPliki = values['stryker-pliki'] === undefined ? null : values['stryker-pliki'].split(',').map((p) => p.trim()).filter(Boolean)
     const faza = values.faza === undefined ? null : Number(values.faza)
     if (faza !== null && !Number.isInteger(faza)) return zleArgumenty('--faza musi byc liczba calkowita')
-    return { baza: values.baza, projekt: values.projekt ?? process.cwd(), dopiszSume: values['dopisz-sume'] ?? false, scalSume: values['scal-sume'] ?? false, strykerPliki, faza }
+    return { baza: values.baza, projekt: values.projekt ?? process.cwd(), dopiszSume: values['dopisz-sume'] ?? false, scalSume: values['scal-sume'] ?? false, strykerPliki, faza, bezStrykera: values['bez-strykera'] ?? false }
   } catch (e) {
     if (!(e instanceof TypeError)) throw e
     return zleArgumenty(e.message)
@@ -166,7 +172,7 @@ if (a.dopiszSume) {
   /** @type {Record<string, WynikBramki>} */
   let wyniki
   try {
-    wyniki = await uruchomBramki(a.projekt, a.baza, a.faza)
+    wyniki = await uruchomBramki(a.projekt, a.baza, a.faza, a.bezStrykera)
   } catch (e) {
     if (!(e instanceof Error && /baza fazy/.test(e.message))) throw e
     zleArgumenty(e.message)

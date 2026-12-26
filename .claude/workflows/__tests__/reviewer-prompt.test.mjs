@@ -161,16 +161,18 @@ test('klucz testowy dostawcy (E5-7 + P27(3)): test-coverage — atrapa bez waria
   assert.match(atrapy, /kluczem testowym[^.]*wariantu odpowiedzi tego klucza[^.]*P2 TEST/)
   const sekrety = pozycja(rola('security-sentinel'), /^- Przeszukaj diff fazy pod kątem sekretów/)
   assert.match(sekrety, /[Kk]lucz testowy dostawcy[^.]*bez warunku środowiska[^.]*P1/)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 23)
   assert.equal(liczbaPolecen(rola('security-sentinel')), 33)
 })
 
 test('test-coverage (E5-22(b)): test wyscigu — kolejnosc rozwiazywania obietnic w punkcie testow niefalsyfikowalnych, bez nowej pozycji', () => {
   const niefalsyfikowalne = pozycja(rola('test-coverage-reviewer'), /^- Wypisz każdą asercję z diffu o jednym z pięciu kształtów/)
+  assert.match(niefalsyfikowalne, /własnej kopii funkcji/)
+  assert.match(niefalsyfikowalne, /sam wstawił do atrapy/)
   assert.match(niefalsyfikowalne, /teście wyścigu/)
   assert.match(niefalsyfikowalne, /Promise\.resolve/)
   assert.match(niefalsyfikowalne, /odroczon/)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 23)
 })
 
 // E5-12: propozycje compoundu vibersi (etap 5, docs/reviews/propozycje-do-reviewerow.md) wpiete w istniejace pozycje
@@ -208,7 +210,7 @@ test('waga (6a pkt 111): falszywy sukces skryptu celu prod to P2, nie P3 — cor
   const testy = pozycja(rola('test-coverage-reviewer'), /^- Nadaj P1/)
   assert.match(testy, /pustej albo niepoprawnej odpowiedzi[^.]*`prod`[^.]*P2, nie P3/)
   assert.equal(liczbaPolecen(rola('correctness-reviewer')), 19)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 23)
 })
 
 // 6a pkt 113: propozycja compoundu vibersi PR #16 (correctness ← spojnosc-dwoch-systemow, strażnik jq) wpieta w pozycje
@@ -244,4 +246,39 @@ test('test-coverage (punkt 5 listy testow): scenariusz [Własność] ma test na 
   assert.match(wlasnosc, /fc\.property/)
   assert.match(wlasnosc, /zero, wartości ujemne, puste teksty i listy, skrajne daty/)
   assert.match(wlasnosc, /`numRuns` obniżone[^.]*P2 TEST/)
+})
+
+// Audyt trzech projektow z 25.12.2026: bledy, ktore przeszly przez review, wpiete w istniejace pozycje list.
+test('correctness (audyt 12.2026): wznowienie zapisu i zamkniecie karty = P1; wynik awarii w cache bez terminu = P2', () => {
+  const tresc = rola('correctness-reviewer')
+  assert.match(pozycja(tresc, /^- \(`await` w diffie\)/), /co wznawia zapis po ostatniej nieudanej próbie[^.]*po zamknięciu karty[^.]*P1/)
+  assert.match(pozycja(tresc, /^- \(zapis do pamięci podręcznej/), /wartość zastępcza albo błąd chwilowy zapisane bez krótkiego terminu ważności to finding P2/)
+  assert.equal(liczbaPolecen(tresc), 19)
+})
+
+test('performance (audyt 12.2026): indeks, ktorego zapytanie uzyje, iloczyn wierszy i waga wywrocenia serwera', () => {
+  const tresc = rola('performance-oracle')
+  const indeksy = pozycja(tresc, /^- \(migracja albo nowe zapytanie z filtrem/)
+  assert.match(indeksy, /indeksem, którego to zapytanie użyje/)
+  assert.match(indeksy, /iloczyn wierszy obu stron/)
+  assert.match(pozycja(tresc, /^- Nadaj P1/), /wywraca cały proces serwera[^.]*P1, gdy wystarczy do tego zwykłe użycie, a P2, gdy potrzeba wielu żądań naraz/)
+})
+
+test('warunki o Supabase w rolach obejmuja kazda paczke @supabase/*, nie tylko supabase-js', () => {
+  for (const nazwa of ['performance-oracle', 'security-sentinel']) {
+    assert.doesNotMatch(rola(nazwa), /@supabase\/supabase-js/, nazwa)
+    assert.match(rola(nazwa), /paczka `@supabase\/\*` w profilu stacku/, nazwa)
+  }
+})
+
+// Audyt testow trzech projektow z 25.12.2026: powtorki i testy usunietej rzeczy przechodzily przez review bez uwagi.
+test('test-coverage (audyt 12.2026): powtorka ma wskazany test, ktory zostaje; usunieta rzecz i wyglad do usuniecia; skutek z czekaniem', () => {
+  const tresc = rola('test-coverage-reviewer')
+  const powtorki = pozycja(tresc, /^- Pogrupuj testy dodane w fazie/)
+  assert.match(powtorki, /także spoza diffu/)
+  assert.match(powtorki, /jeden finding P2 TEST; opis wymienia testy do usunięcia i przy każdym plik:linię i nazwę testu, który zostaje/)
+  assert.match(powtorki, /Gdy oba testy są nowe, do usunięcia wskazujesz jeden/)
+  assert.match(pozycja(tresc, /^- Nie są powtórką/), /dwie strony granicy[^.]*test odmowy dla każdego rodzaju użytkownika[^.]*danych osobowych/)
+  assert.match(pozycja(tresc, /^- Wypisz każdy test z diffu, który sprawdza, że usunięta rzecz/), /usunięcia wskazujesz samą asercję wyglądu\. Zostaje odmowa dostępu, brak sekretu albo danych osobowych/)
+  assert.match(pozycja(tresc, /^- \(skutek po renderze/), /stała pauza to finding P2 TEST/)
 })

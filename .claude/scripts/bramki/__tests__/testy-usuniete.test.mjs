@@ -1,5 +1,5 @@
-// Test wykrycia testow usunietych w fazie: definicja it(/test( usunieta z pliku testow, ktorej nazwy nie ma w zadnym obecnym
-// pliku testow fazy (przeniesienie testu do innego pliku = nie usuniecie). Bramka informacyjna: lista, nie porazka.
+// Test wykrycia testow usunietych w fazie: definicja it(/test( usunieta z pliku testow, ktorej faza nie dodala pod ta sama nazwa
+// (przeniesienie testu do innego pliku = nie usuniecie). Bramka informacyjna: lista, nie porazka.
 
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import { zmianyFazy } from '../diff.mjs'
 import { bramkaTestyUsuniete, usunieteTesty } from '../testy-usuniete.mjs'
 import { commit, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
-test('usunieteTesty: nazwa i linia po stronie starej; nazwa obecna gdzie indziej = przeniesienie', () => {
+test('usunieteTesty: nazwa i linia po stronie starej; nazwa dodana gdzie indziej = przeniesienie', () => {
   const diff = [
     'diff --git a/src/a.test.ts b/src/a.test.ts',
     '--- a/src/a.test.ts',
@@ -28,7 +28,7 @@ test('usunieteTesty: nazwa i linia po stronie starej; nazwa obecna gdzie indziej
     '@@ -1 +0,0 @@',
     "-it('to nie plik testow', () => {})",
   ].join('\n')
-  assert.deepEqual(usunieteTesty(diff, new Set(['przeniesiony'])), [
+  assert.deepEqual(usunieteTesty(diff, [{ plik: 'src/c.test.ts', nazwa: 'przeniesiony' }]), [
     { plik: 'src/a.test.ts', linia: 4, regula: 'test-usuniety', opis: 'odrzuca pusty tekst' },
   ])
 })
@@ -67,5 +67,26 @@ test('usunieteTesty: usunieta linia "-- komentarz SQL" nie jest naglowkiem pliku
     '--- a/komentarz SQL w szablonie',
     "-it('po komentarzu', () => {})",
   ].join('\n')
-  assert.deepEqual(usunieteTesty(diff, new Set()).map((t) => [t.plik, t.linia, t.opis]), [['src/sql.test.ts', 4, 'po komentarzu']])
+  assert.deepEqual(usunieteTesty(diff, []).map((t) => [t.plik, t.linia, t.opis]), [['src/sql.test.ts', 4, 'po komentarzu']])
+})
+
+test('bramka na repo: usuniety it.each i test, ktorego nazwe ma inny plik fazy -> lista; test przeniesiony do nowego pliku -> nie', () => {
+  const repo = noweRepo()
+  try {
+    zapisz(repo, {
+      'src/trasa-a.test.ts': "it('bez sesji zwraca 401', () => {})\nit('przeniesiony', () => {})\nit.each([1, 2])('kwota %i', () => {})\nit.each([\n  1,\n])('powod %i', () => {})\n",
+      'src/trasa-b.test.ts': "it('bez sesji zwraca 401', () => {})\n",
+    })
+    const baza = commit(repo, 'baza')
+    zapisz(repo, {
+      'src/trasa-a.test.ts': '\n',
+      'src/trasa-b.test.ts': "it('bez sesji zwraca 401', async () => {})\n",
+      'src/nowy.test.ts': "it('przeniesiony', () => {})\n",
+    })
+    assert.deepEqual(bramkaTestyUsuniete(repo, zmianyFazy(repo, baza)).trafienia.map((t) => [t.plik, t.opis]), [
+      ['src/trasa-a.test.ts', 'bez sesji zwraca 401'], ['src/trasa-a.test.ts', 'kwota %i'], ['src/trasa-a.test.ts', 'powod %i'],
+    ])
+  } finally {
+    usun(repo)
+  }
 })

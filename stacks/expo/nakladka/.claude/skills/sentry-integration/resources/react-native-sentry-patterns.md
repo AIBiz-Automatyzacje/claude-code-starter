@@ -54,7 +54,7 @@ Sentry.init({
   dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
   sendDefaultPii: false,
   tracesSampleRate: 0.1,
-  replaysSessionSampleRate: 0.1,
+  replaysSessionSampleRate: 0, // zwykłych sesji nie nagrywaj: plan Sentry ma w cenie 50 nagrań miesięcznie
   replaysOnErrorSampleRate: 1.0,
   integrations: [
     Sentry.expoRouterIntegration({ enableTimeToInitialDisplay: !isRunningInExpoGo() }),

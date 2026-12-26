@@ -13,12 +13,13 @@ const ROLE_Z_OGONEM = [
 const MECHANICZNE = new Set([
   'stan:zapis', 'telemetria', 'dedup:semantyczny', 'e2e:precheck', 'e2e:start', 'dossier:zapas', 'e2e:env-down',
   'fix:pre-skan', 'stop:commit-artefaktow', 'start:p3-known-issues', 'ogrod:pomiar', 'decyzje:zapis', 'niestabilne:pomiar',
+  'porzadki:kandydaci', 'porzadki:domkniecie', 'porzadki:cofniecie',
 ])
 // P8: fix:pre-skan i verify-fix wyszly z pipeline'u (listy K kontroli fixa), ale rozpoznanie zostaje dla starych runow —
 // bez fix:pre-skan w ROLE_Z_OGONEM etykieta sklejalaby sie w `fix`, a fixFazy czytalaby wynik pre-skanu jako commity fixa.
 // P15: ocena ogrodnika (klasa-sceptyk, bez edycji) — czyta kod w miejscach z pomiaru i zwraca propozycje.
-const SCEPTYCY = new Set(['verify', 'verify-batch', 'verify-fix', 'ogrod:ocena', 'uwagi:kontrola'])
-const NAPRAWIACZE = new Set(['fix', 'fix:poprawka'])
+const SCEPTYCY = new Set(['verify', 'verify-batch', 'verify-fix', 'ogrod:ocena', 'uwagi:kontrola', 'porzadki:kontrola'])
+const NAPRAWIACZE = new Set(['fix', 'fix:poprawka', 'porzadki:zmiany'])
 
 /** @typedef {'mechaniczny' | 'orkiestracyjny' | 'reviewer' | 'sceptyk' | 'builder' | 'naprawiacz' | 'tester-e2e'} KlasaRoli */
 

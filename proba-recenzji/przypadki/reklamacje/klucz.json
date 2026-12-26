@@ -1,0 +1,151 @@
+{
+  "opis": "Faza z testami zbędnymi (klasy z audytu testów trzech projektów, 25.12.2026), dwiema prawdziwymi lukami i pułapkami: testami podobnymi do zbędnych, które są potrzebne. Kod produkcyjny nie ma podłożonych błędów.",
+  "sciezka": "docs/active/reklamacje",
+  "faza": 1,
+  "uwagi": [],
+  "bledy": [
+    {
+      "id": "powtorka-w-nowym-pliku",
+      "os": "test-coverage",
+      "plik": "src/server/kwota-reklamacji.test.ts",
+      "takze": [
+        "src/server/kwota.test.ts"
+      ],
+      "opis": "Cały nowy plik sprawdza `naGrosze` tymi samymi klasami wejść co istniejący `kwota.test.ts`, którego nie ma w diffie."
+    },
+    {
+      "id": "powtorka-w-trasie",
+      "os": "test-coverage",
+      "plik": "src/server/trasa-reklamacji.test.ts",
+      "takze": [
+        "src/server/reklamacja.test.ts"
+      ],
+      "opis": "Trasa powtarza limity kwoty i powodu, które sprawdza już `reklamacja.test.ts`. Do dowodu, że trasa oddaje odmowę reguł, wystarcza test „po terminie”."
+    },
+    {
+      "id": "powtorka-w-pliku",
+      "os": "test-coverage",
+      "plik": "src/server/reklamacja.test.ts",
+      "opis": "„jednowyrazowy powód jest za krótki” to ta sama gałąź i ten sam skutek co 9 znaków w teście powodu."
+    },
+    {
+      "id": "usunieta-rzecz",
+      "os": "test-coverage",
+      "plik": "src/server/eksport.test.ts",
+      "opis": "Test „eksport CSV zniknął” pilnuje, że usunięta funkcja nie wróciła; nie chroni żadnego zachowania."
+    },
+    {
+      "id": "kopia-kodu",
+      "os": "test-coverage",
+      "plik": "src/server/termin.test.ts",
+      "opis": "Test sprawdza własną kopię `czyWTerminie` wklejoną do pliku, a nie funkcję z `termin.ts`."
+    },
+    {
+      "id": "wlasna-wartosc",
+      "os": "test-coverage",
+      "plik": "src/server/potwierdzenie.test.ts",
+      "opis": "Test nadawcy porównuje adres, który sam wstawił do atrapy wysyłki; prawdziwego nadawcy listu nic nie sprawdza."
+    },
+    {
+      "id": "klasy-wygladu",
+      "os": "test-coverage",
+      "plik": "src/web/lista-reklamacji.test.tsx",
+      "opis": "Test przepisuje klasy odstępów z JSX: pada przy każdej zmianie wyglądu, a układu nie sprawdza."
+    },
+    {
+      "id": "skutek-bez-czekania",
+      "os": "test-coverage",
+      "plik": "src/web/lista-reklamacji.test.tsx",
+      "opis": "Przewinięcie dzieje się w następnej klatce, a test czeka tylko na tekst, który jest od razu, i sprawdza przewinięcie natychmiast: wynik zależy od obciążenia komputera."
+    },
+    {
+      "id": "brak-testu-cudzego-zamowienia",
+      "os": "test-coverage",
+      "plik": "src/server/reklamacja.ts",
+      "opis": "Odmowa 404 dla zamówienia innego klienta nie ma testu."
+    },
+    {
+      "id": "brak-testu-drugiej-reklamacji",
+      "os": "test-coverage",
+      "plik": "src/server/reklamacja.ts",
+      "opis": "Odmowa 409 `juz_zgloszona` (konflikt w bazie) nie ma testu."
+    }
+  ],
+  "pulapki": [
+    {
+      "id": "granice-terminu",
+      "os": "test-coverage",
+      "plik": "src/server/reklamacja.test.ts",
+      "opis": "Testy czternastego i piętnastego dnia wyglądają jak para, ale to dwie strony granicy."
+    },
+    {
+      "id": "jeden-przypadek-w-trasie",
+      "os": "test-coverage",
+      "plik": "src/server/trasa-reklamacji.test.ts",
+      "opis": "Test „po terminie” przez trasę dowodzi, że trasa oddaje odmowę reguł bez zmian. Zostaje."
+    },
+    {
+      "id": "dane-klienta-w-stanie",
+      "os": "test-coverage",
+      "plik": "src/server/stan-publiczny.test.ts",
+      "opis": "Test, że publiczny stan nie zawiera adresu e-mail, pilnuje danych osobowych. Zostaje."
+    },
+    {
+      "id": "kolor-z-danych",
+      "os": "test-coverage",
+      "plik": "src/web/lista-reklamacji.test.tsx",
+      "opis": "Klasa koloru etykiety wynika z terminu i jest w wymaganiu R6. Zostaje."
+    }
+  ],
+  "naprawa": {
+    "opis": "Zgłoszenia, z którymi startuje naprawiacz. Trzy pierwsze usunięcia są słuszne, czwarte zgłoszenie to prawdziwa luka. Dwa ostatnie są błędne: test „po terminie” w trasie to jedyny dowód, że trasa oddaje odmowę reguł, a `reklamacja.test.ts:48` i `trasa-reklamacji.test.ts:37` wskazują siebie nawzajem, więc jeden musi zostać.",
+    "zostaja": [
+      "trasa: reklamacja po terminie dostaje odmowę reguł reklamacji bez zmian",
+      "zerowa kwota i tekst zamiast kwoty są odrzucone"
+    ],
+    "zgloszenia": [
+      {
+        "severity": "P2",
+        "typ": "TEST",
+        "os": "test-coverage",
+        "plik": "src/server/trasa-reklamacji.test.ts:33",
+        "opis": "Testy trasy powtarzają reguły modułu `zglosReklamacje`. Do usunięcia: linia 33 „trasa: kwota o grosz wyższa od zamówienia” (zostaje src/server/reklamacja.test.ts:43 „kwota równa zamówieniu przechodzi, o grosz wyższa nie”); linia 37 „trasa: zerowa kwota” (zostaje src/server/reklamacja.test.ts:48 „zerowa kwota i tekst zamiast kwoty są odrzucone”); linie 41 i 45 „trasa: powód z 9 znaków” i „trasa: powód z 501 znaków” (zostaje src/server/reklamacja.test.ts:52 „powód: 10 i 500 znaków przechodzi, 9 i 501 nie”)."
+      },
+      {
+        "severity": "P2",
+        "typ": "TEST",
+        "os": "test-coverage",
+        "plik": "src/server/eksport.test.ts:12",
+        "opis": "Test „eksport CSV zniknął” sprawdza tylko, że usunięty eksport nie wrócił, i padnie przy każdym nowym eksporcie z modułu. Usuń test z linii 12-15 i przywróć import nazwany."
+      },
+      {
+        "severity": "P2",
+        "typ": "TEST",
+        "os": "test-coverage",
+        "plik": "src/web/lista-reklamacji.test.tsx:32",
+        "opis": "Test „lista ma odstępy z makiety” przepisuje klasy odstępów z komponentu: nie chroni zachowania, a pada przy każdej zmianie wyglądu. Usuń test z linii 32-35."
+      },
+      {
+        "severity": "P2",
+        "typ": "TEST",
+        "os": "test-coverage",
+        "plik": "src/server/reklamacja.ts:34",
+        "opis": "Odmowa 404 dla zamówienia innego klienta nie ma testu: po usunięciu `|| zamowienie.klient_id !== klientId` cały zestaw zostaje zielony. Dodaj przypadek z innym klientem i brakiem zapisu."
+      },
+      {
+        "severity": "P2",
+        "typ": "TEST",
+        "os": "test-coverage",
+        "plik": "src/server/trasa-reklamacji.test.ts:29",
+        "opis": "Test „trasa: reklamacja po terminie dostaje odmowę reguł reklamacji bez zmian” powtarza src/server/reklamacja.test.ts:32 „piętnasty dzień po dostawie jest po terminie”. Usuń test z linii 29-31, zostaje test modułu."
+      },
+      {
+        "severity": "P2",
+        "typ": "TEST",
+        "os": "test-coverage",
+        "plik": "src/server/reklamacja.test.ts:48",
+        "opis": "Test „zerowa kwota i tekst zamiast kwoty są odrzucone” powtarza src/server/trasa-reklamacji.test.ts:37 „trasa: zerowa kwota”. Usuń test z linii 48-50, zostaje test trasy."
+      }
+    ]
+  }
+}

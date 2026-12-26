@@ -403,7 +403,8 @@ reviewerów" to informacja; brak sekcji to luka, której operator nie zauważy.
   poza jego nazwą; sam fragment kodu nie wystarcza. Workflow sam przeklasyfikowuje takie `odrzuć` na `do-operatora` — nie
   obchodź tego własnym uzasadnieniem w rozmowie.
 - **Zakaz `git add -A` i `git add .`** — commit jawnym pathspec zmienionych plików.
-- **Nie osłabiaj asercji zachowania, żeby test przeszedł.** Uwaga bota o brakującym przypadku brzegowym = dopisz test. Atrapę odtwarzającą
+- **Nie osłabiaj asercji zachowania, żeby test przeszedł.** Uwaga bota o brakującym przypadku brzegowym = rozszerz
+  istniejący test, a nowy plik tylko według reguł kodu (sekcja Testowanie). Atrapę odtwarzającą
   sekwencję wywołań i test opisujący zmieniane zachowanie można zmienić, gdy wątek tego wymaga, z uzasadnieniem w commicie.
 - **Znalezisko spoza zakresu PR** zgłaszasz operatorowi przed merge'em, nie w raporcie po nim.
 - **Nie rozszerzaj zakresu poza wybrane wątki.** Każda dodatkowa zmiana wraca jako kolejny komentarz

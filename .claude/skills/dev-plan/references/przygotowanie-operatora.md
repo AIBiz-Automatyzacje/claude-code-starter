@@ -61,6 +61,7 @@ która bez niej nie ruszy; `[blokuje: faza 1]` = gotowe przed startem autopilota
   - Po co: <co się stanie bez tego>
   - Jak: <gdzie wejść, co kliknąć, jaką wartość skopiować, do jakiej zmiennej>
   - Dowód: <komenda lub obserwacja, np. `grep -c '^GOOGLE_CLIENT_ID=.' .env.local` zwraca 1>
+  - Koszt: <kwota miesięcznie>; podnosi ją: <co>; limit wydatków: <jest / brak> (<link do cennika>, <YYYY-MM-DD>) _(tylko usługa z płatnym planem albo opłatą od użycia; zasady: `/dev-prep` 2.2)_
 
 ## 2. Środowisko E2E
 
@@ -73,4 +74,4 @@ która bez niej nie ruszy; `[blokuje: faza 1]` = gotowe przed startem autopilota
 Po odhaczeniu wszystkiego: `plan.mjs gotowosc docs/active/<zadanie>` → autopilot.
 ```
 
-Sekcję „Środowisko E2E” dodajesz tylko, gdy plan ma `[E2E]`, a `.env.e2e` nie istnieje. Każda pozycja ma trzy pola (Po co / Jak / Dowód); sekrety opisujesz nazwą zmiennej, nigdy wartością; `Operator checklist` z IU tu nie wraca.
+Sekcję „Środowisko E2E” dodajesz tylko, gdy plan ma `[E2E]`, a `.env.e2e` nie istnieje. Każda pozycja ma trzy pola (Po co / Jak / Dowód), a płatna usługa także czwarte (Koszt); sekrety opisujesz nazwą zmiennej, nigdy wartością; `Operator checklist` z IU tu nie wraca.

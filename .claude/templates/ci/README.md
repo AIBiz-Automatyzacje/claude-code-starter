@@ -1,10 +1,28 @@
 # CI projektu i ochrona gałęzi
 
-`ci.yml` to GitHub Actions dla projektu z szablonu. Na każdym PR-ze i po każdym pushu na `main` uruchamia skrypty
-`typecheck`, `lint`, `test` i `build` z `package.json` (brak skryptu = krok pominięty). Na PR-ze dodatkowo biegną bramki
-domknięcia (`.claude/scripts/bramki/bramki.mjs`) na zmianach od punktu rozejścia z gałęzią docelową, czyli to samo, co
-autopilot sprawdza po każdej fazie. CI sprawdza kod niezależnie od tego, co zrobił agent, więc łapie też zmiany zrobione
-poza autopilotem.
+`ci.yml` to GitHub Actions dla projektu z szablonu. Sprawdza każdy PR i każdy push na `main`, niezależnie od tego, co zrobił
+agent, więc łapie też zmiany zrobione poza autopilotem.
+
+| Job | Co robi | Kiedy |
+|---|---|---|
+| `zakres` | sprawdza, co się zmieniło, i dzieli testy na części | zawsze, kilkanaście sekund |
+| `typy, lint i build` | skrypty `typecheck`, `lint` i `build` z `package.json` (brak skryptu = krok pominięty) | pełna kontrola |
+| `testy (1 z 4)`… | skrypt `test`, części naraz na osobnych maszynach | pełna kontrola |
+| `bramki domknięcia` | te same bramki, co po każdej fazie autopilota, bez Strykera | pełna kontrola PR-a |
+| `sprawdzenie` | zbiera wyniki; tylko on jest w ochronie gałęzi | zawsze |
+
+Decyduje skrypt `.claude/scripts/bramki/ci.mjs`, więc poprawki zakresu przychodzą z `/sync-template` bez kopiowania pliku CI:
+
+- **Podział testów:** jedna część na 75 plików testów, najwyżej 4. Mały projekt ma jedną. Dzielone są tylko projekty,
+  w których skrypt `test` wywołuje sam runner testów z szablonu. Polecenie złożone (`a && b`), inny runner i testy
+  z włączonym pokryciem biegną w całości.
+- **Sama dokumentacja** (`docs/` bez plików kodu oraz pliki `.md` w korzeniu) pomija pełną kontrolę. Biegną tylko testy,
+  które te dokumenty czytają. Gdy dokument czyta sama aplikacja (np. regulamin), kontrola jest pełna.
+- **Po scaleniu** ten sam kod nie jest sprawdzany drugi raz. Zielony przebieg zostawia artefakt z nazwą liczoną z całej
+  treści repo, a `main` go szuka. Jedna inna linia w kodzie = pełna kontrola.
+- **W każdej wątpliwości biegnie wszystko:** brak zielonego wyniku z ostatnich 90 dni, błąd GitHuba, nieznana historia.
+
+Powód decyzji jest w podsumowaniu przebiegu, np. „Zakres kontroli: dokumenty (sama dokumentacja, żaden test jej nie czyta)”.
 
 ## Instalacja (raz na projekt)
 
@@ -18,6 +36,7 @@ git add .github/workflows/ci.yml && git commit -m "CI z szablonu" && git push
 
 Hook `blokady-bramek` nie pozwala Claude'owi zapisać `.github/workflows/`, więc kopiujesz sam albo uruchamiasz sesję
 z `CLAUDE_BLOKADY_BRAMEK=wylaczone`. Projekt z własnym CI: porównaj kroki i dopisz brakujące zamiast nadpisywać plik.
+Projekt ze starszą kopią tego wzoru: najpierw `/sync-template`, potem skopiuj plik jeszcze raz.
 
 Po pushu otwórz zakładkę **Actions** i sprawdź, że przebieg `ci` jest zielony. Czerwony na czystym `main` znaczy, że
 projekt już ma czerwony test albo lint: najpierw to napraw, inaczej ochrona gałęzi zablokuje każdy PR.
@@ -44,6 +63,34 @@ administratorem). Używaj go tylko świadomie.
 
 ## Czas i koszt
 
-Typowy przebieg to 2–6 minut. Najdłużej trwa Stryker w bramkach, bo mutuje zmienione linie z testami; na dużym PR-ze
-całego zadania może to być kilkanaście minut (limit joba: 30 minut). Repo prywatne zużywa minuty Actions z planu
-GitHuba.
+Czas zależy głównie od liczby testów. Zmierzone w projektach z szablonu (listopad i grudzień 2026, typowy PR):
+
+| Projekt | Wszystko po kolei | Po podziale |
+|---|---|---|
+| ok. 300 plików testów | 12 min 19 s | 2 min 59 s (4 części, jeden pomiar na osobnej konfiguracji) |
+| ok. 140 plików testów | 4 min 58 s | niezmierzone |
+
+Czas we własnym projekcie (typowy z ostatnich 20 zielonych PR-ów) pokaże:
+
+```bash
+gh run list --workflow ci.yml --event pull_request --status success --limit 20 --json startedAt,updatedAt \
+  --jq 'map((.updatedAt|fromdate)-(.startedAt|fromdate)) | sort | .[length/2|floor] | "\(./60|floor) min \(.%60) s"'
+```
+
+Ponad 5 minut: otwórz przebieg w zakładce **Actions** i zobacz, który job trwa najdłużej. Gdy to testy w jednej części,
+uprość skrypt `test` do samego runnera, a resztę przenieś do osobnego skryptu.
+
+Repo prywatne zużywa minuty Actions z planu GitHuba, a każdy job zaokrągla się w górę do pełnej minuty. Pełna kontrola małego
+projektu to więc co najmniej 5 płatnych minut, a zmiana dokumentacji i `main` po scaleniu po 2.
+
+## Zasady, gdy rozbudowujesz CI
+
+- **Biblioteki instaluj tylko z pliku blokady** (`--frozen-lockfile`, w Pythonie `uv sync --locked`), a akcje przypinaj do
+  dokładnej wersji. Inaczej PR czerwienieje przez cudzą aktualizację, a nie przez zmianę w kodzie.
+- **Pamięć podręczną obrazów Dockera zapisuj tylko z `main`.** Limit to 10 GB na repo; zapis z każdego PR-a wypycha
+  potrzebne wpisy i budowanie trwa dłużej.
+- **Raport pokrycia włączaj tylko z progiem, którego pilnuje.** Bez progu nikt go nie czyta, a testy trwają dłużej.
+- **Alerty i zadania cykliczne trzymaj poza GitHub Actions** (np. `pg_cron` w Supabase albo cron na serwerze). Zadanie ustawione
+  „co godzinę” GitHub uruchamiał w jednym z projektów typowo co 7,8 godziny.
+- **Nie dodawaj `paths-ignore`.** PR pominięty w ten sposób czeka bez końca na wymagany check `sprawdzenie`.
+- **Nowy job dopisz do `needs` w `sprawdzenie`.** Bez tego jego porażka nie zatrzyma scalenia.

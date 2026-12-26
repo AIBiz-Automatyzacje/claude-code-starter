@@ -7,11 +7,12 @@ import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { wariantMa } from '../narzedzia.mjs'
 import { FIXTURES, atrapa, commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
 const CLI = resolve(FIXTURES, '..', '..', 'bramki.mjs')
 const NODE_MODULES_SZABLONU = resolve(FIXTURES, '..', '..', '..', '..', '..', 'node_modules')
-const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
+const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const MIGRACJA = 'supabase/migrations/20260901000000_oferty.sql'
 const KOD = 'export function wczytaj(tekst: string): unknown {\n  try {\n    return JSON.parse(tekst)\n  } catch (e) {\n    throw new Error(\'zly JSON\', { cause: e })\n  }\n}\n'
 
@@ -61,7 +62,7 @@ test('faza czysta: kod 0, kazda bramka z polami status, sekundy, trafienia; nieo
       assert.equal(typeof wynik[b].sekundy, 'number', b)
     }
     assert.deepEqual(BRAMKI.map((b) => [b, wynik[b].status]), [
-      ['typecheck', 'ok'], ['eslint', 'ok'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
+      ['typecheck', 'ok'], ['eslint', 'ok'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['kopie', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
       ['migracjeSuma', 'brak'], ['testyUsuniete', 'ok'], ['akceptacja', 'brak'], ['stryker', 'pominieta'],
     ])
   } finally {
@@ -105,7 +106,11 @@ test('monorepo: pakiet z wlasnym narzedziem czyta wyjatki z korzenia projektu, t
     chmodSync(join(repo, bin, 'tsc'), 0o755)
     assert.deepEqual(cli(['--baza', baza, '--projekt', repo]).wynik.polskieZnaki.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), ['packages/panel/src/a.ts'])
     zapisz(repo, { '.claude/projekt.json': '{ "polskieZnakiWyjatki": ["Haslo"] }\n' })
-    assert.equal(cli(['--baza', baza, '--projekt', repo]).wynik.polskieZnaki.status, 'ok')
+    // Kopia miedzy pakietem a korzeniem: widzi ja tylko przebieg korzenia, wiec trafienie jest jedno.
+    zapisz(repo, { 'src/json.ts': KOD, 'packages/panel/src/json.ts': KOD.replaceAll('tekst', 'tresc') })
+    const { wynik } = cli(['--baza', baza, '--projekt', repo])
+    assert.equal(wynik.polskieZnaki.status, 'ok')
+    assert.deepEqual(wynik.kopie.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), ['packages/panel/src/json.ts'])
   } finally {
     usun(repo)
   }
@@ -115,13 +120,29 @@ test('projekt bez narzedzi: wszystkie bramki narzedziowe = brak z powodem, kod 0
   const repo = noweRepo()
   try {
     const baza = git(repo, ['rev-parse', 'HEAD'])
-    zapisz(repo, { 'src/a.ts': 'export const a = 1\n' })
+    zapisz(repo, { 'package.json': '{"dependencies":{"react-dom":"19.0.0"}}', 'src/a.ts': 'export const a = 1\n' })
     const { kod, wynik } = cli(['--baza', baza, '--projekt', repo])
     assert.equal(kod, 0)
-    for (const b of ['typecheck', 'eslint', 'testyTypow', 'knip', 'sizeLimit', 'stryker']) {
-      assert.equal(wynik[b].status, 'brak', b)
-      assert.match(wynik[b].powod, /node_modules\/\.bin/, b)
+    // Wariant szablonu bez danego narzedzia (np. Expo bez limitu rozmiaru strony) nie zglasza jego braku.
+    for (const [b, klucz] of /** @type {const} */ ([['typecheck', 'tsc'], ['eslint', 'eslint'], ['testyTypow', 'vitest'], ['knip', 'knip'], ['sizeLimit', 'sizeLimit'], ['stryker', 'stryker']])) {
+      assert.equal(wynik[b].status, wariantMa(klucz) ? 'brak' : 'pominieta', b)
+      assert.match(wynik[b].powod, wariantMa(klucz) ? /node_modules\/\.bin/ : /wariant szablonu/, b)
     }
+  } finally {
+    usun(repo)
+  }
+})
+
+test('korzen bez package.json: braki zglasza pakiet w podkatalogu, a faza samego backendu ma bramki narzedziowe pominiete', () => {
+  const repo = noweRepo()
+  try {
+    zapisz(repo, { 'frontend/package.json': '{"dependencies":{"react-dom":"19.0.0"}}' })
+    const baza = commit(repo, 'baza')
+    zapisz(repo, { 'backend/api.py': 'x = 1\n' })
+    assert.equal(cli(['--baza', baza, '--projekt', repo]).wynik.knip.status, 'pominieta')
+    zapisz(repo, { 'frontend/src/a.ts': 'export const a = 1\n' })
+    const { wynik } = cli(['--baza', baza, '--projekt', repo])
+    assert.deepEqual([wynik.knip.status, wynik.sizeLimit.status], ['brak', wariantMa('sizeLimit') ? 'brak' : 'pominieta'])
   } finally {
     usun(repo)
   }
@@ -154,6 +175,22 @@ test('zle argumenty: brak --baza albo baza spoza repo = kod 2 z komunikatem na s
   }
 })
 
+// Wzor CI projektu: Stryker trwa najdluzej, a w CI nikt nie czyta jego listy.
+test('--bez-strykera: Stryker pominiety z powodem, pozostale bramki bez zmian', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/json.test.ts': 'export const t = 1\n', 'src/json.ts': KOD })
+    const pelny = cli(['--baza', baza, '--projekt', repo]).wynik
+    const { kod, wynik } = cli(['--baza', baza, '--bez-strykera', '--projekt', repo])
+    assert.equal(kod, 0)
+    assert.notEqual(pelny.stryker.status, 'pominieta')
+    assert.deepEqual([wynik.stryker.status, wynik.stryker.powod], ['pominieta', 'wylaczona opcja --bez-strykera'])
+    assert.deepEqual(BRAMKI.map((b) => (b === 'stryker' ? '' : wynik[b].status)), BRAMKI.map((b) => (b === 'stryker' ? '' : pelny[b].status)))
+  } finally {
+    usun(repo)
+  }
+})
+
 // Tryb buildera (lista wdrozen 21.12, punkt 2): sam Stryker dla plikow jednostki, zawsze kod 0.
 test('--stryker-pliki: wynik tylko z bramka stryker dla plikow jednostki; bez narzedzia = brak; zle argumenty = kod 2', () => {
   const { repo, baza } = projekt()
@@ -173,7 +210,7 @@ test('--stryker-pliki: wynik tylko z bramka stryker dla plikow jednostki; bez na
   const pusty = noweRepo()
   try {
     const baza = git(pusty, ['rev-parse', 'HEAD'])
-    zapisz(pusty, { 'src/a.ts': 'export const a = 1\n' })
+    zapisz(pusty, { 'package.json': '{}', 'src/a.ts': 'export const a = 1\n' })
     const { kod, wynik } = cli(['--stryker-pliki', 'src/a.ts', '--baza', baza, '--projekt', pusty])
     assert.equal(kod, 0)
     assert.equal(wynik.stryker.status, 'brak')

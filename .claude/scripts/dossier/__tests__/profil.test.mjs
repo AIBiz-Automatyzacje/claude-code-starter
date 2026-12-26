@@ -83,3 +83,25 @@ test('profil monorepo: znane paczki kazdego pakietu workspace z katalogow apps/ 
     rmSync(katalog, { recursive: true, force: true })
   }
 })
+
+// Audyt dashboardu 25.12.2026: przy kliencie w frontend/ i serwerze w backend/ profil mowil „brak package.json”, a warunek
+// na supabase-js pomijal projekt z samym postgrest-js.
+test('profil bez package.json w korzeniu: paczki i tsconfig z frontend/ i backend/, kazda paczka @supabase/*', () => {
+  const katalog = projekt({
+    'frontend/package.json': JSON.stringify({ dependencies: { react: '19.2.0' }, devDependencies: { vite: '7.0.0' } }),
+    'frontend/tsconfig.json': '{}',
+    'backend/package.json': JSON.stringify({ dependencies: { hono: '4.9.0', '@supabase/postgrest-js': '2.50.0', '@supabase/auth-js': '2.50.0' } }),
+  })
+  try {
+    assert.deepEqual(profilStacku(katalog).split('\n'), [
+      '- Paczki: w pakietach (backend, frontend), nie w korzeniu',
+      '- Paczki backend: hono 4.9.0, @supabase/auth-js 2.50.0, @supabase/postgrest-js 2.50.0',
+      '- Paczki frontend: react 19.2.0, vite 7.0.0',
+      '- Supabase: brak katalogu supabase/',
+      '- TypeScript: frontend/tsconfig.json',
+      '- Uklad: osobne pakiety w backend/, frontend/',
+    ])
+  } finally {
+    rmSync(katalog, { recursive: true, force: true })
+  }
+})

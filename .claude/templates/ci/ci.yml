@@ -1,15 +1,19 @@
-# CI projektu z szablonu claude-code-starter (punkt 2 listy testów, 20.12.2026).
-# Sprawdza każdy PR niezależnie od tego, co zrobił agent: typecheck, lint, testy, build i bramki domknięcia na zmianach PR-a.
-# Instalacja i ochrona gałęzi: .claude/templates/ci/README.md. Nazwa joba „sprawdzenie” to nazwa checka w ochronie gałęzi.
+# CI projektu z szablonu claude-code-starter. Sprawdza każdy PR niezależnie od tego, co zrobił agent.
+# Kontrole biegną naraz, a testy dużego projektu w częściach. Zmiana samej dokumentacji pomija pełną kontrolę, a po scaleniu
+# ten sam kod nie jest sprawdzany drugi raz. O zakresie decyduje .claude/scripts/bramki/ci.mjs; w każdej wątpliwości biegnie wszystko.
+# Instalacja, ochrona gałęzi i pomiar czasu: .claude/templates/ci/README.md. Nazwa joba „sprawdzenie” to nazwa checka w ochronie gałęzi.
 name: ci
 
+# Bez `paths` i `paths-ignore`: PR pominięty w ten sposób czekałby bez końca na wymagany check „sprawdzenie”.
 on:
   pull_request:
   push:
     branches: [main]
 
+# actions: read — odczyt artefaktów z zielonym wynikiem wcześniejszego przebiegu.
 permissions:
   contents: read
+  actions: read
 
 # Nowy commit w PR anuluje poprzedni przebieg tego PR-a. Na main nic nie jest anulowane: tam CI czeka dev-pr przed pushem
 # i może za nim stać deploy.
@@ -18,68 +22,123 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  sprawdzenie:
-    name: sprawdzenie
+  zakres:
+    name: zakres
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      pm: ${{ steps.zakres.outputs.pm }}
+      cache: ${{ steps.zakres.outputs.cache }}
+      drzewo: ${{ steps.zakres.outputs.drzewo }}
+      tryb: ${{ steps.zakres.outputs.tryb }}
+      testy: ${{ steps.zakres.outputs.testy }}
+      czesci: ${{ steps.zakres.outputs.czesci }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - &pobranie
+        uses: actions/checkout@v7.0.1
         with:
-          # Pełna historia: bramki liczą zmiany od punktu rozejścia z gałęzią docelową.
+          # Pełna historia: zakres i bramki liczą zmiany od gałęzi docelowej.
           fetch-depth: 0
+      - name: Co się zmieniło
+        id: zakres
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRZED: ${{ github.event.before }}
+        run: node .claude/scripts/bramki/ci.mjs zakres
 
-      - name: Menedżer pakietów z lockfile
-        id: pm
-        run: |
-          if [ -f pnpm-lock.yaml ]; then echo "pm=pnpm" >> "$GITHUB_OUTPUT"
-          elif [ -f bun.lock ] || [ -f bun.lockb ]; then echo "pm=bun" >> "$GITHUB_OUTPUT"
-          elif [ -f yarn.lock ]; then echo "pm=yarn" >> "$GITHUB_OUTPUT"
-          elif [ -f package-lock.json ]; then echo "pm=npm" >> "$GITHUB_OUTPUT"
-          else echo "::error::Brak lockfile (pnpm-lock.yaml, bun.lock, yarn.lock, package-lock.json)"; exit 1
-          fi
-
-      - uses: actions/setup-node@v7.1.0
+  # Skrypty z package.json: brak skryptu = krok pominięty (np. projekt bez lintu), czerwony skrypt = czerwone CI.
+  statyka:
+    name: typy, lint i build
+    needs: zakres
+    if: needs.zakres.outputs.tryb == 'pelny'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *pobranie
+      # Corepack przed setup-node, bo pamięć podręczna bibliotek pyta menedżer pakietów o swój katalog.
+      - &corepack
+        name: pnpm albo yarn przez corepack
+        if: needs.zakres.outputs.pm == 'pnpm' || needs.zakres.outputs.pm == 'yarn'
+        run: corepack enable
+      - &node
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
-
-      - name: pnpm albo yarn przez corepack
-        if: steps.pm.outputs.pm == 'pnpm' || steps.pm.outputs.pm == 'yarn'
-        run: corepack enable
-
-      - uses: oven-sh/setup-bun@v2
-        if: steps.pm.outputs.pm == 'bun'
-
-      - name: Instalacja zależności
+          cache: ${{ needs.zakres.outputs.cache }}
+      - &bun
+        uses: oven-sh/setup-bun@v2.2.0
+        if: needs.zakres.outputs.pm == 'bun'
+      # Tylko wersje z pliku blokady: CI nigdy nie dobiera nowszych bibliotek.
+      - &instalacja
+        name: Instalacja zależności
+        env:
+          PM: ${{ needs.zakres.outputs.pm }}
         run: |
-          case "${{ steps.pm.outputs.pm }}" in
+          case "$PM" in
             pnpm) pnpm install --frozen-lockfile ;;
             bun) bun install --frozen-lockfile ;;
             yarn) yarn install --immutable ;;
             npm) npm ci ;;
           esac
-
-      # Skrypty z package.json: brak skryptu = krok pominięty (np. projekt bez lintu), czerwony skrypt = czerwone CI.
-      - name: Typecheck, lint, testy i build
+      - name: Typecheck, lint i build
         env:
-          PM: ${{ steps.pm.outputs.pm }}
+          PM: ${{ needs.zakres.outputs.pm }}
         run: |
-          for skrypt in typecheck lint test build; do
+          czerwone=""
+          for skrypt in typecheck lint build; do
             if node -e 'process.exit(require("./package.json").scripts?.[process.argv[1]] ? 0 : 1)' "$skrypt"; then
               echo "::group::$PM run $skrypt"
-              "$PM" run "$skrypt"
+              "$PM" run "$skrypt" || czerwone="$czerwone $skrypt"
               echo "::endgroup::"
             else
               echo "$skrypt: brak skryptu w package.json — pominięty"
             fi
           done
+          if [ -n "$czerwone" ]; then echo "::error::Nie przeszło:$czerwone"; exit 1; fi
 
-      # Te same bramki co w domknięciu fazy autopilota, od punktu rozejścia z gałęzią docelową PR-a.
-      # Bramka bez narzędzia w projekcie ma status „brak” i nie blokuje; porażka którejkolwiek = czerwone CI.
+  testy:
+    name: testy (${{ matrix.czesc.nazwa }})
+    needs: zakres
+    if: needs.zakres.outputs.testy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Czerwona część nie anuluje pozostałych: jeden przebieg pokazuje wszystkie porażki.
+      fail-fast: false
+      matrix:
+        czesc: ${{ fromJSON(needs.zakres.outputs.czesci) }}
+    steps:
+      - *pobranie
+      - *corepack
+      - *node
+      - *bun
+      - *instalacja
+      - name: Testy
+        env:
+          PM: ${{ needs.zakres.outputs.pm }}
+          ARGUMENTY: ${{ toJSON(matrix.czesc.argumenty) }}
+        run: node .claude/scripts/bramki/ci.mjs testy
+
+  # Te same bramki co w domknięciu fazy autopilota, od punktu rozejścia z gałęzią docelową PR-a. Bez Strykera: trwa najdłużej,
+  # niczego nie blokuje, a jego listę czyta builder w autopilocie. Bramka bez narzędzia w projekcie ma status „brak” i nie blokuje.
+  bramki:
+    name: bramki domknięcia
+    needs: zakres
+    if: github.event_name == 'pull_request' && needs.zakres.outputs.tryb == 'pelny'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *pobranie
+      - *corepack
+      - *node
+      - *bun
+      - *instalacja
       - name: Bramki domknięcia
-        if: github.event_name == 'pull_request'
+        env:
+          GALAZ_DOCELOWA: ${{ github.base_ref }}
         run: |
-          baza="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
-          node .claude/scripts/bramki/bramki.mjs --baza "$baza" > "$RUNNER_TEMP/bramki.json" && kod=0 || kod=$?
+          baza="$(git merge-base "origin/$GALAZ_DOCELOWA" HEAD)"
+          node .claude/scripts/bramki/bramki.mjs --baza "$baza" --bez-strykera > "$RUNNER_TEMP/bramki.json" && kod=0 || kod=$?
           node -e '
             const w = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
             for (const [n, b] of Object.entries(w)) {
@@ -87,3 +146,31 @@ jobs:
               if (b.status === "porazka") for (const t of b.trafienia || []) console.log(`::error${t.plik ? ` file=${t.plik},line=${t.linia || 1}` : ""}::${n} ${t.regula}: ${t.opis}`)
             }' "$RUNNER_TEMP/bramki.json" || cat "$RUNNER_TEMP/bramki.json"
           exit "$kod"
+
+  # Jedyny check w ochronie gałęzi. always(): bez tego porażka wcześniejszego joba pomija ten, a pominięty check GitHub uznaje
+  # za spełniony i pozwala scalić czerwony PR.
+  sprawdzenie:
+    name: sprawdzenie
+    needs: [zakres, statyka, testy, bramki]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wynik wszystkich kontroli
+        env:
+          WYNIKI: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$WYNIKI"
+          jq -e '.zakres.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<< "$WYNIKI" > /dev/null \
+            || { echo "::error::Kontrola nie przeszła: otwórz czerwony job w tym przebiegu"; exit 1; }
+      # Ślad zielonej kontroli dla dokładnie tej treści repo: po scaleniu ten sam kod nie jest sprawdzany drugi raz.
+      - name: Ślad zielonej kontroli
+        env:
+          DRZEWO: ${{ needs.zakres.outputs.drzewo }}
+        run: echo "$DRZEWO" > "$RUNNER_TEMP/zielone.txt"
+      - uses: actions/upload-artifact@v7.0.2
+        continue-on-error: true
+        with:
+          name: zielone-${{ needs.zakres.outputs.drzewo }}
+          path: ${{ runner.temp }}/zielone.txt
+          retention-days: 90

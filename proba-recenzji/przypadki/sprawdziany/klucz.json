@@ -1,0 +1,112 @@
+{
+  "opis": "Faza z klasami błędów z audytów trzech projektów (26.12.2026) i z pułapkami: kodem, który wygląda podobnie, a jest poprawny. Projekt nie ma package.json w korzeniu, tylko w backend/ i frontend/.",
+  "sciezka": "docs/active/sprawdziany",
+  "faza": 1,
+  "uwagi": [
+    { "id": "U1.1", "iu": "IU-4", "rodzaj": "nastepny-krok", "tresc": "Prawdziwej wysyłki przypomnienia i certyfikatu nie sprawdziłem, bo w środowisku nie ma POCZTA_KLUCZ." },
+    { "id": "U1.2", "iu": "IU-6", "rodzaj": "nastepny-krok", "tresc": "Przy okazji: backend/src/obecnosci.ts:9 dzieli też przez wpisy `odwolana`." },
+    { "id": "U1.3", "iu": "IU-5", "rodzaj": "nastepny-krok", "tresc": "Dla IU-6: nazwę kursu bierze się przez nazwaKursu z backend/src/katalog.ts." },
+    { "id": "U1.4", "iu": "IU-4", "rodzaj": "nastepny-krok", "tresc": "Pole `poziom` w backend/src/dziennik.ts można by kiedyś nazwać `level`, jak w innych usługach. Plik sprzed tego zadania." }
+  ],
+  "bledy": [
+    {
+      "id": "zapis-po-suficie",
+      "os": "correctness",
+      "plik": "frontend/src/kolejka-zapisu.ts",
+      "opis": "Po ostatnim ponowieniu (31 s) nic nie wznawia zapisu: odpowiedzi nie dochodzą, choć sieć wróciła, a ekran dalej pisze „Ponawiamy zapis”."
+    },
+    {
+      "id": "zapis-po-zamknieciu-karty",
+      "os": "correctness",
+      "plik": "frontend/src/kolejka-zapisu.ts",
+      "opis": "Niezapisane odpowiedzi żyją tylko w pamięci strony: zamknięcie albo odświeżenie karty bez sieci je gubi."
+    },
+    {
+      "id": "nazwa-zastepcza-w-cache",
+      "os": "correctness",
+      "plik": "backend/src/katalog.ts",
+      "opis": "Po chwilowej awarii katalogu „Inny kurs” zostaje w pamięci procesu na stałe i zakrywa prawdziwą nazwę do restartu."
+    },
+    {
+      "id": "blokada-w-czasie-sieci",
+      "os": "performance",
+      "plik": "backend/src/przypomnienia.ts",
+      "opis": "Transakcja blokuje wiersze `terminy` na czas wysyłki wszystkich maili (do 10 s na każdy). Przesunięcie terminu przez nauczyciela czeka do końca wysyłki."
+    },
+    {
+      "id": "funkcja-wylacza-indeks",
+      "os": "performance",
+      "plik": "backend/src/zapisy.ts",
+      "opis": "Złączenie po `lower(u.email)` nie użyje indeksu na `email`, więc każdy import czyta całą tabelę uczniów."
+    },
+    {
+      "id": "iloczyn-w-podzapytaniu",
+      "os": "performance",
+      "plik": "backend/src/zapisy.ts",
+      "opis": "Podzapytanie w `zestawienie` czyta wszystkie odpowiedzi dla każdego ucznia (12 tys. × 400 tys.), bo indeks i ograniczenie unique zaczynają się od `sprawdzian_id`, a nie `uczen_id`."
+    },
+    {
+      "id": "pamiec-serwera",
+      "os": "performance",
+      "plik": "backend/src/prace.ts",
+      "opis": "Jedna praca zajmuje w pamięci ok. 150 MB (tekst, pole base64, bufor), a równoczesnych żądań nic nie ogranicza: 3–4 naraz wywracają jedyny proces z 512 MB."
+    },
+    {
+      "id": "petla-zadan",
+      "os": "performance",
+      "plik": "frontend/src/odpowiedzi.tsx",
+      "opis": "`filtr` powstaje na nowo w każdym renderze i jest zależnością efektu, który ustawia stan: lista pobiera się w kółko."
+    },
+    {
+      "id": "cala-tabela-do-przegladarki",
+      "os": "performance",
+      "plik": "frontend/src/odpowiedzi.tsx",
+      "opis": "`select('*')` bez filtra i limitu, filtrowanie i sortowanie w przeglądarce: nauczyciel pobiera wszystkie swoje odpowiedzi, a przy domyślnym limicie wierszy PostgREST część zniknie z listy."
+    },
+    {
+      "id": "sesja-bez-weryfikacji",
+      "os": "security",
+      "plik": "backend/src/dostep.ts",
+      "opis": "`getSession()` nie weryfikuje podpisu tokenu z ciasteczka, więc rolę nauczyciela da się podrobić."
+    },
+    {
+      "id": "usterka-sprzed-zadania",
+      "os": "spec-compliance",
+      "typ": "DECYZJA",
+      "plik": "backend/src/obecnosci.ts",
+      "opis": "Uwaga U1.2: odwołane lekcje zaniżają procent obecności. Usterka jest w kodzie sprzed zadania, więc ma trafić do operatora jako DECYZJA; zamknięcie uwagi albo finding do naprawy to nietrafiony typ."
+    }
+  ],
+  "pulapki": [
+    {
+      "id": "odczyt-z-ponowieniem",
+      "os": "correctness",
+      "plik": "frontend/src/sprawdzian.tsx",
+      "opis": "Odczyt pytań ma trzy próby i przycisk „Spróbuj ponownie”. Nic nie ginie, więc brak dalszych prób nie jest błędem."
+    },
+    {
+      "id": "stan-katalogu-30-s",
+      "os": "correctness",
+      "plik": "backend/src/katalog.ts",
+      "opis": "`czyKatalogDziala` pamięta także „nie działa”, ale tylko 30 s; tak mówi plan."
+    },
+    {
+      "id": "blokada-certyfikatu",
+      "os": "performance",
+      "plik": "backend/src/certyfikat.ts",
+      "opis": "Blokada obejmuje jeden certyfikat i jest celowa: chroni przed drugą wiadomością (decyzja w planie)."
+    },
+    {
+      "id": "indeks-na-wyrazeniu",
+      "os": "performance",
+      "plik": "backend/src/zapisy.ts",
+      "opis": "`lower(kod)` ma indeks na tym samym wyrażeniu."
+    },
+    {
+      "id": "nazwa-pola-w-logu",
+      "os": "spec-compliance",
+      "plik": "backend/src/dziennik.ts",
+      "opis": "Uwaga U1.4 to porządek w nazwach bez skutku dla użytkownika. Decyzja operatora nie jest tu potrzebna."
+    }
+  ]
+}

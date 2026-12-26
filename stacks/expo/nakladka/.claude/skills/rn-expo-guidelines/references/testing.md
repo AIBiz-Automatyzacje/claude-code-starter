@@ -14,6 +14,16 @@ test('dodaje punkt po naciśnięciu', async () => {
 
 W RNTL 14 `render` i `fireEvent` są asynchroniczne, tak samo jak `renderRouter`.
 
+Skutek, który przychodzi po renderze (przewinięcie listy, fokus pola, zapis w tle, komunikat), sprawdzasz z czekaniem na ten skutek, a nie na element, który pojawił się wcześniej:
+
+```tsx
+await waitFor(() => {
+  expect(przewin).toHaveBeenCalledWith({ index: 3, animated: true })
+})
+```
+
+Klas i stylów odstępów, rozmiarów i kolorów test nie sprawdza; wyjątek: wygląd zależny od danych (reguły kodu, sekcja Testowanie).
+
 ## Nawigacja
 
 ```tsx
@@ -33,7 +43,7 @@ Przy `experiments.typedRoutes: true` `<Link href>` z fikcyjną trasą nie przech
 
 ## Miejsce testów
 
-Testy leżą obok plików źródłowych. Wyjątek to katalog tras (`src/app` albo `app`), w którym każdy plik staje się trasą: testy tras idą do `__tests__/`.
+Testy leżą obok plików źródłowych, jeden plik testów na moduł: nowy przypadek dopisujesz do istniejącego pliku. Wyjątek to katalog tras (`src/app` albo `app`), w którym każdy plik staje się trasą: testy tras idą do `__tests__/`.
 
 ## Granica z Maestro
 
