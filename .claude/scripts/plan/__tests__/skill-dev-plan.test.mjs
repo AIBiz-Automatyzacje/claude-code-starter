@@ -305,7 +305,7 @@ test('3.4b odsyła do sekcji slotu plan-e2e o serwerze aplikacji w scenariuszu (
 // Punkt 40, krok 6: bramka pokazuje sprawy odlozone w smoke'u, handoff je wypisuje, start nie czeka (decyzja operatora 2026-11-11).
 test('SKILL.md 6.6 i handoff: pozycja odlozone wypisana z etapem, nie blokuje', () => {
   const bramka = PRZEGLAD.slice(PRZEGLAD.indexOf('#### 6.6 Bramka gotowości'), PRZEGLAD.indexOf('#### 6.7'))
-  assert.match(bramka, /Wynik ma (osiem|dziewięć) pozycji/)
+  assert.match(bramka, /Wynik ma dziesięć pozycji/)
   assert.match(bramka, /- `odlozone` — nie blokuje: otwarte sprawy odłożone w smoke'u poprzednich zadań \(`docs\/operator\/odlozone\.md`/)
   assert.match(PRZEGLAD, /^ {3}- Odłożone: <brak \/ M otwartych: etap — treść \(linia\) — nie blokują>$/m)
 })
@@ -322,7 +322,7 @@ test('SKILL.md 6.2b: przegląd spójności każdej fazy, pytania do operatora, p
   assert.match(krok, /plan\.mjs spojnosc docs\/plans\/<plik>\.md --zapisz --fazy <wszystkie fazy po przecinku> --otwarte 0/)
   assert.ok(SKILL_MD.indexOf('#### 6.2 Walidacja planu skryptem') < SKILL_MD.indexOf('#### 6.2b'), 'przegląd po zielonym sprawdz')
   assert.match(PRZEGLAD, /plan techniczny, zapis przeglądu spójności `docs\/plans\/<plik>\.spojnosc\.json`/)
-  assert.match(PRZEGLAD, /Wynik ma dziewięć pozycji/)
+  assert.match(PRZEGLAD, /Wynik ma dziesięć pozycji/)
   assert.match(PRZEGLAD, /- `spojnosc` — przegląd spójności planu \(6\.2b\)[^\n]*`ok: false` zatrzymuje start/)
   assert.match(PRZEGLAD, /^ {3}- Spójność: <OK \(fazy: …\) \/ OK z zastrzeżeniem: [^\n]*\/ powod → STOP>$/m)
   const agent = readFileSync(join(REPO, '.claude/agents/spojnosc-planu.md'), 'utf8')
@@ -491,7 +491,7 @@ test('kroki 6.2b–6.7 mają jedno źródło: w SKILL.md zostają numery i odsy�
     assert.ok(SKILL_MD.includes(`\n${naglowek}\n`), `SKILL.md: ${naglowek} (numer cytują skrypty i workflowy)`)
     assert.ok(PRZEGLAD.includes(`\n${naglowek}\n`), `plik kroków: ${naglowek}`)
   }
-  for (const fraza of ['--czytanie', 'plan.mjs generuj <', 'Wynik ma dziewięć pozycji', '🚦 Bramka gotowości']) assert.ok(!SKILL_MD.includes(fraza), fraza)
+  for (const fraza of ['--czytanie', 'plan.mjs generuj <', 'Wynik ma dziesięć pozycji', '🚦 Bramka gotowości']) assert.ok(!SKILL_MD.includes(fraza), fraza)
 })
 
 test('nowa sesja przeglądu: bez skilla i całego planu, stan ze skryptu, pozycje z przerwanej tury zapisane na dysku', () => {

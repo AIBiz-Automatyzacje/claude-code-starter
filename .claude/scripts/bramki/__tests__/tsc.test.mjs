@@ -38,6 +38,30 @@ test('przejscie -> blad typu -> porazka TS2322 z plikiem i linia -> przejscie', 
   }
 })
 
+// Dashboard (szablon Vite): `tsc -p tsconfig.json` nie wchodzi w references, wiec bramka byla zielona bez sprawdzenia ani jednego pliku.
+test('tsconfig z pustym files i references: sprawdzany jest kazdy wskazany projekt; projekty zalezne od siebie = brak z powodem', () => {
+  const repo = noweRepo()
+  try {
+    symlinkSync(NODE_MODULES_SZABLONU, join(repo, 'node_modules'))
+    zapisz(repo, {
+      'tsconfig.json': '{\n  "files": [],\n  "references": [\n    // { "path": "./stary.json" },\n    { "path": "./tsconfig.app.json" }, { "path": "./narzedzia" }\n  ]\n}\n',
+      'tsconfig.app.json': TSCONFIG,
+      'narzedzia/tsconfig.json': TSCONFIG.replace('src', '.'),
+      'src/a.ts': 'export const tekst: string = 1\n',
+      'narzedzia/b.ts': 'export const b: string = 1\n',
+    })
+    const w = bramka(repo)
+    assert.deepEqual([w.status, w.trafienia.map((t) => t.plik)], ['porazka', ['src/a.ts', 'narzedzia/b.ts']])
+    zapisz(repo, { 'src/a.ts': 'export const tekst = 1\n', 'narzedzia/b.ts': 'export const b = 1\n' })
+    assert.equal(bramka(repo).status, 'ok')
+    zapisz(repo, { 'tsconfig.app.json': '{ "include": ["src"], "references": [{ "path": "./narzedzia" }] }' })
+    const zalezne = bramka(repo)
+    assert.deepEqual([zalezne.status, /typow nie sprawdzono/.test(zalezne.powod ?? '')], ['brak', true])
+  } finally {
+    usun(repo)
+  }
+})
+
 test('blad konfiguracji = porazka w tsconfig.json (tsc raportuje go jak blad pliku)', () => {
   const repo = noweRepo()
   try {

@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { wykryjNarzedzia } from '../narzedzia.mjs'
+import { PACZKI, wariantMa, wykryjNarzedzia } from '../narzedzia.mjs'
 import { noweRepo, usun, zapisz } from './repo-testowe.mjs'
+
+const PAKIET_WWW = JSON.stringify({ dependencies: { 'react-dom': '19.0.0' } })
 
 /** @param {string} repo @param {string[]} nazwy */
 function binarki(repo, nazwy) {
@@ -17,13 +19,33 @@ function binarki(repo, nazwy) {
   }
 }
 
-test('pusty projekt: kazde narzedzie z powodem braku', () => {
+test('projekt bez narzedzi: kazde z powodem braku', () => {
   const repo = noweRepo()
   try {
+    zapisz(repo, { 'package.json': PAKIET_WWW })
     const n = wykryjNarzedzia(repo)
     assert.equal(n.eslint.jest, false)
     assert.match(n.eslint.jest ? '' : n.eslint.powod, /node_modules\/\.bin\/eslint/)
-    for (const nazwa of /** @type {const} */ (['tsc', 'vitest', 'knip', 'sizeLimit', 'stryker'])) assert.equal(n[nazwa].jest, false, nazwa)
+    for (const nazwa of /** @type {(keyof typeof PACZKI)[]} */ (Object.keys(PACZKI))) assert.deepEqual([n[nazwa].jest, 'nieDotyczy' in n[nazwa]], [false, !wariantMa(nazwa)], nazwa)
+  } finally {
+    usun(repo)
+  }
+})
+
+// Dashboard: backend w Pythonie i korzen bez package.json zglaszaly brak kazdej kontroli, choc zadna ich nie dotyczy.
+test('nie dotyczy zamiast braku: katalog bez package.json; limit rozmiaru w pakiecie bez strony; zainstalowane narzedzie dziala zawsze', () => {
+  const repo = noweRepo()
+  try {
+    for (const [nazwa, w] of Object.entries(wykryjNarzedzia(repo))) assert.equal(!w.jest && w.nieDotyczy, true, nazwa)
+    zapisz(repo, { 'package.json': JSON.stringify({ dependencies: { fastify: '5.0.0' } }) })
+    const { knip, sizeLimit } = wykryjNarzedzia(repo)
+    assert.deepEqual([!knip.jest && knip.nieDotyczy, !sizeLimit.jest && sizeLimit.nieDotyczy], [undefined, true])
+    zapisz(repo, { 'apps/web/package.json': PAKIET_WWW })
+    const { sizeLimit: zApps } = wykryjNarzedzia(repo)
+    assert.equal(!zApps.jest && zApps.nieDotyczy, wariantMa('sizeLimit') ? undefined : true, 'strona w apps/web: brak w korzeniu to dziura')
+    binarki(repo, ['size-limit'])
+    zapisz(repo, { '.size-limit.json': '[]\n' })
+    assert.equal(wykryjNarzedzia(repo).sizeLimit.jest, true)
   } finally {
     usun(repo)
   }
@@ -32,6 +54,7 @@ test('pusty projekt: kazde narzedzie z powodem braku', () => {
 test('binarka bez konfiguracji = brak z nazwa brakujacego pliku; z konfiguracja = jest ze sciezkami', () => {
   const repo = noweRepo()
   try {
+    zapisz(repo, { 'package.json': PAKIET_WWW })
     binarki(repo, ['eslint', 'tsc', 'vitest', 'knip', 'size-limit', 'stryker'])
     const bez = wykryjNarzedzia(repo)
     assert.equal(bez.eslint.jest, false)

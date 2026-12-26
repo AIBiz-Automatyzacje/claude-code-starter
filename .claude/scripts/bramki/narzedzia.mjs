@@ -1,18 +1,39 @@
 // Wykrycie narzedzi bramek w projekcie. Narzedzie jest, gdy projekt ma binarke w node_modules/.bin (zaleznosc projektu,
-// nie globalna instalacja) i plik konfiguracji; inaczej bramka dostaje status `brak` z powodem.
+// nie globalna instalacja) i plik konfiguracji; inaczej bramka dostaje status `brak` z powodem. `nieDotyczy` = narzedzia tu nie
+// oczekujemy, wiec jego brak nie jest dziura w kontrolach (podsumowanie zadania wypisuje tylko `brak`).
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-/** @typedef {{ jest: true, bin: string, konfiguracja: string | null } | { jest: false, powod: string }} Narzedzie */
+import { maStrone, zaleznosciManifestu } from '../stack/projekt.mjs'
+
+/** @typedef {{ jest: true, bin: string, konfiguracja: string | null } | { jest: false, powod: string, nieDotyczy?: boolean }} Narzedzie */
 /** @typedef {{ eslint: Narzedzie, tsc: Narzedzie, vitest: Narzedzie, knip: Narzedzie, sizeLimit: Narzedzie, stryker: Narzedzie }} Narzedzia */
 
-const KONFIGURACJE = {
+export const KONFIGURACJE = {
   eslint: ['eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs', 'eslint.config.ts', 'eslint.config.mts', 'eslint.config.cts'],
   tsc: ['tsconfig.json'],
   knip: ['knip.json', 'knip.jsonc', '.knip.json', '.knip.jsonc', 'knip.ts', 'knip.config.ts', 'knip.js', 'knip.config.js'],
   sizeLimit: ['.size-limit.json', '.size-limit.js', '.size-limit.mjs', '.size-limit.cjs', '.size-limit.ts'],
   stryker: ['stryker.config.json', 'stryker.config.mjs', 'stryker.config.js', 'stryker.config.cjs', 'stryker.conf.json', 'stryker.conf.mjs', 'stryker.conf.js', 'stryker.conf.cjs'],
+}
+
+// Paczki bramek wariantu szablonu: narzedzie spoza listy (np. budzet strony w aplikacji natywnej) nie jest brakiem projektu.
+export const LISTA_WARIANTU = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates', 'bramki', 'package.json')
+export const PACZKI = { eslint: 'eslint', tsc: 'typescript', vitest: 'vitest', knip: 'knip', sizeLimit: 'size-limit', stryker: '@stryker-mutator/core' }
+
+/** @param {keyof typeof PACZKI} klucz @returns {boolean} czy wariant szablonu ma te kontrole; bez listy nie rozstrzygamy, wiec tak */
+export function wariantMa(klucz) {
+  return !existsSync(LISTA_WARIANTU) || zaleznosciManifestu(LISTA_WARIANTU).has(PACZKI[klucz])
+}
+
+/** @param {string} projekt @param {keyof typeof PACZKI} klucz @returns {string | null} powod, dla ktorego brak narzedzia jest tu normalny */
+function nieDotyczy(projekt, klucz) {
+  if (!existsSync(join(projekt, 'package.json'))) return 'katalog bez package.json'
+  if (!wariantMa(klucz)) return 'wariant szablonu nie ma tej kontroli'
+  if (klucz === 'sizeLimit' && !maStrone(projekt)) return 'pakiet bez strony w przegladarce'
+  return null
 }
 
 /** @param {string} projekt @returns {Record<string, unknown>} */
@@ -45,12 +66,17 @@ function narzedzie(projekt, binarka, pliki, kluczPackageJson = null) {
  * @returns {Narzedzia}
  */
 export function wykryjNarzedzia(projekt) {
+  /** @param {keyof typeof PACZKI} klucz @param {Narzedzie} n @returns {Narzedzie} */
+  const ocen = (klucz, n) => {
+    const powod = n.jest ? null : nieDotyczy(projekt, klucz)
+    return powod ? { jest: false, powod, nieDotyczy: true } : n
+  }
   return {
-    eslint: narzedzie(projekt, 'eslint', KONFIGURACJE.eslint),
-    tsc: narzedzie(projekt, 'tsc', KONFIGURACJE.tsc),
-    vitest: narzedzie(projekt, 'vitest', null),
-    knip: narzedzie(projekt, 'knip', KONFIGURACJE.knip, 'knip'),
-    sizeLimit: narzedzie(projekt, 'size-limit', KONFIGURACJE.sizeLimit, 'size-limit'),
-    stryker: narzedzie(projekt, 'stryker', KONFIGURACJE.stryker),
+    eslint: ocen('eslint', narzedzie(projekt, 'eslint', KONFIGURACJE.eslint)),
+    tsc: ocen('tsc', narzedzie(projekt, 'tsc', KONFIGURACJE.tsc)),
+    vitest: ocen('vitest', narzedzie(projekt, 'vitest', null)),
+    knip: ocen('knip', narzedzie(projekt, 'knip', KONFIGURACJE.knip, 'knip')),
+    sizeLimit: ocen('sizeLimit', narzedzie(projekt, 'size-limit', KONFIGURACJE.sizeLimit, 'size-limit')),
+    stryker: ocen('stryker', narzedzie(projekt, 'stryker', KONFIGURACJE.stryker)),
   }
 }

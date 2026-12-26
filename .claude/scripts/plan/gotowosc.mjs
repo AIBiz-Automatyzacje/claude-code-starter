@@ -12,9 +12,11 @@ import { basename, join } from 'node:path'
 
 import { sciezkaPlanu } from '../dossier/dokumenty.mjs'
 import { plikZadania } from '../dossier/zadanie.mjs'
+import { kontrolaMartwegoKodu, kontrolaRozmiaru } from '../doctor/brakujace-kontrole.mjs'
 import { kontekstStartowy, wiedzaProjektu } from '../doctor/higiena.mjs'
 import { sprawdzRunnerTestow } from '../doctor/runner-testow.mjs'
 import { otwarte } from '../smoke/otwarte.mjs'
+import { ustawieniaProjektu } from '../stack/ustawienia-projektu.mjs'
 import { uwagiPlanowania } from '../e2e/adapter.mjs'
 import { gotowoscAdvisors } from '../e2e/advisors.mjs'
 import { bledySrodowiska, envE2e, NARZEDZIA } from '../e2e/srodowisko.mjs'
@@ -36,6 +38,7 @@ import { sprawdzPlan } from './walidacja-planu.mjs'
  *   claudeMd: { ok: boolean, glowna: string | null, zadania: string[], naprawa: string },
  *   spojnosc: import('./spojnosc.mjs').StanPrzegladu,
  *   higiena: { ok: true, uwagi: string[] },
+ *   kontrole: { ok: true, uwagi: string[], martwyKod: string | null },
  *   odlozone: { ok: true, plik: string, otwarte: { linia: number, etap: string, tresc: string }[], decyzje: { zadanie: string, wiersz: string }[] } }} Gotowosc
  */
 
@@ -72,6 +75,26 @@ function higienaZadania(projekt) {
   const uwagi = [wiedzaProjektu(projekt), kontekstStartowy(projekt)].filter((w) => w.stan === 'UWAGA')
     .map((w) => `${w.element}: ${w.szczegol} → ${w.instalacja}`)
   return { ok: true, uwagi }
+}
+
+// Odmowa operatora zapisana w `.claude/projekt.json`: pytanie o kontrole martwego kodu pada raz na projekt, a nie przy kazdym planie.
+const KLUCZ_ODMOWY = 'kontrolaMartwegoKodu'
+
+/**
+ * Kontrole, ktorych bramki domkniecia nie uruchomia w tym zadaniu (paczka 4): dashboard i Exam Platform przeszly wiele zadan bez kontroli
+ * martwego kodu, bo bramka bez narzedzia konczy sie po cichu. `martwyKod` = komenda do pytania w /dev-plan; null = kontrola jest albo
+ * operator jej nie chce. Tylko kontrole z plikow projektu: ochrone galezi i CI pokazuje doctor, bo pyta GitHuba.
+ * @param {string} projekt @returns {Gotowosc['kontrole']}
+ */
+function kontroleZadania(projekt) {
+  const martwyKod = kontrolaMartwegoKodu(projekt)
+  const braki = [martwyKod, kontrolaRozmiaru(projekt)].filter((k) => k?.stan === 'brak')
+  const odmowa = ustawieniaProjektu(projekt).dane[KLUCZ_ODMOWY] === 'nie'
+  return {
+    ok: true,
+    uwagi: braki.flatMap((k) => (k ? [`${k.nazwa}: ${k.szczegol} → ${k.naprawa}`] : [])),
+    martwyKod: martwyKod?.stan === 'brak' && !odmowa ? martwyKod.naprawa : null,
+  }
 }
 
 /** @param {string} projekt @param {string[]} argumenty @returns {string} */
@@ -182,6 +205,7 @@ export function gotowosc(projekt, katalogZadania, { narzedzia = NARZEDZIA, srodo
     claudeMd: decyzjeClaudeMd(projekt),
     spojnosc: stanPrzegladu(projekt, wskaznik, plan ? plan.fazy.map((f) => f.oznaczenie) : []),
     higiena: higienaZadania(projekt),
+    kontrole: kontroleZadania(projekt),
     // Punkt 52: decyzje poprzednich zadan bez rozstrzygniecia (smoke pominiety) — pokazane, nie blokuja.
     odlozone: { ok: /** @type {const} */ (true), ...sprawy.odlozone, decyzje: sprawy.decyzje ?? [] },
   }

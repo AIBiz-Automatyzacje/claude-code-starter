@@ -44,6 +44,19 @@ test('blokBramek: statusy wszystkich bramek, ostrzezenia ESLint, knip z liczba z
   }
 })
 
+test('blokBramek: kod uzywany tylko w testach ma wlasna liste z wyjatkami; bez trafien listy nie ma', () => {
+  const ostrzezenia = [{ plik: 'src/a.ts', linia: 3, regula: 'knip/tylko-w-tescie', opis: 'opis — uzywa go tylko test src/a.test.ts' }]
+  const { plik, sprzataj } = plikWyniku({ ...WYNIK, knip: { ...WYNIK.knip, ostrzezenia } })
+  const { plik: bez, sprzataj: sprzatajBez } = plikWyniku(WYNIK)
+  try {
+    assert.match(blokBramek(plik), /### knip — kod uzywany tylko przez testy[^\n]*dalsza faza[^\n]*planie technicznym[^\n]*\n- src\/a\.ts:3 knip\/tylko-w-tescie/)
+    assert.doesNotMatch(blokBramek(bez), /tylko przez testy/)
+  } finally {
+    sprzataj()
+    sprzatajBez()
+  }
+})
+
 // Zmiana kontraktu (P11): blok mutantow ulozony jak w projekcie C (PANEL-WYNIK D5) — mutant z id, ktore reviewer cytuje
 // w findingu, mutator → zamiennik i status z legenda (Survived = test przechodzi przez linie, NoCoverage = zaden test).
 test('blokBramek: mutanty z id, mutatorem, zamiennikiem i statusem; legenda statusow', () => {

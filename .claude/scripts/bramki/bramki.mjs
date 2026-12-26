@@ -12,7 +12,7 @@
 //
 // Wynik (stdout, JSON): { <bramka>: { status, sekundy, trafienia: [{ plik, linia, regula, opis }], powod?, ostrzezenia?, zastane? } }
 //   status: ok | porazka (naprawa w domknieciu) | brak (narzedzie albo dane nieobecne) | blad (narzedzie padlo) | pominieta (nie dotyczy fazy)
-//   Stryker i testyUsuniete sa informacyjne: lista bez porazki. ostrzezenia ESLint = wejscie code-quality.
+//   Stryker i testyUsuniete sa informacyjne: lista bez porazki. ostrzezenia ESLint i knipa = wejscie code-quality.
 //   akceptacja (akceptacja.mjs): testy akceptacyjne i plan zatwierdzone przez operatora; bez manifestu status brak.
 // Kod wyjscia: 0 = bez porazki, 1 = co najmniej jedna porazka, 2 = zle argumenty.
 // Stan = drzewo robocze (bramki biegna przed commitem domkniecia); baza = commit sprzed fazy.
@@ -46,13 +46,13 @@ const KOD_ZLYCH_ARGUMENTOW = 2
 /** @typedef {import('./narzedzia.mjs').Narzedzie} Narzedzie */
 
 /**
- * Bramka narzedziowa: brak narzedzia = status brak z powodem z wykrycia.
+ * Bramka narzedziowa: brak narzedzia = status brak z powodem z wykrycia, a tam, gdzie narzedzia nie oczekujemy — pominieta.
  * @param {Narzedzie} n
  * @param {(n: { bin: string, konfiguracja: string | null }) => WynikBramki} bramka
  * @returns {WynikBramki}
  */
 function zNarzedziem(n, bramka) {
-  return n.jest ? bramka(n) : { status: 'brak', sekundy: null, trafienia: [], powod: n.powod }
+  return n.jest ? bramka(n) : { status: n.nieDotyczy ? 'pominieta' : 'brak', sekundy: null, trafienia: [], powod: n.powod }
 }
 
 /**

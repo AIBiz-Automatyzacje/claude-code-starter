@@ -16,6 +16,7 @@
 .claude/agents/oceniacz-wizualny.md
 # Budżetu paczki nie pilnuje bramka; bez size-limit.
 .claude/templates/bramki/.size-limit.json
+.claude/templates/bramki/size-limit.next.mjs
 # Testy konfiguracji Vitest; wersję jest ma stacks/expo/__tests__/bramki.test.mjs.
 .claude/templates/bramki/__tests__/
 # Pakiet workspace fixture'u web (Vitest, size-limit); fixture RN pisze kod w projekcie, a jego testy są w stacks/expo/__tests__/smoke-fixture.test.mjs.
