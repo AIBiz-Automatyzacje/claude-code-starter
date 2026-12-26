@@ -4,12 +4,15 @@
 //   node proba-recenzji/proba.mjs przygotuj --przypadek <nazwa> --kat <katalog poza repo> [--szablon <katalog szablonu>]
 //       Zakłada małe repo z przypadku i z `.claude/` podanego szablonu, liczy dossier fazy i zapisuje polecenia recenzentów
 //       (te same, które wysłałby dev-docs-review-wf) w <kat>/polecenia/<oś>.md. Odpowiedź recenzenta: <kat>/odpowiedzi/<oś>.json.
+//       Na początku polecenia stoi plik roli z tego samego szablonu, bo sesja wczytuje role raz, na starcie, i subagent
+//       wołany po nazwie roli dostałby w obu wariantach tę samą.
 //   node proba-recenzji/proba.mjs naprawa --kat <katalog po przygotuj>
 //       Polecenie naprawiacza dla zgłoszeń z klucza (pole `naprawa`), to samo co w dev-autopilot-wf. Po odpowiedzi naprawiacza
 //       (<kat>/odpowiedzi/fix.json) ta sama komenda zapisuje polecenie kontroli naprawy.
 //   node proba-recenzji/proba.mjs arkusz --przypadek <nazwa> --kat <katalog>[,<katalog>…] --wyjscie <plik>
 //       Zgłoszenia ze wszystkich katalogów w losowej kolejności, bez wariantu i bez identyfikatora reguły, razem z kluczem.
-//       Oceniający wpisuje każdemu `ocena`: id błędu z klucza (kilka po przecinku), "inny" (prawdziwy, spoza klucza) albo "falszywy".
+//       Oceniający wpisuje każdemu `ocena`: id błędu z klucza (kilka po przecinku), id pułapki, gdy zgłoszenie uznaje za błąd
+//       poprawny kod z listy `pulapki`, "inny" (prawdziwy, spoza klucza) albo "falszywy".
 //   node proba-recenzji/proba.mjs wynik --przypadek <nazwa> --arkusz <plik> --kat <katalog>[,<katalog>…]
 //       Trafienia i fałszywe alarmy na katalog i na błąd.
 
@@ -23,6 +26,7 @@ import { parseArgs } from 'node:util'
 const TU = dirname(fileURLToPath(import.meta.url))
 const SLAD_REGULY = /\s*\(regula [a-z-]+\)/g
 const BLOKUJACE = new Set(['P1', 'P2'])
+const NIE_BLEDY = new Set(['inny', 'falszywy'])
 
 const json = (plik) => JSON.parse(readFileSync(plik, 'utf8'))
 const zapiszJson = (plik, dane) => writeFileSync(plik, `${JSON.stringify(dane, null, 2)}\n`)
@@ -74,14 +78,15 @@ async function przygotuj({ przypadek, kat, szablon }) {
 
   const dossier = JSON.parse(wykonaj('node', ['.claude/scripts/dossier/dossier.mjs', '--sciezka', klucz.sciezka, '--faza', String(klucz.faza), '--baza', baza, '--wyjscie', join(kat, 'dossier')], repo))
   const { uruchomWorkflow } = await import(pathToFileURL(join(szablon, '.claude/workflows/__tests__/atrapy-workflowow.mjs')).href)
-  const { wywolania } = await uruchomWorkflow('dev-docs-review-wf', { sciezka: klucz.sciezka, faza: klucz.faza, baza, dossier, srodowiskoE2E: 'pominieto' }, () => undefined)
+  const { wywolania } = await uruchomWorkflow('dev-docs-review-wf', { sciezka: klucz.sciezka, faza: klucz.faza, baza, dossier, uwagi: klucz.uwagi ?? [], srodowiskoE2E: 'pominieto' }, () => undefined)
 
   const osie = []
   for (const { etykieta, prompt, opcje } of wywolania) {
     const os = etykieta.replace(/^review:/, '')
     if (!etykieta.startsWith('review:') || osie.some((o) => o.os === os)) continue // workflow ponawia brakujących raz
     osie.push({ os, agentType: opcje.agentType, effort: opcje.effort })
-    zapiszPolecenie(kat, os, prompt, opcje.schema)
+    const rola = readFileSync(join(szablon, '.claude/agents', `${opcje.agentType}.md`), 'utf8').replace(/^---\n[\s\S]*?\n---\n+/, '')
+    zapiszPolecenie(kat, os, `${rola}\n---\n\n${prompt}`, opcje.schema)
   }
   zapiszJson(join(kat, 'opis.json'), { przypadek, szablon, baza, osie })
   return osie
@@ -129,31 +134,42 @@ const zgloszenia = (kat) => readdirSync(join(kat, 'odpowiedzi')).filter((p) => p
   })))
 
 function arkusz({ przypadek, katalogi, wyjscie }) {
-  const { bledy } = json(join(TU, 'przypadki', przypadek, 'klucz.json'))
+  const { bledy, pulapki = [] } = json(join(TU, 'przypadki', przypadek, 'klucz.json'))
   const lista = katalogi.flatMap(zgloszenia).sort((a, b) => a.nr.localeCompare(b.nr)) // kolejność po skrócie = losowa względem katalogu
   zapiszJson(wyjscie, {
     klucz: bledy.map(({ id, plik, takze, opis }) => ({ id, plik, takze, opis })),
-    zgloszenia: lista.map((z) => ({ nr: z.nr, os: z.os, severity: z.severity, plik: z.plik, opis: z.opis.replace(SLAD_REGULY, ''), ocena: null })),
+    pulapki: pulapki.map(({ id, plik, opis }) => ({ id, plik, opis })),
+    zgloszenia: lista.map((z) => ({ nr: z.nr, os: z.os, severity: z.severity, typ: z.typ, plik: z.plik, opis: z.opis.replace(SLAD_REGULY, ''), ocena: null })),
   })
   return lista.length
 }
 
+/** Najcięższe zgłoszenie błędu: waga, a przy błędzie z oczekiwanym typem (np. DECYZJA) także typ, jeśli jest inny. */
+function poziom(lista, { id, typ }) {
+  const [najciezsze] = lista.filter((z) => z.ocena.split(',').includes(id)).sort((a, b) => a.severity.localeCompare(b.severity))
+  if (!najciezsze) return '—'
+  if (!typ) return najciezsze.severity
+  return lista.some((z) => z.ocena.split(',').includes(id) && z.typ === typ) ? typ : `${najciezsze.severity} jako ${najciezsze.typ}`
+}
+
 function wynik({ przypadek, katalogi, plikArkusza }) {
-  const { bledy } = json(join(TU, 'przypadki', przypadek, 'klucz.json'))
-  const znane = new Set([...bledy.map((b) => b.id), 'inny', 'falszywy'])
+  const { bledy, pulapki = [] } = json(join(TU, 'przypadki', przypadek, 'klucz.json'))
+  const idBledow = new Set(bledy.map((b) => b.id))
+  const idPulapek = new Set(pulapki.map((p) => p.id))
+  const znane = new Set([...idBledow, ...idPulapek, ...NIE_BLEDY])
   const oceny = new Map(json(plikArkusza).zgloszenia.map((z) => [z.nr, z.ocena]))
   const przebiegi = katalogi.map((kat) => {
     const lista = zgloszenia(kat).map((z) => ({ ...z, ocena: oceny.get(z.nr) }))
     const zle = lista.filter((z) => !z.ocena?.split(',').every((o) => znane.has(o)))
     if (zle.length) throw new Error(`${kat}: zgłoszenia bez poprawnej oceny: ${zle.map((z) => `${z.nr} (${z.ocena})`).join(', ')}`)
     const wazne = lista.filter((z) => BLOKUJACE.has(z.severity))
-    const trafione = (l) => new Set(l.flatMap((z) => z.ocena.split(',')).filter((o) => o !== 'inny' && o !== 'falszywy'))
+    const trafione = (l) => l.flatMap((z) => z.ocena.split(',')).filter((o) => idBledow.has(o))
+    const falszywe = (l) => l.filter((z) => z.ocena === 'falszywy' || idPulapek.has(z.ocena)).length
     return {
-      kat, zgloszen: lista.length, wazneP1P2: wazne.length,
-      znalezione: trafione(lista), znalezioneP1P2: trafione(wazne),
+      kat, lista, zgloszen: lista.length, wazneP1P2: wazne.length,
+      znalezione: new Set(trafione(lista)), znalezioneP1P2: new Set(trafione(wazne)),
       inne: lista.filter((z) => z.ocena === 'inny').length,
-      falszywe: lista.filter((z) => z.ocena === 'falszywy').length,
-      falszyweP1P2: wazne.filter((z) => z.ocena === 'falszywy').length,
+      falszywe: falszywe(lista), falszyweP1P2: falszywe(wazne),
       zRegula: lista.filter((z) => z.opis.match(SLAD_REGULY)).length,
     }
   })
@@ -161,9 +177,8 @@ function wynik({ przypadek, katalogi, plikArkusza }) {
     przebieg: basename(p.kat), zgłoszeń: p.zgloszen, 'P1/P2': p.wazneP1P2, 'błędy z klucza': `${p.znalezione.size}/${bledy.length}`,
     'z klucza jako P1/P2': p.znalezioneP1P2.size, inne: p.inne, fałszywe: p.falszywe, 'fałszywe P1/P2': p.falszyweP1P2, 'z regułą': p.zRegula,
   })))
-  if (bledy.length) {
-    console.table(Object.fromEntries(bledy.map((b) => [b.id, Object.fromEntries(przebiegi.map((p) =>
-      [basename(p.kat), p.znalezioneP1P2.has(b.id) ? 'P1/P2' : p.znalezione.has(b.id) ? 'P3' : '—']))])))
+  for (const pozycje of [bledy, pulapki].filter((l) => l.length)) {
+    console.table(Object.fromEntries(pozycje.map((b) => [b.id, Object.fromEntries(przebiegi.map((p) => [basename(p.kat), poziom(p.lista, b)]))])))
   }
 }
 

@@ -54,7 +54,7 @@ Całość jest zestrojona pod stack **React 19 + TypeScript + Supabase + Vite + 
    (PR, CI, krótkie review zmian po archiwizacji, merge).
    Opis PR i pytanie o merge mówią, co wrażliwego zmienia PR (migracje, logowanie, płatności, reguły sprawdzania) i jak to cofnąć.
 
-**Recenzja uczy się na przeoczeniach.** Klasy błędów, które bot znalazł po naszym review co najmniej w dwóch PR-ach, są
+**Recenzja uczy się na przeoczeniach.** Klasy błędów, które przeszły przez nasze review co najmniej w dwóch PR-ach (znalazł je bot albo audyt), są
 w `.claude/scripts/przeoczenia/reguly.json`. Recenzent dostaje tylko te, które pasują do zmian fazy, i dopisuje do zgłoszenia
 `(regula <nazwa>)`. Nowe przeoczenia zbierasz w tym repo:
 `node .claude/scripts/przeoczenia/przeoczenia.mjs zbierz --projekt <katalog projektu>`; listę zatwierdzasz Ty.

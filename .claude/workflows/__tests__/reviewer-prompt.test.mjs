@@ -245,3 +245,26 @@ test('test-coverage (punkt 5 listy testow): scenariusz [Własność] ma test na 
   assert.match(wlasnosc, /zero, wartości ujemne, puste teksty i listy, skrajne daty/)
   assert.match(wlasnosc, /`numRuns` obniżone[^.]*P2 TEST/)
 })
+
+// Audyt trzech projektow z 25.12.2026: bledy, ktore przeszly przez review, wpiete w istniejace pozycje list.
+test('correctness (audyt 12.2026): wznowienie zapisu i zamkniecie karty = P1; wynik awarii w cache bez terminu = P2', () => {
+  const tresc = rola('correctness-reviewer')
+  assert.match(pozycja(tresc, /^- \(`await` w diffie\)/), /co wznawia zapis po ostatniej nieudanej próbie[^.]*po zamknięciu karty[^.]*P1/)
+  assert.match(pozycja(tresc, /^- \(zapis do pamięci podręcznej/), /wartość zastępcza albo błąd chwilowy zapisane bez krótkiego terminu ważności to finding P2/)
+  assert.equal(liczbaPolecen(tresc), 19)
+})
+
+test('performance (audyt 12.2026): indeks, ktorego zapytanie uzyje, iloczyn wierszy i waga wywrocenia serwera', () => {
+  const tresc = rola('performance-oracle')
+  const indeksy = pozycja(tresc, /^- \(migracja albo nowe zapytanie z filtrem/)
+  assert.match(indeksy, /indeksem, którego to zapytanie użyje/)
+  assert.match(indeksy, /iloczyn wierszy obu stron/)
+  assert.match(pozycja(tresc, /^- Nadaj P1/), /wywraca cały proces serwera[^.]*P1, gdy wystarczy do tego zwykłe użycie, a P2, gdy potrzeba wielu żądań naraz/)
+})
+
+test('warunki o Supabase w rolach obejmuja kazda paczke @supabase/*, nie tylko supabase-js', () => {
+  for (const nazwa of ['performance-oracle', 'security-sentinel']) {
+    assert.doesNotMatch(rola(nazwa), /@supabase\/supabase-js/, nazwa)
+    assert.match(rola(nazwa), /paczka `@supabase\/\*` w profilu stacku/, nazwa)
+  }
+})

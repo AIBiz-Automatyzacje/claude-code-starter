@@ -432,7 +432,7 @@ function zrodlaBlok(faza, kontekst) {
 Pelny plan techniczny i requirements doc otwieraj tylko wtedy, gdy jednostka odsyla do czegos, czego w dossier nie ma.
 Naruszenie reguly z sekcji "Reguly projektu" dossier, ktora dotyczy Twojej osi, zglos jako finding; regule, ktora nie pasuje
 do zadnej osi przegladu, zglasza os code-quality.
-Sekcja "Reguly z przeoczen" dossier ma klasy bledow, ktore po naszym review znajdowal dopiero bot PR. Kazda regule ze swojej osi sprawdz
+Sekcja "Reguly z przeoczen" dossier ma klasy bledow, ktore przeszly przez nasze wczesniejsze review. Kazda regule ze swojej osi sprawdz
 na wskazanych miejscach i w kodzie, z ktorym one pracuja. Naruszenie to finding z identyfikatorem reguly na koncu opisu, np.
 "(regula granica-daty)"; regula bez naruszenia nie daje findingu. Lista uzupelnia Twoj przeglad, nie zastepuje go.`
     : `Przeczytaj zmiany git tej fazy (diff) + requirements doc (docs/brainstorms/*-requirements.md jesli istnieje) + plan techniczny / Implementation Unit fazy ${faza} w docs/plans/ (Pliki:, Scenariusze testowe:, Wzorce do nasladowania:).

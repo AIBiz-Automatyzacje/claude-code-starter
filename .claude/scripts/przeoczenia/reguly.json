@@ -1,5 +1,5 @@
 {
-  "opis": "Klasy błędów, które bot PR znalazł po naszym review co najmniej w dwóch pull requestach. Skrypt dossier podaje recenzentowi osi tylko reguły, których wyzwalacz trafia w dodane linie fazy. Listę zatwierdza operator szablonu; nowe propozycje zbiera `przeoczenia.mjs zbierz` (opis w README). `przejrzane` = ile propozycji z pliku projektu już rozpatrzono.",
+  "opis": "Klasy błędów, które przeszły przez nasze review co najmniej w dwóch pull requestach, a znalazł je bot PR albo audyt projektu. Skrypt dossier podaje recenzentowi osi tylko reguły, których wyzwalacz trafia w dodane linie fazy. Listę zatwierdza operator szablonu; nowe propozycje zbiera `przeoczenia.mjs zbierz` (opis w README). `przejrzane` = ile propozycji z pliku projektu już rozpatrzono.",
   "przejrzane": { "vibersi": 43, "akademia-automatyzacji-dashboard": 35 },
   "reguly": [
     {
@@ -235,6 +235,15 @@
       "linia": "\\bloop\\b|\\bfor\\s+\\w+\\s+in\\b|delete\\s+from|cron\\.",
       "sprawdz": "Pętla w funkcji bazy z zapisem na wiersz, którą da się zastąpić jednym zapytaniem na zbiorze, oraz cykliczne zadanie filtrujące po kolumnie bez indeksu.",
       "zrodla": ["vibersi PR 36", "vibersi PR 39"]
+    },
+    {
+      "id": "blokada-w-czasie-sieci",
+      "os": "performance",
+      "klasa": "cache-i-zapytania",
+      "gdzie": "kod",
+      "linia": "\\bbegin\\s+(immediate|exclusive|transaction)\\b|['\"`]\\s*begin\\b|\\.(\\$?transaction|begin)\\(|\\bcommit\\(|\\bfor\\s+(no\\s+key\\s+)?update\\b|advisory_(xact_)?lock",
+      "sprawdz": "Wypisz wywołania sieci między pierwszym zapisem albo blokadą w bazie a zatwierdzeniem transakcji. Czekanie na sieć w tym czasie to finding co najmniej P2, bo inne zapisy tych danych stoją; sprawdź też zadania cykliczne, które startują w tej samej chwili. Nie dotyczy blokady jednego rekordu trzymanej celowo, żeby ta sama operacja nie wykonała się dwa razy.",
+      "zrodla": ["dashboard PR 18", "dashboard PR 87"]
     }
   ]
 }

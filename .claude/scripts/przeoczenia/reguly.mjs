@@ -1,4 +1,4 @@
-// Reguly z przeoczen: klasy bledow, ktore bot PR znalazl po naszym review co najmniej w dwoch pull requestach (reguly.json).
+// Reguly z przeoczen: klasy bledow, ktore przeszly przez nasze review co najmniej w dwoch pull requestach (reguly.json).
 // Do grudnia 2026 propozycje z compoundu lezaly w docs/reviews/propozycje-do-reviewerow.md projektow i nie wracaly do review
 // (54 od polowy listopada). Cala lista w poleceniu recenzenta bylaby szumem, wiec regula idzie do niego tylko wtedy, gdy jej
 // wyzwalacz trafia w dodane linie fazy, razem z miejscami do obejrzenia.
