@@ -247,6 +247,7 @@ Zbierz WYLACZNIE to, czego automat nie sprawdzil:
    naprawa po decyzji zmienia kod, ktory operator sprawdza w dalszych sekcjach. Dla kazdego wiersza przeczytaj kod pod plik:linia
    i zapisz pozycje wg ukladu ze skilla: pytanie jednym zdaniem po polsku, miejsce (plik:linia), 2–3 opcje ze skutkiem dla uzytkownika
    na ekranie (jedna z opcji to zawsze „zostaw jak jest”) i czesc PR, w ktorej lezy plik (tabela czesci; zadanie bez czesci: bez tego pola).
+   Opcja, ktora wlacza platna funkcje dostawcy, ma w tresci „płatne: <co podnosi rachunek>”, a obok stoi opcja bez oplaty, jezeli wiersz ja podaje.
    Wiersz ze znacznikiem "autopilot" to wybor, ktory builder juz wprowadzil przy sprzecznosci zrodel planu (punkt 41): opcja
    „zostaw jak jest” opisuje ten wybor (co uzytkownik widzi dzis), druga opcja — zrodlo, ktore przegralo (np. tekst ze scenariusza).
    Wiersz ze znacznikiem "uwaga buildera" to uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl; bez plik:linia na poczatku

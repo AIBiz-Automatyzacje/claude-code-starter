@@ -69,7 +69,7 @@ export function initSentry() {
       tracesSampleRate: 0.1,
 
       // Session replay
-      replaysSessionSampleRate: 0.1, // 10% normalnych sesji
+      replaysSessionSampleRate: 0, // zwykłych sesji nie nagrywaj: plan Sentry ma w cenie 50 nagrań miesięcznie
       replaysOnErrorSampleRate: 1.0, // 100% sesji z błędami
 
       integrations: [
@@ -466,8 +466,10 @@ async function heavyOperation() {
 Session Replay nagrywa sesje użytkowników dla łatwiejszej diagnostyki.
 
 **Konfiguracja:**
-- 10% normalnych sesji (`replaysSessionSampleRate: 0.1`)
-- 100% sesji z błędami (`replaysOnErrorSampleRate: 1.0`)
+- 0% zwykłych sesji (`replaysSessionSampleRate: 0`), bo zużywają limit nagrań planu, zanim trafi się sesja z błędem
+- 100% sesji z błędami (`replaysOnErrorSampleRate: 1.0`): SDK trzyma w pamięci ostatnie 60 sekund i wysyła nagranie dopiero po błędzie
+
+Wyższą wartość dla zwykłych sesji ustawiasz tylko na polecenie operatora.
 
 **Opcje prywatności:**
 ```typescript

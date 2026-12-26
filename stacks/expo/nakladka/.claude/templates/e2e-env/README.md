@@ -121,7 +121,9 @@ Zamiast wykonywać kroki ręcznie, wklej asystentowi w sesji projektu (zastąp `
 Zrób one-time setup środowiska E2E wg .claude/templates/e2e-env/README.md:
 
 1. Utwórz dedykowany projekt Supabase "<projekt>-e2e" (przez Supabase MCP
-   jeśli dostępny, inaczej daj mi link i poprowadź przez dashboard — free tier).
+   jeśli dostępny, inaczej daj mi link i poprowadź przez dashboard — free tier). Organizacja darmowa, inna niż ta z produkcją
+   na płatnym planie: w płatnej organizacji ta baza kosztowałaby ok. 10 USD miesięcznie.
+   Darmowe są 2 aktywne projekty na osobę; gdy oba miejsca są zajęte, zapytaj mnie, co wstrzymać albo czy płacę za kolejny.
    To MUSI być NOWY projekt — nigdy ref istniejącej bazy dev/prod.
 2. Zbierz: URL, publishable key (`sb_publishable_…`), service_role key, connection string (session pooler, IPv4).
 3. Utwórz `.env.e2e` w korzeniu repo wg .claude/templates/e2e-env/.env.e2e.example,
@@ -143,7 +145,7 @@ traktuj jako test bojowy tej fazy.
 
 ## Kroki (raz na maszynę/projekt)
 
-1. **Utwórz dedykowany projekt Supabase** (np. `<projekt>-e2e`). Nigdy nie podawaj tu refów dev/prod: sprawdzenie ma guard tożsamości, ale nie kuś losu.
+1. **Utwórz dedykowany projekt Supabase** (np. `<projekt>-e2e`) w darmowej organizacji, osobnej od produkcji na płatnym planie. Nigdy nie podawaj tu refów dev/prod: sprawdzenie ma guard tożsamości, ale nie kuś losu.
 2. **Skopiuj config**: `cp .claude/templates/e2e-env/.env.e2e.example .env.e2e` i uzupełnij (klucze, connection string session pooler, konto testowe).
 3. **Gitignore**: dopisz `.env.e2e` do `.gitignore` (start odmówi bez tego); `.env*.local` jest już w `.gitignore` szablonu Expo.
 4. **Maestro**: `curl -fsSL "https://get.maestro.mobile.dev" | bash`, Java 17+ z `JAVA_HOME`. Sprawdzenie startu woła `maestro --version` i `java -version`.

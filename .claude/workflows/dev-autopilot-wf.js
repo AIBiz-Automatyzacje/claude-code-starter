@@ -1026,11 +1026,16 @@ DODAWAC. Oslabienie/usuniecie asercji = niedopuszczalne; walidacja koncowa audyt
 Dozwolone, z uzasadnieniem w commicie: atrape odtwarzajaca sekwencje wywolan przepisujesz, gdy finding wymaga zmiany tej sekwencji
 (aa-exam: P2 zostal nienaprawiony, bo atrapa znala dokladne 4 zapytania); test opisujacy zachowanie, ktore finding kaze zmienic.
 
-GRANICE PLANU: finding, ktorego naprawa przekracza sekcje „Granice zakresu” planu, dodaje zaleznosc albo runner (npm install) albo zmienia
-zachowanie dla uzytkownika w sposob, ktorego nie ma w planie, NIE jest do automatycznej naprawy: zostaw kod, wpisz do nienaprawione[]
+GRANICE PLANU: finding, ktorego naprawa przekracza sekcje „Granice zakresu” planu, dodaje zaleznosc albo runner (npm install),
+wlacza platna funkcje dostawcy albo zmienia zachowanie dla uzytkownika w sposob, ktorego nie ma w planie, NIE jest do automatycznej naprawy: zostaw kod, wpisz do nienaprawione[]
 z prefiksem "OPERATOR: <plik:linia> — <co trzeba rozstrzygnac>". Do known-issues jej nie dopisujesz i nie liczysz jej w nierozwiazaneP2:
 orkiestrator zapisuje ja w sekcji "## Decyzje operatora" pliku known-issues, skad czyta ja operator. Zmiany bez findingu kontrola diffu cofa,
 wiec ich nie dokladaj (aa-exam: oslabiony limit magic-linkow, usuniete zdarzenie Sentry).
+Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
+(np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
+zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
+Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
+Opis takiej pozycji podaje, co podnosi rachunek, i rozwiazanie bez oplaty, jezeli istnieje.
 Dla każdego findingu, którego opis zaczyna się od „uwaga U”, a którego nie naprawiłeś (także gdy zapisujesz go w known-issues jako nierozwiązane P2), dodaj wpis w \`nienaprawione\` z tym prefiksem i numerem (także po prefiksie OPERATOR:), bo po nim orkiestrator rozlicza uwagę.
 Adnotacja w nawiasie kwadratowym przed „uwaga U” niczego tu nie zmienia. Finding zamkniety bez zmiany kodu (nieaktualny) albo przeniesiony na reczne
 poleceniem e2e.mjs manual nie dostaje wpisu; przy dwoch identyfikatorach na poczatku opisu wpis ma oba.
@@ -1322,8 +1327,13 @@ Zasady wg pola zrodlo:
   baza lub przegladarka (trasa, kolumna, identyfikator, nazwa pliku): zostawiasz go, dopisujesz dokladny tekst do listy
   \`polskieZnakiWyjatki\` w \`.claude/projekt.json\` i zwracasz w nienaprawione[] z prefiksem "OPERATOR: " i powodem wyjatku.
 Testow sprzed fixa nie oslabiasz i nie zmieniasz, zeby przeszly (reguly kodu, sekcja Testowanie).
-Pozycja, ktorej zamkniecie zmienia zachowanie dla uzytkownika spoza planu albo przekracza „Granice zakresu”, zostaje niezrobiona: wpis w nienaprawione[]
-z prefiksem "OPERATOR: " (piszemy_wirale T1: odpinanie Facebooka weszlo tu bez decyzji, w konflikcie z R11).
+Pozycja, ktorej zamkniecie zmienia zachowanie dla uzytkownika spoza planu, wlacza platna funkcje dostawcy albo przekracza „Granice zakresu”, zostaje niezrobiona:
+wpis w nienaprawione[] z prefiksem "OPERATOR: " (piszemy_wirale T1: odpinanie Facebooka weszlo tu bez decyzji, w konflikcie z R11).
+Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
+(np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
+zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
+Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
+Opis takiej pozycji podaje, co podnosi rachunek, i rozwiazanie bez oplaty, jezeli istnieje.
 Komendy walidacji, ktorych nie da sie uruchomic przez srodowisko agenta (sandbox blokuje Dockera albo port, brak uslugi), to nie FAIL:
 zwroc walidacja "NIE-URUCHOMIONO" z walidacjaPrzyczyna (co zablokowalo, ktore komendy zostaly), zacommituj zmiany jak zwykle. FAIL oznacza, ze kod albo test padl.
 

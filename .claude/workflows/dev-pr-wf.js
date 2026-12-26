@@ -1276,7 +1276,14 @@ Czytasz i klasyfikujesz. NIE naprawiasz kodu, NIE odpowiadasz w watkach, NIE com
 | \`napraw\` | realny defekt: bezpieczenstwo, poprawnosc, utrata danych, zlamany kontrakt — ALBO drobiazg tanszy do naprawy niz do dyskusji |
 | \`napraw-szerzej\` | uwaga trafna i dotyczaca REGULY, ktora obowiazuje cala klase plikow (seedy, migracje, trasy API), nie jedno miejsce; naprawa ma objac regule na wszystkich plikach klasy. W uzasadnieniu podaj glob plikow klasy (np. e2e/seeds/*-seed.sql) i regule jednym zdaniem; blizniacze miejsca znalezione grepem wymien |
 | \`odrzuc\` | bot nie zna decyzji projektowej. **Wymaga nazwy dokumentu** (CLAUDE.md, docs/plans/<plik>, docs/CONCEPTS.md, docs/decisions/<plik>) i uzasadnienia poza nia (min. 20 znakow). Sam fragment kodu w backtickach nie jest zrodlem decyzji — wtedy \`do-operatora\` |
-| \`do-operatora\` | wymaga decyzji produktowej albo ryzyka nie da sie ograniczyc w tej turze |
+| \`do-operatora\` | wymaga decyzji produktowej, naprawa wlacza platna funkcje dostawcy albo ryzyka nie da sie ograniczyc w tej turze |
+
+Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
+(np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
+zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
+Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
+Co podnosi rachunek i rozwiazanie bez oplaty wpisujesz w \`wplywNaProjekt\`. Defekt, ktory da sie naprawic bez oplaty, zostaje \`napraw\`,
+a te naprawe opisujesz w uzasadnieniu, takze gdy bot proponuje platna.
 
    Przeczytaj ostatni komentarz bota w watku: gdy po naszej odpowiedzi podtrzymuje zarzut, nie klasyfikuj watku jako \`odrzuc\`.
    \`naszaOdpowiedz\` = true, gdy w watku po pierwszym komentarzu bota jest komentarz autora innego niz bot.
@@ -1409,6 +1416,11 @@ poprawka lamiaca ktorakolwiek z nich wraca jako kolejny komentarz bota albo jako
    ZAKAZ TEST-WEAKENINGU (twardy): nie osłabiaj asercji zachowania, zeby przeszly — napraw implementacje. Testy mozesz DODAWAC.
    Gdy uwaga bota dotyczy brakujacego przypadku brzegowego, dopisz test, ktory ten przypadek pokrywa. Wyjatki, oba nazwane w commicie:
    atrapa odtwarzajaca sekwencje wywolan, gdy watek wymaga zmiany tej sekwencji; test, ktory opisuje zachowanie zmieniane przez watek.
+   Platnej funkcji dostawcy nie wlaczasz, takze gdy proponuje ja bot: naprawiasz bez oplaty albo wpisujesz watek do nieruszone[].
+   Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
+   (np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
+   zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
+   Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
 2. WALIDACJA przed commitem: typecheck, testy, build. Wynik zapisz w \`walidacjaDetal\` (ktore komendy,
    z jakim skutkiem). Walidacja FAIL => NIE commituj i NIE pushuj, zwroc walidacja="FAIL" z detalem.
 3. COMMIT jawnym pathspec zmienionych plikow (ZAKAZ \`git add -A\` i \`git add .\`), komunikat

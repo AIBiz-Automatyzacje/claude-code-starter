@@ -149,6 +149,8 @@ Każdą zapisz jako **pytanie zamknięte z wypisanymi opcjami**, nie jako temat 
 
 **Sprawy odłożone w smoke'u.** Każda otwarta pozycja `odlozone.otwarte` ze skanu (1.2) to decyzja bez markera blokady: „<treść> (odłożone do: <etap>) — wchodzi do tego etapu czy czeka dalej?” z opcjami A) wchodzi — `/dev-plan` dopisze ją do planu, B) czeka — `/dev-plan` zmieni etykietę etapu w `docs/operator/odlozone.md`, C) rezygnacja — `/dev-plan` odhaczy pozycję z dopiskiem „rezygnacja”. Pliku spraw odłożonych nie zmieniasz sam ani nie każesz go zmieniać operatorowi: po wypełnieniu decyzji („Ustalono”) zmienia go `/dev-plan` (0.3), a sprawę wykonaną poza planem odhacza sesja, która ją wykona (z numerem commitu).
 
+Etykieta `próg <liczba> <czego>` (np. `próg 1500 planów`) znaczy, że sprawa czeka na liczbę danych, nie na etap. Najpierw ustal dzisiejszą liczbę w miejscu, które pozycja podaje po „liczba:”. Poniżej progu → bez decyzji, tylko linia pod listą decyzji: `Czeka na próg: <treść> — dziś <liczba>, próg <liczba>`. Próg osiągnięty → decyzja jak wyżej z rekomendacją A, a opcja B brzmi „czeka do nowego progu: <liczba>”. Liczby nie ustalisz sam (ekran aplikacji, panel dostawcy) → decyzja jak wyżej, a w niej, gdzie operator ma sprawdzić liczbę i od jakiej wybrać A.
+
 **Decyzje poprzednich zadań bez rozstrzygnięcia.** Każda pozycja pola `decyzje` ze skanu (1.2) trafia do sekcji „Decyzje” z odsyłaczem: „<wiersz> (zadanie <zadanie>, smoke go nie rozstrzygnął) — rozstrzygnij w `/dev-smoke <zadanie>` przed planowaniem albo zdecyduj tu”. Nie blokuje planowania.
 
 **Decyzja, która zmienia wymaganie.** Gdy któraś opcja jest sprzeczna z dokumentem źródłowym (wymaganie mówi co innego albo decyzja je zawęża), dopisz pod pytaniem linię `Zmienia wymaganie: <ID> przy wyborze <opcja>`. Dokumentu wymagań nie poprawiasz: operator wpisuje „Ustalono” po tym skillu, a `/dev-plan` czyta wypełnioną decyzję obok źródła (0.3) i po jego zgodzie poprawia wskazane wymaganie, zanim napisze plan. Bez tej linii decyzja nowsza niż wymaganie zostaje tylko w checkliście i plan powstaje z dwóch sprzecznych źródeł (aa-exam E3: D1 nowsze niż R48).
@@ -159,7 +161,11 @@ Każdą zapisz jako **pytanie zamknięte z wypisanymi opcjami**, nie jako temat 
 
 Konta i konsole zewnętrzne (dostawca auth, płatności, monitoring, mapy, store'y), tokeny, klucze, zmienne środowiskowe — te, które wynikają z opisu etapu i których nie widać jako już ustawionych.
 
-Dla każdej pozycji: **co**, **po co / co blokuje**, **jak** (gdzie wejść, co kliknąć, do jakiej zmiennej wpisać), **dowód wykonania** (komenda lub obserwacja). Zmienna w pliku env, który już istnieje: sprawdź nazwy kluczy (`grep -oE '^[A-Z0-9_]+=' <plik>`, bez wartości) i napisz „podmień” albo „dopisz”.
+Dla każdej pozycji: **co**, **po co / co blokuje**, **jak** (gdzie wejść, co kliknąć, do jakiej zmiennej wpisać), **dowód wykonania** (komenda lub obserwacja), a przy usłudze z płatnym planem albo opłatą od użycia także **koszt** (akapit niżej). Zmienna w pliku env, który już istnieje: sprawdź nazwy kluczy (`grep -oE '^[A-Z0-9_]+=' <plik>`, bez wartości) i napisz „podmień” albo „dopisz”.
+
+**Koszt.** Otwórz aktualny cennik dostawcy w sieci i wpisz w pozycji linię `Koszt:` z kwotą miesięczną, tym, co ją podnosi (liczba projektów, obrazów, maili, użytkowników), limitem wydatków, jeśli dostawca go ma, oraz linkiem i datą sprawdzenia. Gdy wystarcza plan darmowy, kwota to 0, a obok stoi limit, po którym zaczyna się opłata. Cennika nie udało się otworzyć → `Koszt: nie sprawdzono, <link>`; kwoty z pamięci nie wpisujesz. Operator zakłada usługę po tej linii, więc brak kwoty to zgoda w ciemno.
+
+**Supabase: produkcja w osobnej organizacji.** Plan i opłaty Supabase obejmują całą organizację, a każdy kolejny projekt w płatnej organizacji kosztuje ok. 10 USD miesięcznie (stan z grudnia 2026). Gdy produkcja idzie na płatny plan, w polu „Jak” każesz założyć dla niej osobną organizację, a bazy dev i e2e zostawiasz w darmowej. Darmowe są najwyżej 2 aktywne projekty na osobę, łącznie we wszystkich jej organizacjach; zajęte miejsca → decyzja w sekcji 1: wstrzymać nieużywany projekt albo zapłacić za kolejny. Bazy testowe stoją już w organizacji z płatnym planem → w pozycji podajesz, ile kosztują i że projekt da się przenieść do darmowej organizacji (w vibersi produkcja stanęła obok dev i e2e, więc rachunek objął też obie bazy testowe).
 
 **Środowisko E2E aplikacji z osobnym serwerem API.** Gdy etap dodaje albo używa tras serwera aplikacji (`/api/…`, katalog `server/`) i ma scenariusze w przeglądarce, sprawdź `.env.e2e` (nazwy kluczy): `E2E_START` musi uruchamiać serwer i aplikację (wg `references/stack.md`, sekcja „Serwer API w E2E”), a `E2E_HEALTH` z `E2E_HEALTH_TRESC` — sprawdzać trasę serwera. Brak → pozycja wg `.claude/templates/e2e-env/README.md`, sekcja „Aplikacja z osobnym serwerem API”; gdy skrypt startu powstanie dopiero w etapie, numer fazy dopisze `/dev-plan`.
 
@@ -232,6 +238,7 @@ Kolejność: <notatka, gdy pozycje zależą od siebie>
   - Po co: <co się stanie bez tego>
   - Jak: <gdzie wejść, co skopiować, do jakiej zmiennej>
   - Dowód: `grep -c '^<NAZWA_ZMIENNEJ>=.' .env.local` zwraca 1
+  - Koszt: <kwota miesięcznie>; podnosi ją: <co>; limit wydatków: <jest / brak> (<link do cennika>, <YYYY-MM-DD>) _(tylko usługa z płatnym planem albo opłatą od użycia)_
 
 ## 3. Assety i treści
 
