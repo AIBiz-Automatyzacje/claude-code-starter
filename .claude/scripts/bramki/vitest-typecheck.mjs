@@ -23,7 +23,9 @@ const TESTY_TYPOW = ['*.test-d.ts', '*.test-d.tsx']
 export function bramkaVitestTypecheck(projekt, narzedzie) {
   const pliki = git(projekt, ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...TESTY_TYPOW]).split('\n').filter(Boolean)
   if (!pliki.length) return { status: 'pominieta', sekundy: null, trafienia: [], powod: 'projekt bez testow typow (*.test-d.ts)' }
-  const p = uruchom(narzedzie.bin, ['run', '--typecheck.only', '--reporter=json'], { cwd: projekt, sufitSekund: SUFIT_SEKUND })
+  // Sciezki plikow sa potrzebne przy `projects`: projekty nie dziedzicza --typecheck.only z wiersza polecen, wiec bez filtra vitest
+  // uruchamial zwykle testy zamiast testow typow, a bramka zwracala „ok”.
+  const p = uruchom(narzedzie.bin, ['run', '--typecheck.only', '--reporter=json', ...pliki], { cwd: projekt, sufitSekund: SUFIT_SEKUND })
   /** @type {RaportVitest} */
   let raport
   try {
@@ -31,6 +33,9 @@ export function bramkaVitestTypecheck(projekt, narzedzie) {
   } catch (e) {
     if (!(e instanceof SyntaxError)) throw e
     return bladNarzedzia(p, 'vitest --typecheck')
+  }
+  if (!raport.testResults.length) {
+    return { status: 'blad', sekundy: p.sekundy, trafienia: [], powod: `vitest nie uruchomil testow typow (${pliki.length} plikow *.test-d.ts): w configu z \`projects\` brakuje projektu z typecheck: { enabled: true, only: true }` }
   }
   const trafienia = raport.testResults.flatMap((plik) => {
     const sciezka = wzgledna(projekt, plik.name)
