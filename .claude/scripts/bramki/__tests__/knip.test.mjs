@@ -33,7 +33,7 @@ test('przejscie -> nieuzywany eksport w pliku fazy -> porazka knip/exports -> pr
   try {
     zapisz(repo, { 'src/suma.ts': `${SUMA}// faza\n` })
     assert.equal(bramka(repo, baza).status, 'ok')
-    assert.equal(argumentyAtrapy(repo, 'knip'), '--reporter json --no-progress')
+    assert.equal(argumentyAtrapy(repo, 'knip'), '--production --reporter json --no-progress', 'drugi przebieg: kod uzywany tylko w testach')
 
     zapisz(repo, { 'src/suma.ts': `${SUMA}\nexport const nieuzywana = 1\n` })
     const w = bramka(repo, baza)
@@ -56,6 +56,58 @@ test('knip bez raportu JSON = blad', () => {
     const w = bramka(repo, baza)
     assert.equal(w.status, 'blad')
     assert.match(w.powod ?? '', /Unable to find package\.json/)
+
+    // Config testow, ktory rzuca wyjatek: raport jest pelny, ale zywe testy sa w nim „nieuzywane”, a domkniecie by je skasowalo.
+    writeFileSync(join(repo, 'node_modules', '.bin', 'knip'), `#!/bin/sh\necho '${raport([{ file: 'src/suma.test.ts', exports: [] }])}'\nexit 2\n`)
+    assert.equal(bramka(repo, baza).status, 'blad')
+  } finally {
+    usun(repo)
+  }
+})
+
+/**
+ * Atrapa z osobnym raportem dla przebiegu produkcyjnego; raport poprzedza linia, ktora wypisuje konfiguracja projektu.
+ * @param {string} repo @param {{ zwykly: string, produkcyjny: string }} wyjscia
+ */
+function atrapaDwochPrzebiegow(repo, { zwykly, produkcyjny }) {
+  const bin = join(repo, 'node_modules', '.bin', 'knip')
+  writeFileSync(bin, `#!/bin/sh\necho "injected env (3) from .env"\ncase "$*" in *--production*) echo '${produkcyjny}';; *) echo '${zwykly}';; esac\n`)
+  chmodSync(bin, 0o755)
+}
+
+/** @param {{ file: string, exports: { name: string, line: number }[] }[]} issues */
+const raport = (issues) => JSON.stringify({ issues })
+
+// Audyt dashboardu: `describeReminder` zyl w projekcie tylko dzieki wlasnemu testowi, a zwykly knip liczyl test jako uzycie.
+test('eksport uzywany tylko przez wlasny test = ostrzezenie, bez porazki; plik spoza fazy i pozycja zwyklego przebiegu nie', () => {
+  const { repo } = projekt()
+  try {
+    zapisz(repo, { 'src/stare.ts': 'export const dawne = 1\n', 'src/stare.test.ts': "import { dawne } from './stare'\ndawne\n" })
+    const baza = commit(repo, 'drugi modul')
+    zapisz(repo, { 'src/suma.ts': `${SUMA}export const martwe = 1\n`, 'src/suma.test.ts': "import { suma } from './suma'\nsuma(1, 2)\n" })
+    const martwe = { name: 'martwe', line: 7 }
+    atrapaDwochPrzebiegow(repo, {
+      zwykly: raport([{ file: 'src/suma.ts', exports: [martwe] }]),
+      produkcyjny: raport([{ file: 'src/suma.ts', exports: [{ name: 'suma', line: 1 }, martwe] }, { file: 'src/stare.ts', exports: [{ name: 'dawne', line: 1 }] }]),
+    })
+    const w = bramka(repo, baza)
+    assert.deepEqual(w.trafienia.map((t) => t.opis), ['exports: martwe'])
+    assert.deepEqual(w.ostrzezenia, [{ plik: 'src/suma.ts', linia: 1, regula: 'knip/tylko-w-tescie', opis: 'suma — uzywa go tylko test src/suma.test.ts' }])
+
+    atrapaDwochPrzebiegow(repo, { zwykly: raport([]), produkcyjny: raport([{ file: 'src/suma.ts', exports: [{ name: 'suma', line: 1 }] }]) })
+    assert.deepEqual([bramka(repo, baza).status, bramka(repo, baza).ostrzezenia?.length], ['ok', 1])
+  } finally {
+    usun(repo)
+  }
+})
+
+test('drugi przebieg bez raportu: wynik zwyklego zostaje, powod mowi, czego nie sprawdzono', () => {
+  const { repo, baza } = projekt()
+  try {
+    atrapaDwochPrzebiegow(repo, { zwykly: raport([]), produkcyjny: 'ERROR: no production entries' })
+    const w = bramka(repo, baza)
+    assert.deepEqual([w.status, w.ostrzezenia], ['ok', undefined])
+    assert.match(w.powod ?? '', /tylko w testach niesprawdzony.*no production entries/s)
   } finally {
     usun(repo)
   }

@@ -281,5 +281,5 @@ test('punkt 4: sekcja podsumowania zadania z liczba napraw P1 i P2 z testem prze
   assert.match(s, /^## Test przed poprawką\n/)
   assert.match(s, /^- P1: 1 z 1$/m)
   assert.match(s, /^- P2 z osi poprawności i bezpieczeństwa: 2 z 5 \(bez wyniku kontroli fixa: 2\)$/m)
-  assert.match(zrodlo, /testyPrzedPoprawka: testyPrzed, doDecyzjiOperatora/, 'raport fazy niesie liczby')
+  assert.match(zrodlo, /testyPrzedPoprawka: testyPrzed, bramki/, 'raport fazy niesie liczby')
 })

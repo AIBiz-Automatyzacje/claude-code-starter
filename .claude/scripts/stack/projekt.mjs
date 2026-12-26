@@ -23,18 +23,30 @@ export function manifesty(projekt) {
 }
 
 /**
+ * @param {string} plik pelna sciezka package.json
+ * @returns {Set<string>} nazwy paczek ze wszystkich pol zaleznosci; pusty, gdy pliku nie ma albo sie nie parsuje
+ */
+export function zaleznosciManifestu(plik) {
+  try {
+    const pakiet = JSON.parse(readFileSync(plik, 'utf8'))
+    return new Set(POLA_ZALEZNOSCI.flatMap((pole) => (typeof pakiet?.[pole] === 'object' && pakiet[pole] !== null ? Object.keys(pakiet[pole]) : [])))
+  } catch {
+    return new Set()
+  }
+}
+
+// Paczki, ktore rysuja strone w przegladarce: tylko taki pakiet ma rozmiar strony do pilnowania.
+const INTERFEJS_WEBOWY = ['react-dom', 'preact', 'vue', 'svelte', 'solid-js', '@angular/core', 'astro']
+
+/** @param {Set<string>} zaleznosci @returns {boolean} */
+export const interfejsWebowy = (zaleznosci) => INTERFEJS_WEBOWY.some((n) => zaleznosci.has(n))
+
+/**
  * @param {string} projekt @param {string} nazwa nazwa paczki
  * @returns {string[]} manifesty, ktore maja paczke w zaleznosciach; manifest, ktory sie nie parsuje, nie jest sygnalem
  */
 export function manifestyZZaleznoscia(projekt, nazwa) {
-  return manifesty(projekt).filter((m) => {
-    try {
-      const pakiet = JSON.parse(readFileSync(join(projekt, m), 'utf8'))
-      return POLA_ZALEZNOSCI.some((pole) => typeof pakiet?.[pole] === 'object' && pakiet[pole] !== null && nazwa in pakiet[pole])
-    } catch {
-      return false
-    }
-  })
+  return manifesty(projekt).filter((m) => zaleznosciManifestu(join(projekt, m)).has(nazwa))
 }
 
 /**
@@ -62,6 +74,17 @@ function katalogi(projekt, glebokosc) {
   if (existsSync(projekt)) zejdz('', 0)
   return wynik
 }
+
+// Aplikacja w workspaces lezy zwykle w apps/web, czyli glebiej, niz siega `manifesty`.
+const GLEBOKOSC_PAKIETOW = 2
+
+/** @param {string} projekt @returns {string[]} katalogi z package.json do drugiego poziomu; '.' = korzen */
+export function pakietyProjektu(projekt) {
+  return katalogi(projekt, GLEBOKOSC_PAKIETOW).filter((k) => existsSync(join(projekt, k, 'package.json'))).map((k) => k || '.')
+}
+
+/** @param {string} projekt @param {string} [katalog] @returns {boolean} czy projekt albo ktorys jego pakiet rysuje strone */
+export const maStrone = (projekt, katalog = '.') => pakietyProjektu(join(projekt, katalog)).some((k) => interfejsWebowy(zaleznosciManifestu(join(projekt, katalog, k, 'package.json'))))
 
 /**
  * Weryfikacja partii 26–45, punkt 55 (26): sygnal liczony z korzenia i pierwszego poziomu dawal „nie dotyczy” przy Supabase

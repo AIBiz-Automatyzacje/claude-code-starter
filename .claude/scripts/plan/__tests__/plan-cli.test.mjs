@@ -242,6 +242,20 @@ test('gotowosc: stara baza wiedzy i przerosniety kontekst startowy = uwagi higie
   assert.deepEqual([w.higiena.ok, w.git.brudne.length > 0], [true, true], 'higiena nie zmienia ok — tu blokuje juz brudne drzewo')
 }))
 
+// Paczka 4: dashboard przeszedl wiele zadan bez kontroli martwego kodu, bo bramka bez narzedzia konczy sie po cichu.
+test('gotowosc: brak kontroli martwego kodu = uwaga i komenda do pytania, bez wplywu na ok; po odmowie zostaje sama uwaga', () => wRepo((k) => {
+  zadanieNaGalezi(k)
+  assert.deepEqual(gotowosc(k, ZADANIE).kontrole, { ok: true, uwagi: [], martwyKod: null }, 'projekt bez package.json')
+  writeFileSync(join(k, 'package.json'), '{"dependencies":{"fastify":"5.0.0"}}')
+  const { kontrole } = gotowosc(k, ZADANIE)
+  assert.match(kontrole.uwagi.join('\n'), /^martwy kod: [^\n]*$/)
+  assert.match(kontrole.martwyKod ?? '', /knip@/)
+  mkdirSync(join(k, '.claude'), { recursive: true })
+  writeFileSync(join(k, '.claude/projekt.json'), '{"kontrolaMartwegoKodu":"nie"}')
+  const poOdmowie = gotowosc(k, ZADANIE).kontrole
+  assert.deepEqual([poOdmowie.uwagi.length, poOdmowie.martwyKod], [1, null])
+}))
+
 // Punkt 40, krok 6: sprawy odlozone w smoke'u (docs/operator/odlozone.md) nie trafialy nigdzie dalej. Bramka je pokazuje, ale nie
 // blokuje startu (decyzja operatora 2026-11-11: sprawa innego etapu nie zatrzymuje pracy; o wejsciu do etapu decyduje /dev-prep).
 test('gotowosc: otwarte sprawy odlozone z etapem i linia, bez wplywu na ok', () => wRepo((k) => {

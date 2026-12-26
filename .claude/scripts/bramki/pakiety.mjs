@@ -32,7 +32,9 @@ export function pakietPliku(projekt, plik) {
  */
 export function pakietyFazy(projekt, pliki) {
   const pakiety = new Set(pliki.map((plik) => pakietPliku(projekt, plik)))
-  return [...pakiety].filter((k) => k !== '.' && Object.values(wykryjNarzedzia(join(projekt, k))).some((n) => n.jest)).sort()
+  // Korzen bez package.json (frontend/ i backend w Pythonie): braki narzedzi zglasza sam pakiet, bo korzen ich nie dotyczy.
+  const korzenBezPakietu = !existsSync(join(projekt, 'package.json'))
+  return [...pakiety].filter((k) => k !== '.' && (korzenBezPakietu ? existsSync(join(projekt, k, 'package.json')) : Object.values(wykryjNarzedzia(join(projekt, k))).some((n) => n.jest))).sort()
 }
 
 /** @param {string} katalog @param {Trafienie[]} trafienia @returns {Trafienie[]} */
@@ -67,7 +69,8 @@ function scalBramke(przebiegi) {
   }
   if (wyniki.some((w) => w.ostrzezenia)) wynik.ostrzezenia = przebiegi.flatMap(([k, w]) => odKorzenia(k, w.ostrzezenia ?? []))
   if (wyniki.some((w) => w.zastane !== undefined)) wynik.zastane = wyniki.reduce((suma, w) => suma + (w.zastane ?? 0), 0)
-  const powody = przebiegi.flatMap(([k, w]) => (w.powod ? [`${k}: ${w.powod}`] : []))
+  // Powod pominiecia w jednym katalogu nie tlumaczy wyniku z innego (czlowiek czyta go w podsumowaniu zadania).
+  const powody = przebiegi.flatMap(([k, w]) => (w.powod && (w.status !== 'pominieta' || status === 'pominieta') ? [`${k}: ${w.powod}`] : []))
   if (powody.length) wynik.powod = powody.join('; ')
   return wynik
 }

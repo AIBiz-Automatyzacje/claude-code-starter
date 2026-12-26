@@ -9,6 +9,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { manifesty } from '../stack/projekt.mjs'
+
 /** @typedef {[string, string, string, string]} Wiersz */
 
 const ELEMENT = 'bramki domknięcia'
@@ -22,9 +24,20 @@ function czytajJson(plik) {
   return existsSync(plik) ? JSON.parse(readFileSync(plik, 'utf8')) : {}
 }
 
+/** @param {string} katalog @returns {string[]} */
+const configiEslint = (katalog) => readdirSync(katalog).filter((n) => /^eslint\.config\.[cm]?[jt]s$/.test(n))
+
+/**
+ * Pakiet z ESLint: korzen albo katalog pierwszego poziomu. Dashboard trzyma go w frontend/, wiec wiersz liczony z korzenia mowil „nie dotyczy”.
+ * @param {string} projekt @returns {string} '.' = korzen
+ */
+function pakietEslint(projekt) {
+  return ['.', ...manifesty(projekt).map((m) => dirname(m))].find((k) => configiEslint(join(projekt, k)).length) ?? '.'
+}
+
 /** @param {string} projekt @returns {{ zSzablonu: boolean, progWTestach: boolean, wlasna: string | null }} */
 function konfiguracjaEslint(projekt) {
-  const pliki = readdirSync(projekt).filter((n) => /^eslint\.config\.[cm]?[jt]s$/.test(n))
+  const pliki = configiEslint(projekt)
   const szablonowe = pliki.map((n) => readFileSync(join(projekt, n), 'utf8')).filter((tresc) => tresc.includes(ZNACZNIK))
   const zSzablonu = szablonowe.length > 0
   // Kopia sprzed 26.12.2026: prog 360 linii obejmuje testy, a reguly kodu kaza rozszerzac jeden plik testow modulu.
@@ -39,24 +52,28 @@ function zainstalowana(projekt, nazwa) {
 }
 
 /**
- * @param {string} projekt
+ * @param {string} korzen
  * @param {Record<string, string>} wymagane nazwa -> dokladna wersja
  * @returns {Wiersz}
  */
-export function wierszBramek(projekt, wymagane) {
+export function wierszBramek(korzen, wymagane) {
+  const pakiet = pakietEslint(korzen)
+  const projekt = join(korzen, pakiet)
   const { zSzablonu, progWTestach, wlasna } = konfiguracjaEslint(projekt)
   // Pilot mobile W6: Nawykometr ma wlasny eslint.config.js (eslint 9, eslint-config-expo) — wiersz „nie dotyczy” ukrywal, ze bramka
   // ESLint biegnie na regulach projektu, bez regul szablonu (rozmiar pliku, zlozonosc), a reszta bramek bez swoich konfiguracji.
   if (wlasna) {
-    return [ELEMENT, 'UWAGA', `własny ${wlasna} bez konfiguracji szablonu — bramka ESLint biegnie na regułach projektu, bez reguł szablonu`,
+    return [ELEMENT, 'UWAGA', `własny ${pakiet === '.' ? '' : `${pakiet}/`}${wlasna} bez konfiguracji szablonu — bramka ESLint biegnie na regułach projektu, bez reguł szablonu`,
       'osobne zadanie sprzątające: konfiguracja z .claude/templates/bramki/eslint.config.szablon.ts (README szablonu: „Bramki domknięcia”)']
   }
   if (!zSzablonu) {
     return [ELEMENT, 'nie dotyczy', 'brak eslint.config.* (README: „Bramki domknięcia”)', '—']
   }
-  const brakujace = Object.keys(wymagane).filter((n) => !zainstalowana(projekt, n))
+  // W workspaces paczki i plik blokady sa w korzeniu, a nie w pakiecie z konfiguracja.
+  const wersja = (/** @type {string} */ n) => zainstalowana(projekt, n) ?? zainstalowana(korzen, n)
+  const brakujace = Object.keys(wymagane).filter((n) => !wersja(n))
   const problemy = brakujace.length ? [`brak: ${brakujace.join(', ')}`] : []
-  const ts = zainstalowana(projekt, 'typescript')
+  const ts = wersja('typescript')
   const [major = 0, minor = 0] = (ts ?? '').split('.').map(Number)
   if (ts && (major > TS_MAKS[0] || (major === TS_MAKS[0] && minor >= TS_MAKS[1]))) {
     problemy.push(`typescript ${ts} — reguły typowane ESLint i Stryker wymagają < ${TS_MAKS.join('.')}`)
@@ -67,8 +84,8 @@ export function wierszBramek(projekt, wymagane) {
   }
   if (!problemy.length) return [ELEMENT, 'OK', `${Object.keys(wymagane).length} paczek z .claude/templates/bramki/package.json`, '—']
   const doInstalacji = (brakujace.length ? brakujace : ['typescript']).map((n) => `${n}@${wymagane[n]}`).join(' ')
-  const menedzer = existsSync(join(projekt, 'pnpm-lock.yaml')) ? 'pnpm add -D -E' : 'npm install -D -E'
-  return [ELEMENT, 'UWAGA', problemy.join('; '), `${menedzer} ${doInstalacji}`]
+  const menedzer = [projekt, korzen].some((k) => existsSync(join(k, 'pnpm-lock.yaml'))) ? 'pnpm add -D -E' : 'npm install -D -E'
+  return [ELEMENT, 'UWAGA', problemy.join('; '), `${pakiet === '.' ? '' : `cd ${pakiet} && `}${menedzer} ${doInstalacji}`]
 }
 
 const projekt = process.argv[2]

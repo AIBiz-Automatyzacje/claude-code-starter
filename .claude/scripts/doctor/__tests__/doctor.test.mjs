@@ -432,6 +432,17 @@ test('bramki: brak eslint.config.* → nie dotyczy; własny bez szablonu → UWA
   assert.equal(w.status, 0)
 }))
 
+// Dashboard: ESLint w frontend/ dawal „nie dotyczy”, a braku kontroli martwego kodu nie zglaszal zaden wiersz.
+test('bramki i brakujace kontrole w frontend/: wlasny ESLint i brak kontroli martwego kodu → UWAGA z naprawa, exit 0', () => zSrodowiskiem((s) => {
+  mkdirSync(join(s.projekt, 'frontend'))
+  writeFileSync(join(s.projekt, 'frontend', 'package.json'), '{"dependencies":{"react-dom":"19.0.0"}}')
+  writeFileSync(join(s.projekt, 'frontend', 'eslint.config.js'), 'export default []\n')
+  const w = doctor(s)
+  assert.match(wiersz(w.stdout, 'bramki domknięcia')[2], /^własny frontend\/eslint\.config\.js bez konfiguracji szablonu/)
+  const martwy = wiersz(w.stdout, 'brak kontroli: martwy kod')
+  assert.deepEqual([martwy[1], martwy[3].startsWith(naSystem('cd frontend && npm install ')), w.status], ['UWAGA', true, 0])
+}))
+
 test('bramki: konfiguracja z szablonu bez zaleznosci → UWAGA z komenda instalacji dokladnych wersji; komplet → OK', () => zSrodowiskiem((s) => {
   writeFileSync(join(s.projekt, 'eslint.config.ts'), ESLINT_Z_SZABLONU)
   writeFileSync(join(s.projekt, 'pnpm-lock.yaml'), '')
