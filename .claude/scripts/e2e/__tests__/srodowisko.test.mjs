@@ -592,12 +592,11 @@ test('restart fazy: serwer od nowa widzi plik powstaly po starcie; faza bez scen
     const bezScenariuszy = await restartFazy(p, ZADANIE, 1)
     assert.equal(bezScenariuszy.status, 'pominieto')
     assert.equal(await odpowiedz(url), 'brak|-')
-    const pidPrzed = JSON.parse(readFileSync(konfProjektu(p).pid, 'utf8')).pid
     const w = await restartFazy(p, ZADANIE, 2)
     assert.equal(w.status, 'gotowe', w.detal)
     assert.equal(w.serwer, 'uruchomione')
     assert.equal(w.scenariusze, 1)
-    assert.notEqual(JSON.parse(readFileSync(konfProjektu(p).pid, 'utf8')).pid, pidPrzed)
+    // Serwer czyta plik tylko przy starcie, wiec „nowa” dowodzi nowego procesu. PID-u nie porownujemy: Windows potrafi nadac ten sam.
     assert.equal(await odpowiedz(url), 'nowa|-')
   } finally {
     if (zPowloki === undefined) delete process.env.SUPABASE_ACCESS_TOKEN
