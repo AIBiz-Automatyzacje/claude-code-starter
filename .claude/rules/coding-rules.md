@@ -12,7 +12,7 @@ Reguły pisania, testowania i naprawiania kodu projektu. Do reguły odwołujesz 
 
 W projekcie z konfiguracją ESLint z szablonu te reguły sprawdza maszyna; bez niej obowiązują tak samo. Błąd lintera naprawiasz w kodzie.
 
-- Próg rozmiaru: 360 linii na plik TS/TSX i 60 na funkcję (bez pustych linii i komentarzy); większe dzielisz na moduły i pod-funkcje.
+- Próg rozmiaru: 360 linii na plik TS/TSX i 60 na funkcję (bez pustych linii i komentarzy); większe dzielisz na moduły i pod-funkcje. Pliku testów próg nie obejmuje: podział testów jednego modułu na dwa pliki kopiuje ich przygotowanie. Gdy ESLint projektu zgłasza `max-lines` w pliku testów, projekt ma starszą kopię konfiguracji: wspólne przygotowanie przenosisz do modułu pomocniczego, w razie potrzeby dzielisz testy po funkcjach, a w `odchylenia` wpisujesz „eslint.config.* do odświeżenia z szablonu”.
 - Zamiast `any` — `unknown` z type guardem albo własny typ.
 - Bez pustego bloku `catch` i bez `console.*` w kodzie produkcyjnym.
 - Importy w grupach (wbudowane, zewnętrzne, lokalne), alfabetycznie; bez cykli importów między modułami.
@@ -28,16 +28,23 @@ W projekcie z konfiguracją ESLint z szablonu te reguły sprawdza maszyna; bez n
 
 ## Testowanie
 
+- Zanim napiszesz test, szukasz istniejącego testu tego zachowania: grep nazwy funkcji, trasy albo komponentu we wszystkich plikach testów repo. Gdy test tego modułu już jest, rozszerzasz go (wiersz w tabeli przypadków, wejście, asercja, nowy `it` w tym samym pliku). Nowy plik zakładasz tylko dla modułu, który nie ma pliku testów, albo gdy test wymaga innego runnera lub środowiska (`*.test-d.ts`, test na prawdziwej bazie). Testu akceptacyjnego (`tests/akceptacja/`, `.claude/akceptacja.json`) nie zmieniasz i nie liczysz jako istniejącego: nie biegnie w zwykłym zestawie, tak samo jak E2E i test pominięty (`skip`, `todo`).
+- Jedno zachowanie sprawdza jeden test. Reguły modułu (limity, walidacja, obliczenia) sprawdzasz w teście tego modułu, a w teście trasy albo ekranu, który z niego korzysta — jeden przypadek, że wynik modułu dociera do użytkownika. Osobne zachowania to dwie strony granicy i odmowa dostępu dla każdego rodzaju użytkownika (bez sesji, inny użytkownik, rola bez uprawnienia) na każdej drodze do danych; polityka bazy i trasa to dwie drogi.
+- Nie piszesz testu, że usunięta rzecz nie wróciła (brak eksportu, pliku, tekstu, przycisku). Wyjątki: odmowa dostępu, sekrety i dane osobowe (odpowiedź publiczna nie zawiera adresu e-mail), brak elementu zależny od stanu, roli albo danych (gość nie widzi przycisku „Usuń”) i test odtwarzający naprawiony błąd.
 - Czerwony test naprawiasz w implementacji. Test zmieniasz tylko wtedy, gdy zmienia się zamówione zachowanie, i nazywasz tę zmianę w raporcie albo commicie.
-- Test usuwasz razem z funkcjonalnością, którą sprawdza. Jedyny inny przypadek: zielony test niefalsyfikowalny, którego asercji nie da się przepisać — usuwasz go z wpisem w raporcie fazy. Czerwonego testu nie usuwasz.
+- Test usuwasz razem z funkcjonalnością, którą sprawdza. Poza tym usuwasz tylko zielony test, z wpisem w raporcie fazy, w czterech przypadkach: jest niefalsyfikowalny i jego asercji nie da się przepisać; pilnuje, że usunięta rzecz nie wróciła (poza wyjątkami wyżej); sprawdza tylko klasy albo style wyglądu (poza wyglądem zależnym od danych); jest powtórką. Gdy test wyglądu ma też asercję zachowania, usuwasz samą asercję wyglądu. Czerwonego testu nie usuwasz.
+- Powtórka to test, przy którym inny test sprawdza tę samą gałąź i ten sam skutek, a Ty nie umiesz wskazać zmiany implementacji, po której padłby tylko usuwany. Wpis podaje plik i nazwę testu, który zostaje; bez tego powtórka zostaje. Test, który zostaje, biegnie w zwykłym zestawie, a po usunięciu ostatniej powtórki sprawdzasz, że nadal istnieje i przechodzi.
 - Asercji nie osłabiasz (`toBe(429)` → `toBeDefined()`): słabsza asercja przepuszcza błąd, który test miał łapać.
 - Atrapy tylko dla usług zewnętrznych; testowany moduł działa naprawdę, inaczej test sprawdza atrapę. Atrapa usługi z kluczem testowym (Turnstile, reCAPTCHA, Stripe test mode, Resend test) ma też wariant odpowiedzi tego klucza wg dokumentacji dostawcy (brakujące pola, stałe wartości), a kod rozpoznający klucz testowy ma test na tej odpowiedzi — atrapa znająca tylko odpowiedź produkcyjną przepuszcza kod, który na e2e odrzuca każde żądanie. Kształt odpowiedzi w atrapie bierzesz z dokumentacji albo serializera SDK (pełny, per platforma, z realnymi stałymi), nie z pamięci.
 - Zanim zostawisz test, pytasz, czy przeszedłby, gdyby każda importowana funkcja zwracała `undefined`. Jeśli tak — dajesz jedno konkretne wejście i dosłowny wynik albo obserwowalny skutek. Wartość oczekiwaną wyprowadzasz niezależnie od implementacji (z jednostek, z ręcznego rachunku), nie tym samym helperem — fixture spójny z błędną implementacją przechodzi.
-- Każda nowa funkcja publiczna ma test ścieżki poprawnej i test błędu.
+- Test importuje testowany kod. Kopia funkcji, wzorca albo stałej wklejona do pliku testu przechodzi także wtedy, gdy prawdziwy kod jest zepsuty. Tak samo wartość, którą test sam wstawił do atrapy albo fixture'a: sprawdzasz ją tylko wtedy, gdy po drodze przeszła przez testowany kod.
+- Każda nowa funkcja publiczna ma sprawdzoną ścieżkę poprawną i ścieżkę błędu. Wystarczy test przez funkcję, która ją woła, jeśli padnie po zepsuciu obu ścieżek.
 - Scenariusz `[Własność]` z planu piszesz jako test na fast-check (`fc.assert(fc.property(...))`): generator obejmuje granice dziedziny (zero, wartości ujemne, puste teksty i listy, skrajne daty), a liczby przebiegów nie obniżasz poniżej domyślnej. Reguła różnicowa porównuje starą i nową wersję na tych samych losowych danych. Własność sprawdza regułę z planu, nie powtarza implementacji: oczekiwanie liczone tym samym kodem przechodzi przy każdym błędzie.
 - Unit testy pracują na małych fixture'ach w `tests/fixtures/`, nie na pełnych zbiorach danych.
 - Układ testu: Arrange-Act-Assert w blokach describe/it.
 - Testujesz zachowanie widoczne z zewnątrz (wynik, wyrenderowany interfejs, zapis w bazie), nie stan wewnętrzny; komponent — tak, jak używa go użytkownik (narzędzie: `.claude/rules/stack.md`, sekcja „Testowanie”).
+- Klas i stylów odstępów, rozmiarów i kolorów test nie sprawdza: przepisuje wtedy kod i pada przy każdej zmianie wyglądu, a układ strony i tak ocenia porównanie z makietą. Wyjątek: wygląd zależny od danych (np. czerwona etykieta po terminie).
+- Skutek, który przychodzi po renderze albo po odpowiedzi (przewinięcie, fokus, zapis w tle, komunikat), sprawdzasz z czekaniem na ten skutek (`waitFor`, `findBy…`), nie od razu po pojawieniu się czegoś innego i nie po stałej pauzie: na obciążonym komputerze taki test pada losowo.
 - Callback `waitFor` kończy każdą ścieżkę asercją albo `throw`; cichy `return` kończy czekanie przed zmianą stanu i daje test niestabilny.
 - Testy piszesz wertykalnie: jeden test → jego implementacja → następny test. Wszystkie testy naraz, a potem cała implementacja, dają testy kształtu (struktur i sygnatur), które przechodzą, gdy zachowanie się psuje.
 - Refaktoryzujesz przy zielonych testach; czerwony najpierw doprowadzasz do zielonego.
@@ -48,6 +55,7 @@ W projekcie z konfiguracją ESLint z szablonu te reguły sprawdza maszyna; bez n
 - Wspólny moduł wydzielasz przy trzecim użyciu tej samej logiki; przy dwóch prosta duplikacja jest lepsza niż abstrakcja. Wyjątek: stała albo kontrakt (schemat, typ, próg) w dwóch miejscach — od razu jedno źródło, bo kopie rozjeżdżają się po cichu.
 - Nową logikę wydzielasz do nowego modułu zamiast rozbudowywać istniejący, gdy rozbudowa utrudnia jego zrozumienie.
 - Konfiguracja tylko dla wartości, które się zmieniają.
+- Komentarz mówi, dlaczego kod jest taki, a nie skąd się wziął (numer fazy, zadania albo uwagi z review) ani co robi następna linia.
 - Przed napisaniem funkcji szukasz istniejącej (grep).
 - Liczby o znaczeniu domenowym trzymasz w nazwanych stałych.
 - Wartości zależnej od czasu (`Date.now()`, bieżący rok) nie liczysz na poziomie modułu ani w stałej schematu — liczy się raz przy imporcie; w Zod idzie do `refine` / `superRefine`.

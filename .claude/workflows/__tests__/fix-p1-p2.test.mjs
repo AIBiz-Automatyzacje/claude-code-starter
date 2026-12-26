@@ -58,6 +58,14 @@ test('fixPrompt: lista fixa to P1 i P2, P3 sa w known-issues i nie sa do naprawy
   assert.match(p, /P3 z tej fazy sa w docs\/active\/x\/known-issues\.md/)
 })
 
+test('fixPrompt: brakujacy test rozszerza istniejacy, powtorke usuwa tylko po sprawdzeniu testu, ktory zostaje', () => {
+  const p = fixPrompt('docs/active/x', 2, LISTA)
+  assert.match(p, /najpierw znajdz istniejacy test tego zachowania[\s\S]*rozszerz go/)
+  assert.match(p, /Test do usuniecia[\s\S]*Nie zgadza sie -> test zostaje/)
+  assert.match(p, /wskazujacych na siebie nawzajem nie usuwasz obu/)
+  assert.match(p, /Czerwonego testu nie usuwasz/)
+})
+
 test('zwiniecie "Do poprawy" nie kieruje P3 do smoke\'u operatora', () => {
   const p = fixPrompt('docs/active/x', 2, LISTA)
   assert.doesNotMatch(p, /P3 do smoke/)

@@ -161,16 +161,18 @@ test('klucz testowy dostawcy (E5-7 + P27(3)): test-coverage — atrapa bez waria
   assert.match(atrapy, /kluczem testowym[^.]*wariantu odpowiedzi tego klucza[^.]*P2 TEST/)
   const sekrety = pozycja(rola('security-sentinel'), /^- Przeszukaj diff fazy pod kątem sekretów/)
   assert.match(sekrety, /[Kk]lucz testowy dostawcy[^.]*bez warunku środowiska[^.]*P1/)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 23)
   assert.equal(liczbaPolecen(rola('security-sentinel')), 33)
 })
 
 test('test-coverage (E5-22(b)): test wyscigu — kolejnosc rozwiazywania obietnic w punkcie testow niefalsyfikowalnych, bez nowej pozycji', () => {
   const niefalsyfikowalne = pozycja(rola('test-coverage-reviewer'), /^- Wypisz każdą asercję z diffu o jednym z pięciu kształtów/)
+  assert.match(niefalsyfikowalne, /własnej kopii funkcji/)
+  assert.match(niefalsyfikowalne, /sam wstawił do atrapy/)
   assert.match(niefalsyfikowalne, /teście wyścigu/)
   assert.match(niefalsyfikowalne, /Promise\.resolve/)
   assert.match(niefalsyfikowalne, /odroczon/)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 23)
 })
 
 // E5-12: propozycje compoundu vibersi (etap 5, docs/reviews/propozycje-do-reviewerow.md) wpiete w istniejace pozycje
@@ -208,7 +210,7 @@ test('waga (6a pkt 111): falszywy sukces skryptu celu prod to P2, nie P3 — cor
   const testy = pozycja(rola('test-coverage-reviewer'), /^- Nadaj P1/)
   assert.match(testy, /pustej albo niepoprawnej odpowiedzi[^.]*`prod`[^.]*P2, nie P3/)
   assert.equal(liczbaPolecen(rola('correctness-reviewer')), 19)
-  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 19)
+  assert.equal(liczbaPolecen(rola('test-coverage-reviewer')), 23)
 })
 
 // 6a pkt 113: propozycja compoundu vibersi PR #16 (correctness ← spojnosc-dwoch-systemow, strażnik jq) wpieta w pozycje
@@ -267,4 +269,16 @@ test('warunki o Supabase w rolach obejmuja kazda paczke @supabase/*, nie tylko s
     assert.doesNotMatch(rola(nazwa), /@supabase\/supabase-js/, nazwa)
     assert.match(rola(nazwa), /paczka `@supabase\/\*` w profilu stacku/, nazwa)
   }
+})
+
+// Audyt testow trzech projektow z 25.12.2026: powtorki i testy usunietej rzeczy przechodzily przez review bez uwagi.
+test('test-coverage (audyt 12.2026): powtorka ma wskazany test, ktory zostaje; usunieta rzecz i wyglad do usuniecia; skutek z czekaniem', () => {
+  const tresc = rola('test-coverage-reviewer')
+  const powtorki = pozycja(tresc, /^- Pogrupuj testy dodane w fazie/)
+  assert.match(powtorki, /także spoza diffu/)
+  assert.match(powtorki, /jeden finding P2 TEST; opis wymienia testy do usunięcia i przy każdym plik:linię i nazwę testu, który zostaje/)
+  assert.match(powtorki, /Gdy oba testy są nowe, do usunięcia wskazujesz jeden/)
+  assert.match(pozycja(tresc, /^- Nie są powtórką/), /dwie strony granicy[^.]*test odmowy dla każdego rodzaju użytkownika[^.]*danych osobowych/)
+  assert.match(pozycja(tresc, /^- Wypisz każdy test z diffu, który sprawdza, że usunięta rzecz/), /usunięcia wskazujesz samą asercję wyglądu\. Zostaje odmowa dostępu, brak sekretu albo danych osobowych/)
+  assert.match(pozycja(tresc, /^- \(skutek po renderze/), /stała pauza to finding P2 TEST/)
 })

@@ -324,6 +324,20 @@ test('ładuje i wyświetla dane', async () => {
 });
 ```
 
+### Skutek po Renderze
+
+Przewinięcie, fokus w oknie, zapis w tle i komunikat przychodzą chwilę po renderze (efekt, `requestAnimationFrame`, odpowiedź serwera). Czekasz na sam skutek, a nie na element, który pojawił się wcześniej. Bez tego czekania test na obciążonym komputerze pada losowo.
+```typescript
+// ❌ Źle - czeka na spis treści, a przewinięcie przychodzi klatkę później
+await screen.findByRole('navigation');
+expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+
+// ✅ Dobrze - czeka na przewinięcie
+await waitFor(() => {
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+});
+```
+
 ---
 
 ## Wrapper dla Providerów
@@ -1088,7 +1102,7 @@ Inline snapshot pojedynczej wartości (`toMatchInlineSnapshot('"Item 1"')`) zast
 ## Struktura Testów
 
 ### Organizacja Plików
-Testy leżą obok plików źródłowych; wspólne fixture'y — w `tests/fixtures/`.
+Testy leżą obok plików źródłowych, jeden plik testów na moduł: nowy przypadek dopisujesz do istniejącego pliku; wspólne fixture'y — w `tests/fixtures/`.
 ```
 src/
 ├── components/
@@ -1096,8 +1110,7 @@ src/
 │   ├── item-card.test.tsx       # Unit test
 │   └── contact-form/
 │       ├── contact-form.tsx
-│       ├── contact-form.test.tsx
-│       └── contact-form.integration.test.tsx
+│       └── contact-form.test.tsx
 ├── hooks/
 │   ├── use-items.ts
 │   └── use-items.test.tsx
@@ -1127,7 +1140,7 @@ Nazwy plików w kebab-case, jak pliki źródłowe.
 | Typ | Nazwa pliku |
 |-----|-------------|
 | Unit test | `item-card.test.tsx` |
-| Integration test | `contact-form.integration.test.tsx` |
+| Test obejmujący kilka modułów | `zamowienie-od-koszyka.integration.test.tsx` |
 | E2E test | `checkout.e2e.test.ts` (Playwright - osobny folder) |
 
 ---
@@ -1166,11 +1179,11 @@ export default defineConfig({
 | Logika biznesowa | Implementacje bibliotek (React Query, RHF) |
 | Custom hooks | Wewnętrzny stan komponentu (testujesz DOM) |
 | Formularze (walidacja, submit) | Typy TypeScript |
-| Integracja z API (przez MSW) | CSS/Styling |
+| Integracja z API (przez MSW) | CSS/Styling: klasy odstępów, rozmiarów i kolorów (wyjątek: wygląd zależny od danych) |
 | Edge cases, error handling | Kod third-party |
 | Komponenty prezentacyjne: to, co widzi użytkownik | Szczegóły drzewa DOM (snapshoty) |
 
-Każda nowa funkcja publiczna — także komponent prezentacyjny — ma test ścieżki poprawnej i test błędu (reguły kodu, sekcja Testowanie). Dla komponentu prezentacyjnego ścieżka błędu to zwykle brak danych albo wariant błędu z propsów.
+Każda nowa funkcja publiczna — także komponent prezentacyjny — ma sprawdzoną ścieżkę poprawną i ścieżkę błędu, we własnym teście albo w teście kodu, który z niej korzysta (reguły kodu, sekcja Testowanie). Dla komponentu prezentacyjnego ścieżka błędu to zwykle brak danych albo wariant błędu z propsów.
 
 ---
 

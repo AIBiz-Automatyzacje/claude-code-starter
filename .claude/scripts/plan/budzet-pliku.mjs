@@ -1,5 +1,6 @@
 // Budzet pliku z tabeli plikow IU (PLAN-POPRAWY P13, 6a pkt 8): linie = wyzwalacz pytania o wymiary, wymiary = werdykt.
 // Linie liczone jak ESLint max-lines (bez pustych linii i komentarzy): prog 300 + tolerancja 20% = 360 = prog ESLint i bota PR.
+// Plikow testow progi nie obejmuja (jak w ESLint): limit konczyl sie drugim plikiem z kopia calego przygotowania.
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import { bezOgonkow } from './pola-iu.mjs'
 export const PROG_PYTANIA = 300
 export const PROG_ESLINT = 360
 const PLIK_KODU = /\.[cm]?[jt]sx?$/
+const PLIK_TESTOW = /(?:^|\/)__tests__\/|\.(?:test|spec|test-d)\.[cm]?[jt]sx?$/
 const TOLERANCJA = { procent: 0.2, linie: 10 }
 
 /** @param {Plik} p @returns {string} akcja bez ogonkow, malymi literami */
@@ -63,6 +65,7 @@ function progi(id, p, w) {
     if (!/^usun/.test(akcja(p))) w.bledy.push(`${id}: \`${p.sciezka}\` — brak liczby linii po zmianie (kolumna „Linie dziś → po”)`)
     return
   }
+  if (PLIK_TESTOW.test(p.sciezka)) return
   if (p.po > PROG_ESLINT) {
     w.bledy.push(`${id}: \`${p.sciezka}\` po zmianie ${p.po} linii > ${PROG_ESLINT} (próg ESLint max-lines) — zaplanuj wydzielenie `
       + 'modułu: werdykt „wydziel …”, wiersz Stwórz nowego modułu i długość po wydzieleniu')

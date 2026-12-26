@@ -22,11 +22,14 @@ function czytajJson(plik) {
   return existsSync(plik) ? JSON.parse(readFileSync(plik, 'utf8')) : {}
 }
 
-/** @param {string} projekt @returns {{ zSzablonu: boolean, wlasna: string | null }} */
+/** @param {string} projekt @returns {{ zSzablonu: boolean, progWTestach: boolean, wlasna: string | null }} */
 function konfiguracjaEslint(projekt) {
   const pliki = readdirSync(projekt).filter((n) => /^eslint\.config\.[cm]?[jt]s$/.test(n))
-  const zSzablonu = pliki.some((n) => readFileSync(join(projekt, n), 'utf8').includes(ZNACZNIK))
-  return { zSzablonu, wlasna: zSzablonu ? null : pliki[0] ?? null }
+  const szablonowe = pliki.map((n) => readFileSync(join(projekt, n), 'utf8')).filter((tresc) => tresc.includes(ZNACZNIK))
+  const zSzablonu = szablonowe.length > 0
+  // Kopia sprzed 26.12.2026: prog 360 linii obejmuje testy, a reguly kodu kaza rozszerzac jeden plik testow modulu.
+  const progWTestach = szablonowe.some((tresc) => tresc.includes("'max-lines':") && !tresc.includes("'max-lines': 'off'"))
+  return { zSzablonu, progWTestach, wlasna: zSzablonu ? null : pliki[0] ?? null }
 }
 
 /** @param {string} projekt @param {string} nazwa @returns {string | null} wersja zainstalowanej paczki */
@@ -41,7 +44,7 @@ function zainstalowana(projekt, nazwa) {
  * @returns {Wiersz}
  */
 export function wierszBramek(projekt, wymagane) {
-  const { zSzablonu, wlasna } = konfiguracjaEslint(projekt)
+  const { zSzablonu, progWTestach, wlasna } = konfiguracjaEslint(projekt)
   // Pilot mobile W6: Nawykometr ma wlasny eslint.config.js (eslint 9, eslint-config-expo) — wiersz „nie dotyczy” ukrywal, ze bramka
   // ESLint biegnie na regulach projektu, bez regul szablonu (rozmiar pliku, zlozonosc), a reszta bramek bez swoich konfiguracji.
   if (wlasna) {
@@ -57,6 +60,10 @@ export function wierszBramek(projekt, wymagane) {
   const [major = 0, minor = 0] = (ts ?? '').split('.').map(Number)
   if (ts && (major > TS_MAKS[0] || (major === TS_MAKS[0] && minor >= TS_MAKS[1]))) {
     problemy.push(`typescript ${ts} — reguły typowane ESLint i Stryker wymagają < ${TS_MAKS.join('.')}`)
+  }
+  if (!problemy.length && progWTestach) {
+    return [ELEMENT, 'UWAGA', 'eslint.config.* sprzed zmiany progu: limit 360 linii obejmuje też pliki testów',
+      "w bloku TESTY dopisz 'max-lines': 'off' (wzór: .claude/templates/bramki/eslint.config.szablon.ts)"]
   }
   if (!problemy.length) return [ELEMENT, 'OK', `${Object.keys(wymagane).length} paczek z .claude/templates/bramki/package.json`, '—']
   const doInstalacji = (brakujace.length ? brakujace : ['typescript']).map((n) => `${n}@${wymagane[n]}`).join(' ')

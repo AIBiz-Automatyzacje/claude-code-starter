@@ -292,12 +292,17 @@ Review fazy najczesciej zglasza brak testu. Taka uwage obrabia potem czterech ag
 wiec test dopisany teraz jest wielokrotnie tanszy.
 (1) Warunki. Dla kazdego warunku, ktory dodales albo zmieniles w kodzie produkcyjnym jednostki (if, operator warunkowy,
     && albo ||, porownanie z granica, wczesny return, galaz bledu), wskaz test, ktory padnie po usunieciu albo odwroceniu
-    tego warunku. Nie ma takiego testu: dopisujesz go, z konkretnym wejsciem i doslownym wynikiem albo obserwowalnym skutkiem.
+    tego warunku. Szukasz go we wszystkich plikach testow repo, nie tylko w swoich. Nie ma takiego testu: rozszerzasz istniejacy
+    plik testow tego modulu, a nowy zakladasz tylko, gdy modul go nie ma. Dajesz konkretne wejscie i doslowny wynik albo
+    obserwowalny skutek. Warunku, ktory pilnuje juz inny test, nie sprawdzasz drugi raz.
+    Liczy sie tylko test, ktory biegnie w zwyklym zestawie (nie akceptacyjny, nie E2E, nie pominiety). Plik testow spoza pola
+    Pliki mozesz rozszerzyc i wpisujesz go do pola pliki: tuz przed zapisem czytasz go od nowa i dopisujesz tylko swoj przypadek,
+    bo druga jednostka fali moze zmieniac ten sam plik.
 (2) Mutanty. \`node .claude/scripts/bramki/bramki.mjs --stryker-pliki ${lista} --baza ${baza}\`
     Komenda czeka w kolejce na innych builderow i moze przekroczyc 10 minut, wiec idzie w tle (regula tla z bloku DLUGIE KOMENDY).
     Wynik (JSON): {stryker: {status, trafienia: [{plik, linia, regula, opis}], powod?}}.
     - status ok z trafieniami: kazde trafienie to zmiana kodu, ktorej nie zauwazyl zaden test (regula = rodzaj zmiany,
-      opis = co wstawiono). Dopisujesz albo wzmacniasz test, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
+      opis = co wstawiono). Wzmacniasz istniejacy test albo dopisujesz przypadek, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
     - status brak, pominieta albo blad: narzedzia nie instalujesz i nie naprawiasz, idziesz dalej.
 (3) Jedna runda. Po dopisaniu testow uruchamiasz testy jednostki i konczysz: komendy z punktu (2) nie powtarzasz, kodu
     produkcyjnego dla wyniku mutantow nie zmieniasz, asercji nie oslabiasz.
@@ -862,7 +867,8 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    istniejace testy przechodza, nowe testy pokrywaja happy path + error case, checkboxy "Test:" napisane i przechodza,
    importy nie lamia modulow, build (krok build wg .claude/stack/walidacja.md) przechodzi. Komendy z package.json.
    Checkbox "Test:" tej fazy bez napisanego testu — napisz ten test przed zamknieciem fazy ("Test: [E2E]" pomijasz,
-   patrz punkt 2). Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
+   patrz punkt 2). Istniejacy test, ktory sprawdza ten scenariusz, zalicza checkbox: podajesz jego plik i nazwe, nowego nie piszesz.
+   Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
    UWAGA: jesli ktorykolwiek builder raportowal dodanie zaleznosci — pierwszy bieg testow jest ZIMNY (procedura tla z bloku).
 1a. BRAMKI MECHANICZNE (po punkcie 1, przed commitem — skrypt czyta drzewo robocze):
    \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
@@ -894,8 +900,11 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      je w dossier (punkt 6).
    - ostrzezenia bramki stack to stan sprzed fazy (np. paczki z rozjazdem wersji, ktorych faza nie zmienila): nie naprawiasz
      ich i nie zmieniasz przez nie zaleznosci — przepisz je do odchylen z komenda naprawy dla operatora.
-   - Kazde trafienie bramki testyUsuniete przepisz do pola testyUsuniete z uzasadnieniem (funkcja usunieta w tej fazie
-     albo nowa nazwa testu). Test usuniety bez usuniecia testowanej funkcji przywroc.
+   - Kazde trafienie bramki testyUsuniete przepisz do pola testyUsuniete z uzasadnieniem: funkcja usunieta w tej fazie, nowa
+     nazwa testu, test niefalsyfikowalny, test, ze usunieta rzecz nie wrocila (poza odmowa dostepu, sekretami i danymi osobowymi),
+     test samego wygladu albo powtorka: "powtorka — zostaje <plik>: <nazwa testu>". Przy powtorce otwierasz test, ktory zostaje: ma
+     sprawdzac te sama galaz i ten sam skutek, a Ty nie umiesz wskazac zmiany kodu, po ktorej padlby tylko usuniety test. Test bez
+     takiego uzasadnienia przywroc. Bramka nie widzi usunietych wierszy tabel przypadkow: przejrzyj je w \`git diff\`.
    - Na koniec \`node .claude/scripts/bramki/bramki.mjs --dopisz-sume\` — dopisuje nowe migracje do supabase/migrations.sum
      (plik commitujesz razem z migracjami).
 1b. AUDYT ERROR-HANDLINGU (przed commitem — hooki sesyjne nie widza zmian commitowanych przez workflow):

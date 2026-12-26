@@ -105,3 +105,10 @@ test('sekret w obiekcie konfiguracji: typ, ktory nie wypisuje wartosci w repreze
   assert.match(regula, /`toString` i `toJSON`/)
   assert.match(regula, /bo błąd walidacji wypisuje cały obiekt do wyjścia testu i transkryptu agenta\.$/)
 })
+
+test('testy: najpierw rozszerz istniejacy, powtorke usuwasz tylko ze wskazaniem testu, ktory zostaje', () => {
+  const testowanie = sekcja(REGULY, 'Testowanie')
+  assert.match(testowanie, /szukasz istniejącego testu[^\n]*rozszerzasz go[^\n]*Nowy plik zakładasz tylko dla modułu, który nie ma pliku testów/)
+  assert.match(testowanie, /Wpis podaje plik i nazwę testu, który zostaje; bez tego powtórka zostaje[^\n]*sprawdzasz, że nadal istnieje i przechodzi/)
+  assert.match(testowanie, /Czerwonego testu nie usuwasz/)
+})

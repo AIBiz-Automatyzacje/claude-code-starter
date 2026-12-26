@@ -444,6 +444,13 @@ test('bramki: konfiguracja z szablonu bez zaleznosci → UWAGA z komenda instala
 
   for (const [nazwa, wersja] of Object.entries(WYMAGANE_BRAMKI)) zainstaluj(s.projekt, nazwa, wersja)
   assert.equal(wiersz(doctor(s).stdout, 'bramki domknięcia')[1], 'OK')
+
+  // Kopia konfiguracji sprzed zmiany progu: limit 360 linii zatrzymalby rozszerzanie pliku testow.
+  const stara = `${ESLINT_Z_SZABLONU}// 'max-lines': ['error', { max: 360 }]\n`
+  writeFileSync(join(s.projekt, 'eslint.config.ts'), stara)
+  assert.match(wiersz(doctor(s).stdout, 'bramki domknięcia').join(' '), /UWAGA .*limit 360 linii obejmuje też pliki testów .*'max-lines': 'off'/)
+  writeFileSync(join(s.projekt, 'eslint.config.ts'), `${stara}// 'max-lines': 'off'\n`)
+  assert.equal(wiersz(doctor(s).stdout, 'bramki domknięcia')[1], 'OK')
 }))
 
 test('bramki: typescript >= 6.1 w projekcie → UWAGA (typescript-eslint i Stryker wymagaja API JS < 6.1)', () => zSrodowiskiem((s) => {
