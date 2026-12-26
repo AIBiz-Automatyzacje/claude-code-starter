@@ -153,8 +153,9 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
 ## Sprawdziany poza bramkami
 
 - **CI na każdym PR-ze** (`.claude/templates/ci/`): typecheck, lint, testy, build i bramki domknięcia na zmianach PR-a,
-  niezależnie od tego, co zrobił agent. Kopiujesz plik raz do `.github/workflows/` i włączasz ochronę gałęzi `main`
-  wymagającą zielonego checka `sprawdzenie` (bez wymaganej akceptacji). Kroki: [`.claude/templates/ci/README.md`](.claude/templates/ci/README.md).
+  niezależnie od tego, co zrobił agent. Kontrole biegną naraz, testy dużego projektu w częściach, sama dokumentacja pomija
+  pełną kontrolę, a po scaleniu ten sam kod nie jest sprawdzany drugi raz. Kopiujesz plik raz do `.github/workflows/`
+  i włączasz ochronę gałęzi `main` wymagającą zielonego checka `sprawdzenie` (bez wymaganej akceptacji). Kroki: [`.claude/templates/ci/README.md`](.claude/templates/ci/README.md).
 - **Test przed poprawką**: przy P1 oraz P2 z osi poprawności i bezpieczeństwa fix najpierw pisze test, który pada na kodzie
   sprzed poprawki. Kontrola fixa to sprawdza, a podsumowanie zadania podaje, ile napraw ma taki dowód.
 - **Blokada plików, które oceniają pracę** (hook `blokady-bramek`): Claude nie zmienia hooków, ustawień `.claude/`,
