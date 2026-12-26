@@ -1303,7 +1303,7 @@ Bramki mechaniczne na plikach fixa (drzewo robocze = stan po fixie):
 Kazde trafienie bramki ze statusem porazka to pozycja w bramki.pozycje, opis "<bramka>: <regula> — <opis>" (migracje
 i migracjeSuma = edycja wypchnietej migracji; akceptacja = fix zmienil zatwierdzony test akceptacyjny albo plan, albo test
 akceptacyjny fazy przestal przechodzic). Status blad, brak i pominieta wpisz w bramki.sprawdzono; ostrzezenia
-eslint i trafienia strykera pomijasz.
+eslint oraz trafienia strykera i bramki kopie pomijasz.
 Trafienia bramki testyUsuniete sprawdzasz mimo statusu ok: usuniecie testu ma w commicie fixa powod z regul kodu (sekcja Testowanie),
 a przy powtorce plik i nazwe testu, ktory zostaje. Otworz ten test w HEAD: ma istniec, biec w zwyklym zestawie i sprawdzac te sama
 galaz i ten sam skutek. Usuniecie bez powodu albo bez takiego testu to pozycja "testyUsuniete: przywroc „<nazwa>”".
