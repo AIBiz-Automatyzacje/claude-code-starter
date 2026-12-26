@@ -27,6 +27,9 @@ Wzorzec `transformIgnorePatterns` z docs Expo nie wystarcza. Klucz `jest` w `pac
 {
   "preset": "jest-expo",
   "resolver": "react-native-reanimated/jest/resolver",
+  "setupFilesAfterEnv": ["<rootDir>/jest-setup.ts"],
+  "testTimeout": 15000,
+  "maxWorkers": "50%",
   "testPathIgnorePatterns": ["/node_modules/", "<rootDir>/.claude/"],
   "transformIgnorePatterns": [
     "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind))",
@@ -42,6 +45,15 @@ Wzorzec `transformIgnorePatterns` z docs Expo nie wystarcza. Klucz `jest` w `pac
 
 Plik `jest-css-stub.js` w korzeniu to `module.exports = {};`. Skrypt testów: `"test": "jest --watchAll=false"`.
 
+`testTimeout`, `maxWorkers` i plik `jest-setup.ts` w korzeniu dają testom zapas czasu na zajętej maszynie: 15 s na test zamiast 5,
+połowa rdzeni zamiast wszystkich bez jednego i 3 s czekania na element ekranu zamiast 1:
+
+```ts
+import { configure } from '@testing-library/react-native';
+
+configure({ asyncUtilTimeout: 3000 });
+```
+
 | Objaw | Przyczyna | Naprawa |
 |---|---|---|
 | Doctor: `jest zbiera <n> plików testów maszynerii z .claude/**` | Jest zbiera pliki testów spod `.claude/` (własne testy projektu, kopie w `.claude/.backups/` i `.claude/worktrees/`), których nie umie uruchomić, więc run staje na starcie | `testPathIgnorePatterns` wyżej |
@@ -51,7 +63,9 @@ Plik `jest-css-stub.js` w korzeniu to `module.exports = {};`. Skrypt testów: `"
 | `Could not locate @/assets/...` | `jest-expo` przepisuje `paths` z `tsconfig`, a `@/*` wygrywa z `@/assets/*` | `moduleNameMapper` na `^@/assets/` |
 | `Cannot read properties of undefined (reading 'elastic')` | Reanimated w Jest | `resolver` wyżej |
 
-`@expo/env` nie ładuje `.env.local` w trybie `test` (kod `getEnvFiles`, bez próby testem), więc test nie opiera się na tym pliku.
+Sam `jest-expo` nie wczytuje `.env` (próba na SDK 58: zmienne `EXPO_PUBLIC_*` z tego pliku są w teście puste), a `@expo/env`
+nie ładuje `.env.local` w trybie `test`. Zmienną potrzebną w teście ustawiasz w `jest-setup.ts`
+(`process.env.EXPO_PUBLIC_API_URL = 'https://api.test'`), nigdy wartością z prawdziwego pliku.
 
 ## Zimny runner
 
