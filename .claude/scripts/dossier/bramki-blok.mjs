@@ -30,6 +30,12 @@ function mutanty(trafienia) {
   return ['Survived = test wykonuje linie i nie wykrywa zmiany; NoCoverage = zaden test nie wykonuje linii.', ...wiersze].join('\n')
 }
 
+/** @param {Trafienie[] | undefined} trafienia @returns {string[]} */
+function tylkoWTestach(trafienia) {
+  if (!trafienia || !trafienia.length) return []
+  return ['', '### knip — kod uzywany tylko przez testy (martwy, chyba ze podlacza go dalsza faza: sprawdz nazwe w calym planie technicznym)', lista(trafienia)]
+}
+
 /**
  * @param {string | null} plik wynik JSON bramek z ostatniego przebiegu
  * @returns {string} tresc sekcji dossier
@@ -54,6 +60,8 @@ export function blokBramek(plik) {
     '',
     `### knip — martwy kod w plikach fazy (zastane poza faza: ${wynik.knip?.zastane ?? 0})`,
     lista(wynik.knip?.trafienia),
+    ...(wynik.knip?.status === 'ok' && wynik.knip.powod ? [`Uwaga: ${wynik.knip.powod}`] : []),
+    ...tylkoWTestach(wynik.knip?.ostrzezenia),
     '',
     '### Przezyte mutanty (Stryker, linie fazy) — wejscie test-coverage',
     mutanty(wynik.stryker?.trafienia),

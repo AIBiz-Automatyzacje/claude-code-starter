@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { git } from './diff.mjs'
 
 // Jedna czesc testow na tyle plikow; Vibersi (ok. 300 plikow) dostaje 4 czesci, maly projekt jedna.
-const PLIKOW_NA_CZESC = 75
+export const PLIKOW_NA_CZESC = 75
 const MAKS_CZESCI = 4
 const LIMIT_API_MS = 15_000
 const MAKS_PLIK_KODU = 1024 * 1024

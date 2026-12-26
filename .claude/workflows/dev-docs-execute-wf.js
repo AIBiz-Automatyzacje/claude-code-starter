@@ -124,6 +124,7 @@ const WYNIK_BRAMKI = {
     sekundy: { type: ['number', 'null'] },
     trafienia: { type: 'integer', description: 'liczba trafien' },
     poNaprawie: { type: ['string', 'null'], enum: [...STATUS_BRAMKI.enum, null] },
+    powod: { type: 'string', description: 'przy status albo poNaprawie rownym brak lub blad: pole powod z tego przebiegu 1:1; podsumowanie zadania mowi z niego, ktore kontrole nie dzialaly' },
   },
   required: ['status', 'sekundy', 'trafienia'],
 }
@@ -893,11 +894,13 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      W \`decyzjeDomkniecia\` wymieniasz kazdy tekst dopisany do tej listy od bazy fazy (\`git diff ${baza} -- .claude/projekt.json\`,
      takze przez poprzednie, przerwane podejscie), ktorego nie ma w sekcji decyzji pliku ${sciezka}/known-issues.md.
    - Po naprawie uruchom bramki jeszcze raz ta sama komenda. Porazka w drugim przebiegu: status=partial, w problem nazwa bramki i trafienia.
-   - blad: narzedzie padlo — powod do odchylen, narzedzia nie naprawiasz. brak, pominieta: nic nie robisz.
+   - blad: narzedzie padlo — powod do odchylen, narzedzia nie naprawiasz. brak: projekt nie ma tej kontroli, narzedzia nie
+     instalujesz; powod trafia do pola bramki, a stamtad do podsumowania zadania. pominieta: nic nie robisz.
    - Pole bramki: dla kazdej bramki z PIERWSZEGO przebiegu {status, sekundy, trafienia: liczba trafien}, poNaprawie =
-     status z drugiego przebiegu (null, gdy drugiego nie bylo).
-   - ostrzezenia bramki eslint i trafienia bramki stryker zostawiasz bez naprawy — review fazy dostaje
-     je w dossier (punkt 6).
+     status z drugiego przebiegu (null, gdy drugiego nie bylo); przy statusie brak albo blad
+     w ktorymkolwiek przebiegu takze powod 1:1 z wyniku tego przebiegu.
+   - ostrzezenia bramek eslint i knip oraz trafienia bramki stryker zostawiasz bez naprawy — review fazy dostaje
+     je w dossier (punkt 6). Ostrzezenie knipa to kod uzywany tylko przez testy: moze czekac na dalsza faze, wiec go nie usuwasz.
    - ostrzezenia bramki stack to stan sprzed fazy (np. paczki z rozjazdem wersji, ktorych faza nie zmienila): nie naprawiasz
      ich i nie zmieniasz przez nie zaleznosci — przepisz je do odchylen z komenda naprawy dla operatora.
    - Kazde trafienie bramki testyUsuniete przepisz do pola testyUsuniete z uzasadnieniem: funkcja usunieta w tej fazie, nowa

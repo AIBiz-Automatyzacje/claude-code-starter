@@ -59,7 +59,7 @@ Skrypt zapisuje `docs/active/<zadanie>/<zadanie>-plan.md`, `-kontekst.md` i `-za
 node .claude/scripts/plan/plan.mjs gotowosc docs/active/<zadanie>
 ```
 
-Wynik ma dziewięć pozycji, każdą wypisujesz w handoffie:
+Wynik ma dziesięć pozycji, każdą wypisujesz w handoffie:
 
 - `plan` — błędy strukturalne planu technicznego (po 6.2 zwykle puste);
 - `e2e` — scenariusze `[E2E]` i makiety `figma_screens` vs środowisko: to samo sprawdzenie co bootstrap autopilota (`.env.e2e` w `.gitignore`, klucze bazy e2e, baza inna niż dev, `migrations.sum`, kontrola narzędzia jazdy z adaptera E2E), bez startu serwera. Brak `.env.e2e` przy scenariuszach albo pozycja w `bledy` zatrzyma autopilota przed fazą 1 → setup albo poprawka wg `.claude/templates/e2e-env/README.md` (jednorazowo, ~30 min); przy scenariuszach druga droga to opt-out `[E2E]` → `[Manual]` w planie i ponowne `generuj --nadpisz`. Zadanie z samymi makietami bez `.env.e2e` przechodzi (porównanie z makietą idzie bez przeglądarki do operatora), a przy błędnym `.env.e2e` naprawiasz plik. `uwagi` (brak skilla weryfikacji projektu) nie blokują startu — wypisz je z komendą `/weryfikacja-setup`;
@@ -69,7 +69,17 @@ Wynik ma dziewięć pozycji, każdą wypisujesz w handoffie:
 - `claudeMd` — pliki decyzji na gałęzi głównej bez `claude_md: do-uzgodnienia`; `ok: false` = autopilot zatrzyma się na starcie → wypisz `naprawa` (uzgodnienie na gałęzi głównej przez `/dev-pr --claude-md <zadanie>`, potem wciągnięcie głównej do gałęzi zadania);
 - `spojnosc` — przegląd spójności planu (6.2b): zapis istnieje, odcisk planu się zgadza (odhaczenia i sekcja `## Decyzje z realizacji` go nie zmieniają, zmiana treści tak), zero otwartych pozycji, każda faza przejrzana. `ok: false` zatrzymuje start → wypisz `powod` i wróć do 6.2b dla wskazanych faz. `ok: true` z niepustym `zastrzezenie` (faza zamknięta bez czytania po limicie tur, 6.2b punkt 7) nie blokuje: wypisz `powod` („OK z zastrzeżeniem: …”). Autopilot sprawdza to samo na starcie (`plan.mjs blokery`): świeże zadanie bez ważnego przeglądu kończy STOP-em, zadanie w toku dostaje uwagę;
 - `higiena` — nie blokuje, ale każdą `uwagi` wypisz z komendą przed startem: stara baza wiedzy (`learned-patterns.md` w `.claude/rules/`, przed konwersją: `/dev-compound-refresh --konwersja`) albo kontekst startowy agenta ponad próg (CLAUDE.md + reguły bez `paths:`) kosztują każdego agenta każdej fazy. Operator decyduje, czy porządkuje przed autopilotem; pełna lista kontroli jest w doctorze (`bash .claude/scripts/doctor/doctor.sh`).
+- `kontrole` — nie blokuje: kontrole jakości, których projekt nie ma, więc żadna faza ich nie uruchomi. Każdą `uwagi` wypisz w handoffie. Niepuste `martwyKod` → zadaj operatorowi jedno pytanie według „Pytanie o kontrolę martwego kodu” niżej;
 - `odlozone` — nie blokuje: otwarte sprawy odłożone w smoke'u poprzednich zadań (`docs/operator/odlozone.md`, `otwarte`: etap, treść, linia). Wypisz każdą z etapem; sprawa z etykietą tego etapu, której nie ma w planie, to pytanie do operatora, czy wchodzi teraz (dopisanie IU), czy czeka dalej, czy rezygnujemy. Przy etykiecie `próg <liczba> <czego>` sprawdź liczbę w miejscu podanym po „liczba:”; próg osiągnięty → to samo pytanie. Odpowiedź zapisujesz w pliku wzorem z `SKILL.md` 0.3 (wchodzi / czeka / rezygnacja) i commitujesz jawną ścieżką. Pole `decyzje` (zadanie, wiersz) to decyzje poprzednich zadań, których nikt nie rozstrzygnął (smoke pominięty albo przerwany): wypisz każdą z odsyłaczem do `/dev-smoke <zadanie>`; nie blokują.
+
+**Pytanie o kontrolę martwego kodu.** Zadaj je, zanim wypiszesz handoff, przez `AskUserQuestion`: „Projekt nie ma kontroli martwego kodu: pliki i funkcje, których aplikacja już nie używa, zostają w nim na zawsze. Dodać ją przed autopilotem?”
+
+- **Dodaj (rekomendowane)** — „Po każdej fazie automat usunie nieużywany kod z plików, które faza zmieniła. Resztę projektu tylko policzy.” Po wyborze:
+  1. Uruchom komendę z pola `martwyKod`.
+  2. Uruchom w tym samym pakiecie `node_modules/.bin/knip --no-progress`. Kontrola działa, gdy kończy się kodem 0 albo kodem 1 z listą znalezisk. Niczego z listy teraz nie usuwasz, liczbę podaj w handoffie.
+  3. Zacommituj jawnymi ścieżkami konfigurację, `package.json` i plik blokady: `chore: kontrola martwego kodu`. Potem uruchom `gotowosc` ponownie.
+  4. Instalacja padła, knip skończył się innym kodem albo stosem błędu → kontrola nie działa w tym projekcie. Cofnij `package.json` i plik blokady (`git restore`), a gdy powstała nowa konfiguracja, poproś operatora o usunięcie jej w terminalu (`rm <ścieżka>`; hook nie pozwala tobie). Potem zapisz odmowę jak przy „Nie dodawaj” i podaj w handoffie komunikat narzędzia, żeby pytanie nie wracało bez końca.
+- **Nie dodawaj** — „Zadanie rusza bez tej kontroli, a pytanie nie wróci przy następnych planach.” Po wyborze dopisz `"kontrolaMartwegoKodu": "nie"` do `.claude/projekt.json` (brak pliku → utwórz go z samym tym kluczem), zacommituj ten plik i uruchom `gotowosc` ponownie.
 
 Czerwona pozycja usuwana w tej sesji (odhaczenie checklisty, opt-out, `.gitignore` po setupie e2e) zmienia śledzone pliki: zacommituj je jawnymi ścieżkami (`git add <ścieżki> && git commit -m "docs(<zadanie>): przygotowanie operatora"`) i uruchom `gotowosc` ponownie. Autopilota nie uruchamiasz przy czerwonej bramce.
 
@@ -81,7 +91,7 @@ Gdy zadanie ma zachowanie sprawdzalne z zewnątrz bez przeglądarki (HTTP, baza,
 
 Wypisz wynik w formacie poniżej. Gdy bramka jest zielona i użytkownik wybiera start, uruchom autopilota narzędziem `Workflow` w tej sesji — chyba że ta sesja zmieniła `.claude/`.
 
-Po zmianach w `.claude/` autopilot rusza w nowej sesji. Gdy w tej sesji zmieniono cokolwiek w `.claude/` (edycja skilla, agenta, workflowu, `/sync-template`), handoff wskazuje nową sesję i autopilota u siebie nie uruchamiasz, także gdy użytkownik wybiera start. Instrukcje i skille są buforowane w sesji, więc agenci runu działaliby według starej wersji. Skrypt tego nie wykrywa — oceniasz to po przebiegu sesji.
+Po zmianach w `.claude/` autopilot rusza w nowej sesji. Gdy w tej sesji zmieniono cokolwiek w `.claude/` (edycja skilla, agenta, workflowu, `/sync-template`), handoff wskazuje nową sesję i autopilota u siebie nie uruchamiasz, także gdy użytkownik wybiera start. Wyjątek: zapis w `.claude/projekt.json` (wybory operatora), bo czytają go skrypty, a nie sesja. Instrukcje i skille są buforowane w sesji, więc agenci runu działaliby według starej wersji. Skrypt tego nie wykrywa — oceniasz to po przebiegu sesji.
 
 Start to osobna wiadomość z samym poleceniem startu. Wiadomość, która uruchamia workflow, dostaje dosłownie każdy agent runu jako głos użytkownika: warunek w rodzaju „jeśli próbny zrzut padnie, zatrzymaj się” dostają wszyscy agenci runu, a testerzy kolejnych faz przerywają przez niego E2E po pierwszej nieudanej próbie.
 
@@ -112,6 +122,7 @@ Start to osobna wiadomość z samym poleceniem startu. Wiadomość, która uruch
    - Spójność: <OK (fazy: …) / OK z zastrzeżeniem: faza N zmieniona po ostatnim czytaniu (zamknięta bez czytania) — nie blokuje / powod → STOP>
    - Przegląd spójności: <tury per faza; decyzje operatora: K; przyjęte przez sesję: M (lista w „Przyjąłem sam”)>
    - Higiena: <OK / uwagi z komendą — nie blokują>
+   - Kontrole: <OK / brakujące, każda z komendą — nie blokują; wynik pytania o kontrolę martwego kodu>
    - Odłożone: <brak / M otwartych: etap — treść (linia) — nie blokują>
    - Testy akceptacyjne: <zatwierdzone: K plików, plan zamrożony / czekają na komendę operatora / pominięte>
 

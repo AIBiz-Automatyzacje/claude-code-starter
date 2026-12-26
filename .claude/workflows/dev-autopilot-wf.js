@@ -1933,7 +1933,7 @@ function fazyNieOdegrane(raporty) {
 // wyjatki (granica zewnetrznego SDK), wiec 2 pozycje nie mialy zadnego sladu. `bezSladu` to dokladnie
 // ta luka: policzona deterministycznie, zeby PASS przy 55/61 nie udawal PASS przy 61/61.
 // Kolejnosc po autopilocie w jednym polu: raport sesji konczyl sie gotowa komenda PR, a smoke byl tylko sciezka (aa-exam, 03.11).
-function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decyzjeZPliku, otwarte, smokeStatus, niezapisane, nieOdegraneZeStanu, niestabilne }) {
+function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decyzjeZPliku, otwarte, smokeStatus, niezapisane, nieOdegraneZeStanu, niestabilne, kontrole }) {
   const kroki = []
   // Pad autora smoke'u albo calej archiwizacji (weryfikacja partii 2026-11-11, punkt 49): brak pliku nie znaczy „brak pozycji”.
   // Raport konczyl sie wtedy komenda PR, a ostrzezenie bylo tylko w logu; pozycje „Operator checklist” i [Manual] nie trafily nigdzie.
@@ -1966,6 +1966,7 @@ function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decy
   if (propozycjeBramek.length) akcje.push(`${propozycjeBramek.length} propozycji bramek z compoundu`)
   // Punkt 8: test z flake'iem w dwoch i wiecej runach to zadanie naprawy przyczyny, nie ponawiania (sekcja „Niestabilne testy” podsumowania).
   if (Array.isArray(niestabilne) && niestabilne.length) akcje.push(`testy niestabilne do naprawy (${niestabilne.length}): ${niestabilne.map((t) => `${t.plik} (runow z flake'iem: ${t.runy})`).join(', ')} — napraw przyczyne albo usun test z zapisanym powodem, bez sleepow i ponawiania`)
+  if (Array.isArray(kontrole) && kontrole.length) akcje.push(`kontrole, ktore nie dzialaly (${kontrole.length}): ${kontrole.map((k) => k.nazwa).join(', ')} — powody i naprawa w podsumowaniu zadania`)
   if (akcje.length) kroki.push(`Akcje operatora: ${akcje.join(', ')}.`)
   // Tryb autonomiczny bez merge'a: samo `/dev-pr` to pytanie po kazdej turze (piszemy_wirale 08.11: 5 pytan w jednej czesci),
   // a liczba tur bez --bez-merge to merge, czesto deploy, bez pytania.
@@ -2377,6 +2378,8 @@ for (const numerFazy of kolejka) {
   let kontrolaFixa = null
   // Punkt 4: naprawy z testem czerwonym przed poprawka (P1 i P2 osi poprawnosci i bezpieczenstwa) — raport fazy, podsumowanie, telemetria.
   let testyPrzed = null
+  // Paczka 4: wynik bramek domkniecia, dla sekcji „Kontrole, które nie działały”. Faza wznowiona po execute go nie ma (null).
+  let bramkiFazy = null
   let doDecyzjiOperatora = []
   // Weryfikacja partii, punkt 48 (pokrewne; decyzja 4 planu poprawek): decyzja autopilota to otwarta sprawa fazy jak decyzja fixa,
   // a faza z nia miala gate CZYSTE. `exec` zyje tylko w galezi execute, wiec liczbe trzymamy tu i w stanie fazy (punkt 57):
@@ -2420,6 +2423,7 @@ for (const numerFazy of kolejka) {
     }
     faza.execute = 'done'
     delete faza.iuUkonczone
+    bramkiFazy = exec.bramki || null
     // Planner bez pracy (`poza`, faza zrobiona przed STOP-em) nie zna bazy: zostaje ta ze stanu.
     faza.baza = exec.baza || faza.baza || null
     dossierZExecute = exec.dossier || null
@@ -2691,7 +2695,7 @@ for (const numerFazy of kolejka) {
   // strojenia progow: kogo routing pomija, ile dedup sklei, ile verify obala.
   // cykle zawsze liczba (telemetria faza.cykle); P2 zostawione przez fix sa w fix.nierozwiazaneP2 (wczesniej tekst „1 (graceful P2)” = null w telemetrii).
   raporty.push({
-    faza: numerFazy, gate: gateFazy, cykle, liczniki: licznikiFazy, fix: fixInfo, kontrolaFixa, testyPrzedPoprawka: testyPrzed, doDecyzjiOperatora, e2eSync: e2eSync ? `${e2eSync.status}: ${e2eSync.detal}` : 'n/a', przebieg: skrotPrzebiegu(przebiegFazy),
+    faza: numerFazy, gate: gateFazy, cykle, liczniki: licznikiFazy, fix: fixInfo, kontrolaFixa, testyPrzedPoprawka: testyPrzed, bramki: bramkiFazy, doDecyzjiOperatora, e2eSync: e2eSync ? `${e2eSync.status}: ${e2eSync.detal}` : 'n/a', przebieg: skrotPrzebiegu(przebiegFazy),
     advisors: advisorsFazy ? { status: advisorsFazy.status, bledy: advisorsFazy.bledy.length, ostrzezenia: advisorsFazy.ostrzezenia.length } : null,
   })
 }
@@ -3152,10 +3156,51 @@ function sekcjaTestowPrzedPoprawka(raporty) {
   ].join('\n')}\n`
 }
 
+// Paczka 4 (26.12.2026): bramka bez narzedzia konczy sie po cichu, wiec dashboard i Exam Platform przeszly wiele zadan bez kontroli
+// martwego kodu i nikt o tym nie wiedzial. Kontrole z fazy tego runu; `brak` dotyczy narzedzia calego projektu, `blad` jednej fazy.
+const NAZWY_KONTROLI = {
+  typecheck: 'typy', eslint: 'reguły kodu (ESLint)', polskieZnaki: 'polskie znaki w tekstach', testyTypow: 'testy typów', knip: 'martwy kod',
+  sizeLimit: 'rozmiar strony', stack: 'reguły stacku', migracje: 'niezmienność migracji', migracjeSuma: 'sumy migracji',
+  testyUsuniete: 'usunięte testy', akceptacja: 'testy akceptacyjne', stryker: 'siła testów (Stryker)',
+}
+// Tylko te bramki przy statusie `brak` znacza dziure w kontrolach: pozostale maja `brak` takze w zdrowym projekcie (np. bez testow akceptacyjnych).
+const KONTROLE_Z_NARZEDZIEM = ['typecheck', 'eslint', 'knip', 'sizeLimit', 'stryker']
+
+/** @returns {{ nazwa: string, opis: string }[]} kontrole, ktorych projekt nie ma w zadnej fazie, i te, ktore padly w ktorejs fazie */
+function kontroleNiedzialajace(raporty) {
+  const fazy = (raporty || []).filter((r) => r && r.bramki)
+  const nazwy = [...new Set(fazy.flatMap((r) => Object.keys(r.bramki)))]
+  return nazwy.flatMap((n) => {
+    const przebiegi = fazy.flatMap((r) => (r.bramki[n] ? [{ faza: r.faza, status: r.bramki[n].poNaprawie || r.bramki[n].status, powod: String(r.bramki[n].powod || '').replace(/\s+/g, ' ').trim() }] : []))
+    const nazwa = NAZWY_KONTROLI[n] || n
+    const zPowodem = (tekst, powod) => (powod ? `${tekst} (${powod})` : tekst)
+    const bledy = przebiegi.filter((p) => p.status === 'blad')
+    if (bledy.length) return [{ nazwa, opis: zPowodem(`kontrola padła w fazie ${bledy.map((p) => p.faza).join(', ')}`, bledy[0].powod) }]
+    const braki = przebiegi.filter((p) => p.status === 'brak')
+    const dzialala = przebiegi.some((p) => p.status === 'ok' || p.status === 'porazka')
+    return KONTROLE_Z_NARZEDZIEM.includes(n) && braki.length && !dzialala ? [{ nazwa, opis: zPowodem('nie działała w żadnej fazie', braki[0].powod) }] : []
+  })
+}
+
+/** @returns {string} sekcja markdown do podsumowania zadania (doslownie); '' gdy wszystkie kontrole dzialaly */
+function sekcjaKontroli(kontrole) {
+  if (!kontrole.length) return ''
+  return `${[
+    '## Kontrole, które nie działały',
+    '',
+    'Tych rzeczy automat w tym zadaniu nie sprawdził w całości, więc zielony wynik o nich nie mówi:',
+    ...kontrole.map((k) => `- ${k.nazwa}: ${k.opis}`),
+    '',
+    'Komendy dla martwego kodu i rozmiaru strony podaje doctor: `bash .claude/scripts/doctor/doctor.sh`. Pozostałe kontrole opisuje README szablonu, sekcja „Bramki domknięcia”.',
+  ].join('\n')}\n`
+}
+
 let complete = null
 let ogrod = null
 // Punkt 8: przed archiwizacja, bo sekcja idzie do podsumowania razem z ogrodem; agent tylko przy flake'ach w tym runie.
 const niestabilne = await testyNiestabilne([...flakiRunu])
+const kontrole = kontroleNiedzialajace(raporty)
+if (kontrole.length) log(`UWAGA: kontrole, ktore nie dzialaly: ${kontrole.map((k) => `${k.nazwa} — ${k.opis}`).join('; ')}`)
 if (stan.zakonczenie.complete === 'pending') {
   // Wyjscia compound/refresh (solution, regula, slownik) — complete-wf dostaje je jako dodatkowy pathspec.
   // Refresh sam commituje po whiteliscie (patrz refreshPrompt), ale to best-effort: gdy jego commit sie nie
@@ -3170,7 +3215,7 @@ if (stan.zakonczenie.complete === 'pending') {
   // Ogrodnik po compound-refresh, przed archiwizacja: sekcja „Ogrod” idzie do podsumowania zadania (complete-wf, krok 4).
   ogrod = await ogrodnik(stan.nazwaZadania)
   await zapiszZaleglyStan()
-  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [ogrod.sekcja, niestabilne.sekcja, sekcjaTestowPrzedPoprawka(raporty)].filter(Boolean).join('\n') })
+  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [sekcjaKontroli(kontrole), ogrod.sekcja, niestabilne.sekcja, sekcjaTestowPrzedPoprawka(raporty)].filter(Boolean).join('\n') })
   if (complete && (!complete.archiwum || !complete.commit)) {
     log(`UWAGA: archiwizacja NIE domknieta (archiwum=${complete.archiwum || 'brak'}, commit=${complete.commit || 'brak'}): ${(complete.rezultaty || []).join('; ') || 'bez szczegolow'} — zadanie moglo zostac w docs/active/, sprawdz git status`)
   }
@@ -3213,7 +3258,7 @@ return {
   // Punkt 53: zadanie w toku z nieaktualnym przegladem spojnosci planu albo przeglad z zastrzezeniem (faza zamknieta bez
   // czytania za zgoda operatora) — run poszedl, operator widzi uwage w wyniku.
   uwagaSpojnosci: bramkaSpojnosci.uwaga,
-  nastepneKroki: nastepneKroki({ smoke: (complete && complete.smokeOperatora) || '', raporty, niestabilne: niestabilne.doNaprawy, propozycjeBramek: (compound && compound.propozycjeBramek) || [], czesci: !!(complete && complete.czesciPr), zadanie: stan.nazwaZadania, decyzjeZPliku: stan.walidacjaWynik ? (stan.walidacjaWynik.decyzjeOtwarte || []) : null, otwarte: (complete && complete.otwarte) || null, smokeStatus: complete ? complete.smokeStatus : (stan.zakonczenie.complete === 'done' ? null : 'complete-null'), niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane }),
+  nastepneKroki: nastepneKroki({ smoke: (complete && complete.smokeOperatora) || '', raporty, niestabilne: niestabilne.doNaprawy, kontrole, propozycjeBramek: (compound && compound.propozycjeBramek) || [], czesci: !!(complete && complete.czesciPr), zadanie: stan.nazwaZadania, decyzjeZPliku: stan.walidacjaWynik ? (stan.walidacjaWynik.decyzjeOtwarte || []) : null, otwarte: (complete && complete.otwarte) || null, smokeStatus: complete ? complete.smokeStatus : (stan.zakonczenie.complete === 'done' ? null : 'complete-null'), niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane }),
   decyzjeNiezapisane,
   smokeOperatora: (complete && complete.smokeOperatora) || '',
   smokeStatus: complete ? (complete.smokeStatus || 'brak-pola') : (stan.zakonczenie.complete === 'done' ? 'done-w-poprzednim-runie' : 'complete-null'),

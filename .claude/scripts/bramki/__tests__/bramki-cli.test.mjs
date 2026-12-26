@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { wariantMa } from '../narzedzia.mjs'
 import { FIXTURES, atrapa, commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
 const CLI = resolve(FIXTURES, '..', '..', 'bramki.mjs')
@@ -115,13 +116,29 @@ test('projekt bez narzedzi: wszystkie bramki narzedziowe = brak z powodem, kod 0
   const repo = noweRepo()
   try {
     const baza = git(repo, ['rev-parse', 'HEAD'])
-    zapisz(repo, { 'src/a.ts': 'export const a = 1\n' })
+    zapisz(repo, { 'package.json': '{"dependencies":{"react-dom":"19.0.0"}}', 'src/a.ts': 'export const a = 1\n' })
     const { kod, wynik } = cli(['--baza', baza, '--projekt', repo])
     assert.equal(kod, 0)
-    for (const b of ['typecheck', 'eslint', 'testyTypow', 'knip', 'sizeLimit', 'stryker']) {
-      assert.equal(wynik[b].status, 'brak', b)
-      assert.match(wynik[b].powod, /node_modules\/\.bin/, b)
+    // Wariant szablonu bez danego narzedzia (np. Expo bez limitu rozmiaru strony) nie zglasza jego braku.
+    for (const [b, klucz] of /** @type {const} */ ([['typecheck', 'tsc'], ['eslint', 'eslint'], ['testyTypow', 'vitest'], ['knip', 'knip'], ['sizeLimit', 'sizeLimit'], ['stryker', 'stryker']])) {
+      assert.equal(wynik[b].status, wariantMa(klucz) ? 'brak' : 'pominieta', b)
+      assert.match(wynik[b].powod, wariantMa(klucz) ? /node_modules\/\.bin/ : /wariant szablonu/, b)
     }
+  } finally {
+    usun(repo)
+  }
+})
+
+test('korzen bez package.json: braki zglasza pakiet w podkatalogu, a faza samego backendu ma bramki narzedziowe pominiete', () => {
+  const repo = noweRepo()
+  try {
+    zapisz(repo, { 'frontend/package.json': '{"dependencies":{"react-dom":"19.0.0"}}' })
+    const baza = commit(repo, 'baza')
+    zapisz(repo, { 'backend/api.py': 'x = 1\n' })
+    assert.equal(cli(['--baza', baza, '--projekt', repo]).wynik.knip.status, 'pominieta')
+    zapisz(repo, { 'frontend/src/a.ts': 'export const a = 1\n' })
+    const { wynik } = cli(['--baza', baza, '--projekt', repo])
+    assert.deepEqual([wynik.knip.status, wynik.sizeLimit.status], ['brak', wariantMa('sizeLimit') ? 'brak' : 'pominieta'])
   } finally {
     usun(repo)
   }
@@ -189,7 +206,7 @@ test('--stryker-pliki: wynik tylko z bramka stryker dla plikow jednostki; bez na
   const pusty = noweRepo()
   try {
     const baza = git(pusty, ['rev-parse', 'HEAD'])
-    zapisz(pusty, { 'src/a.ts': 'export const a = 1\n' })
+    zapisz(pusty, { 'package.json': '{}', 'src/a.ts': 'export const a = 1\n' })
     const { kod, wynik } = cli(['--stryker-pliki', 'src/a.ts', '--baza', baza, '--projekt', pusty])
     assert.equal(kod, 0)
     assert.equal(wynik.stryker.status, 'brak')

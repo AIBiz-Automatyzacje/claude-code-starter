@@ -164,7 +164,7 @@ test('bramki.mjs z runnerem jest: czysto, potem defekty: ESLint, Stryker na jest
     const baza = git(repo, ['rev-parse', 'HEAD'])
     const czysto = bramki(baza)
     assert.equal(czysto.kod, 0, JSON.stringify(czysto.wynik))
-    assert.equal(czysto.wynik.sizeLimit.status, 'brak')
+    assert.equal(czysto.wynik.sizeLimit.status, 'pominieta', 'aplikacja natywna nie ma strony w przeglądarce, więc brak budżetu to nie dziura')
     assert.equal(czysto.wynik.testyTypow.status, 'brak')
 
     zapisz(repo, {

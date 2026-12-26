@@ -1,0 +1,268 @@
+#!/usr/bin/env node
+// Czesc doctor.sh (paczka 4, 2026-12-26): ktorych kontroli jakosci projekt nie ma. Bramka bez narzedzia nie blokuje fazy, wiec dashboard
+// i Exam Platform miesiacami dzialaly bez kontroli martwego kodu i rozmiaru strony, a zaden raport o tym nie mowil.
+// Kazdy brak to osobny wiersz UWAGA z komenda naprawy, zaden nie blokuje; komplet to jeden wiersz OK.
+//
+// Uzycie: node brakujace-kontrole.mjs <katalog-projektu>
+//   Ochrona galezi i czas CI ida przez `gh api`; bez logowania, sieci albo repo na GitHubie trafiaja do „nie sprawdzono”.
+
+import { execFile } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+
+import { PLIKOW_NA_CZESC } from '../bramki/ci.mjs'
+import { git } from '../bramki/diff.mjs'
+import { KONFIGURACJE, LISTA_WARIANTU, packageJson, PACZKI, wariantMa } from '../bramki/narzedzia.mjs'
+import { interfejsWebowy, pakietyProjektu, zaleznosciManifestu } from '../stack/projekt.mjs'
+
+/** @typedef {[element: string, stan: 'OK' | 'UWAGA' | 'nie dotyczy', szczegol: string, naprawa: string]} Wiersz */
+/** `brak` = wiersz UWAGA; `jest` i `niesprawdzone` ida do zbiorczego wiersza; null = kontrola nie dotyczy projektu. */
+/** @typedef {{ nazwa: string, stan: 'jest' | 'brak' | 'niesprawdzone', szczegol: string, naprawa: string }} Kontrola */
+
+const SZABLON = '.claude/templates/bramki'
+const INSTRUKCJA_CI = '.claude/templates/ci/README.md'
+const LIMIT_GH_MS = 10_000
+const BEZ_GH = 'gh nie podał danych'
+const LIMIT_CI_MINUT = 5
+// Mediana z mniejszej liczby przebiegow to przypadek, a nie typowy czas; wzor CI liczy ja tak samo z ostatnich 20.
+const MIN_PRZEBIEGOW = 3
+const PRZEBIEGOW_CI = 20
+const PLIK_TESTU = /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.py$/
+// `npm test`, `pnpm --filter web test`, `npx turbo run lint test`, `node --test`; `jest` tylko jako polecenie, bo to tez polskie slowo.
+const URUCHOMIENIE_TESTOW = /\b(?:vitest|pytest)\b|(?:^\s*|[;&|]\s*|\/|\b(?:npx|exec|yarn|bunx)\s+)jest(?=\s|$)|\bnode\b[^\n]*\s--test\b|\b(?:npm|npx|pnpm|yarn|bun|turbo)\b[^\n&|;]*\s(?:test(?![\w-])|t(?=\s|$))/m
+const PODZIAL_TESTOW = /--shard\b|--splits\b|bramki\/ci\.mjs|\bpytest\b[^\n]*\s-n[ =]?(?:auto|\d)/
+
+/** @param {string} projekt @param {string} katalog */
+const zaleznosci = (projekt, katalog) => zaleznosciManifestu(join(projekt, katalog, 'package.json'))
+
+/** @param {string} projekt @returns {string | null} pierwszy package.json, ktory sie nie parsuje */
+function uszkodzonyManifest(projekt) {
+  return pakietyProjektu(projekt).map((k) => join(k, 'package.json')).find((m) => {
+    try {
+      packageJson(join(projekt, dirname(m)))
+      return false
+    } catch {
+      return true
+    }
+  }) ?? null
+}
+
+/** @param {string} nazwa @param {string} powod @returns {Kontrola} */
+const niesprawdzona = (nazwa, powod) => ({ nazwa, stan: 'niesprawdzone', szczegol: powod, naprawa: '—' })
+
+/** @param {string} projekt @param {string} katalog @param {'knip' | 'sizeLimit'} klucz */
+function maKonfiguracje(projekt, katalog, klucz) {
+  return KONFIGURACJE[klucz].some((p) => existsSync(join(projekt, katalog, p))) || PACZKI[klucz] in packageJson(join(projekt, katalog))
+}
+
+/**
+ * Komenda, ktora instaluje paczki w wersjach z szablonu i kopiuje wzor konfiguracji. Kopia na koncu: po nieudanej instalacji nie zostaje
+ * nowy plik, ktorego hook blokady-bramek nie pozwoli juz usunac.
+ * @param {string} projekt @param {string} katalog pakiet, w ktorym ma stanac narzedzie
+ * @param {'knip' | 'sizeLimit'} klucz @param {{ wzor: string, cel: string }} plik
+ */
+function instalacja(projekt, katalog, klucz, { wzor, cel }) {
+  const wersje = packageJson(dirname(LISTA_WARIANTU)).devDependencies
+  const paczki = Object.entries(typeof wersje === 'object' && wersje !== null ? wersje : {})
+    .filter(([n]) => n === PACZKI[klucz] || n.startsWith(`@${PACZKI[klucz]}/`)).map(([n, v]) => `${n}@${v}`)
+  const maBlokade = (/** @type {string} */ plik) => existsSync(join(projekt, katalog, plik)) || existsSync(join(projekt, plik))
+  // W korzeniu workspaces pnpm i yarn chca potwierdzenia, ze paczka ma trafic wlasnie tam.
+  const pnpm = `pnpm add -D -E${katalog === '.' && existsSync(join(projekt, 'pnpm-workspace.yaml')) ? ' -w' : ''}`
+  const yarn = `yarn add -D -E${'workspaces' in packageJson(join(projekt, katalog)) ? ' -W' : ''}`
+  const menedzer = maBlokade('pnpm-lock.yaml') ? pnpm : maBlokade('yarn.lock') ? yarn : maBlokade('bun.lock') ? 'bun add -d -E' : 'npm install -D -E'
+  const kopia = maKonfiguracje(projekt, katalog, klucz) ? [] : [`cp ${katalog === '.' ? '' : '../'.repeat(katalog.split('/').length)}${SZABLON}/${wzor} ${cel}`]
+  return [...(katalog === '.' ? [] : [`cd ${katalog}`]), `${menedzer} ${paczki.join(' ')}`, ...kopia].join(' && ')
+}
+
+/**
+ * Ta sama regula co w bramce (narzedzia.mjs): paczka i konfiguracja w jednym pakiecie. Narzedzie w korzeniu obejmuje cale workspaces.
+ * @param {string} projekt @param {'knip' | 'sizeLimit'} klucz @param {string[]} katalogi pakiety, w ktorych kontrola ma byc
+ * @returns {string | undefined} pierwszy pakiet bez kontroli
+ */
+function pakietBezNarzedzia(projekt, klucz, katalogi) {
+  const jest = (/** @type {string} */ k) => zaleznosci(projekt, k).has(PACZKI[klucz]) && maKonfiguracje(projekt, k, klucz)
+  return jest('.') ? undefined : katalogi.find((k) => !jest(k))
+}
+
+/** @param {string} projekt @returns {Kontrola | null} */
+export function kontrolaMartwegoKodu(projekt) {
+  const nazwa = 'martwy kod'
+  const katalogi = pakietyProjektu(projekt)
+  if (!katalogi.length || !wariantMa('knip')) return null
+  const uszkodzony = uszkodzonyManifest(projekt)
+  if (uszkodzony) return niesprawdzona(nazwa, `uszkodzony ${uszkodzony}`)
+  // Workspaces: jedno narzedzie w korzeniu. Bez nich package.json korzenia bywa samym zbiorem skryptow, wiec pierwszy jest pakiet ze strona.
+  const wspolny = 'workspaces' in packageJson(projekt) || existsSync(join(projekt, 'pnpm-workspace.yaml'))
+  const glowny = wspolny ? '.' : katalogi.find((k) => interfejsWebowy(zaleznosci(projekt, k))) ?? katalogi[0]
+  const brak = pakietBezNarzedzia(projekt, 'knip', [glowny])
+  return {
+    nazwa,
+    stan: brak ? 'brak' : 'jest',
+    szczegol: 'nikt nie wykrywa nieużywanych plików, funkcji i paczek (knip)',
+    naprawa: brak ? instalacja(projekt, brak, 'knip', { wzor: 'knip.json', cel: 'knip.json' }) : '—',
+  }
+}
+
+/** @param {string} projekt @returns {Kontrola | null} */
+export function kontrolaRozmiaru(projekt) {
+  const nazwa = 'rozmiar strony'
+  if (!wariantMa('sizeLimit')) return null
+  const uszkodzony = uszkodzonyManifest(projekt)
+  if (uszkodzony) return niesprawdzona(nazwa, `uszkodzony ${uszkodzony}`)
+  const katalogi = pakietyProjektu(projekt).filter((k) => interfejsWebowy(zaleznosci(projekt, k)))
+  if (!katalogi.length) return null
+  const brak = pakietBezNarzedzia(projekt, 'sizeLimit', katalogi)
+  const [json, , mjs] = KONFIGURACJE.sizeLimit
+  const wzor = brak && zaleznosci(projekt, brak).has('next') ? { wzor: `${PACZKI.sizeLimit}.next.mjs`, cel: mjs } : { wzor: json, cel: json }
+  return {
+    nazwa,
+    stan: brak ? 'brak' : 'jest',
+    szczegol: `nikt nie zatrzyma zmiany, po której strona ładuje się dłużej (${PACZKI.sizeLimit})`,
+    naprawa: brak ? `${instalacja(projekt, brak, 'sizeLimit', wzor)}, potem ustaw limit tuż nad obecnym rozmiarem` : '—',
+  }
+}
+
+/** @param {string} projekt @returns {string} tresc plikow CI bez komentarzy */
+function plikiCi(projekt) {
+  const katalog = join(projekt, '.github', 'workflows')
+  if (!existsSync(katalog)) return ''
+  return readdirSync(katalog).filter((p) => /\.ya?ml$/.test(p))
+    .map((p) => readFileSync(join(katalog, p), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')).join('\n')
+}
+
+/**
+ * Tresc krokow `run:` (takze blokow `run: |`): nazwa kroku nie jest poleceniem.
+ * @param {string} ci @returns {string}
+ */
+function poleceniaCi(ci) {
+  /** @type {string[]} */
+  const polecenia = []
+  let blok = -1
+  for (const linia of ci.split('\n')) {
+    const wciecie = linia.search(/\S/)
+    if (blok >= 0 && (wciecie === -1 || wciecie > blok)) {
+      polecenia.push(linia)
+      continue
+    }
+    const run = /^(\s*(?:-\s+)?)run:\s*(.*)$/.exec(linia)
+    blok = run && /^[|>]/.test(run[2]) ? run[1].length : -1
+    if (run && blok === -1) polecenia.push(run[2])
+  }
+  return polecenia.join('\n')
+}
+
+/** @param {string} projekt @returns {number} */
+function plikowTestow(projekt) {
+  try {
+    return git(projekt, ['ls-files']).split('\n').filter((p) => !p.startsWith('.claude/') && PLIK_TESTU.test(p)).length
+  } catch {
+    return 0 // katalog bez gita: liczby testow nie znamy, wiec niczego nie zglaszamy
+  }
+}
+
+/** @param {string} projekt @returns {Kontrola | null} */
+export function kontrolaTestowCi(projekt) {
+  const ci = plikiCi(projekt)
+  const ile = plikowTestow(projekt)
+  if (!URUCHOMIENIE_TESTOW.test(poleceniaCi(ci)) && !PODZIAL_TESTOW.test(ci)) {
+    if (!ile) return null
+    // Testy moze wolac skrypt o innej nazwie (`npm run check`), wiec przy istniejacym CI nie twierdzimy, ze ich nie ma.
+    if (ci) return niesprawdzona('testy w CI', 'nie rozpoznano ich uruchomienia w .github/workflows/')
+    return { nazwa: 'testy w CI', stan: 'brak', szczegol: 'projekt nie ma CI, więc GitHub nie uruchamia testów przy PR-ze', naprawa: `skopiuj wzór CI: ${INSTRUKCJA_CI}` }
+  }
+  const jednymCiagiem = ile > PLIKOW_NA_CZESC && !PODZIAL_TESTOW.test(ci)
+  return {
+    nazwa: jednymCiagiem ? 'podział testów' : 'testy w CI',
+    stan: jednymCiagiem ? 'brak' : 'jest',
+    szczegol: `testy w CI bez podziału na części (plików testów: ${ile}), więc każdy PR czeka dłużej`,
+    naprawa: `podziel je na części biegnące naraz, wzór: ${INSTRUKCJA_CI}`,
+  }
+}
+
+/**
+ * @param {string} projekt @param {string} sciezka koncowka adresu po `repos/{owner}/{repo}`
+ * @returns {Promise<any>} odpowiedz API; null, gdy gh nie odpowiedzial (brak logowania, sieci, repo na GitHubie, uprawnien)
+ */
+async function gh(projekt, sciezka) {
+  try {
+    const { stdout } = await promisify(execFile)('gh', ['api', `repos/{owner}/{repo}${sciezka}`], { cwd: projekt, timeout: LIMIT_GH_MS, maxBuffer: 32 * 1024 * 1024 })
+    return JSON.parse(stdout)
+  } catch {
+    return null
+  }
+}
+
+/** @param {string} projekt @returns {Promise<Kontrola>} */
+async function kontrolaOchrony(projekt) {
+  const galaz = (await gh(projekt, ''))?.default_branch
+  const [klasyczna, reguly] = typeof galaz === 'string' ? await Promise.all([gh(projekt, `/branches/${galaz}`), gh(projekt, `/rules/branches/${galaz}`)]) : [null, null]
+  const nazwa = `ochrona ${typeof galaz === 'string' ? galaz : 'main'}`
+  if (!klasyczna) return niesprawdzona(nazwa, BEZ_GH)
+  const wymagane = klasyczna.protection?.required_status_checks
+  const jest = Boolean(wymagane?.contexts?.length || wymagane?.checks?.length)
+    || (Array.isArray(reguly) && reguly.some((r) => r?.type === 'required_status_checks'))
+  // Bez odpowiedzi o regulach nie wiemy, czy ich nie ma, czy plan GitHuba ich nie daje prywatnemu repo.
+  if (!jest && !reguly) return niesprawdzona(nazwa, BEZ_GH)
+  return { nazwa, stan: jest ? 'jest' : 'brak', szczegol: `na ${galaz} można scalić PR z czerwonym CI`, naprawa: `ustaw wymagany zielony check, kroki: ${INSTRUKCJA_CI} („Ochrona gałęzi”)` }
+}
+
+/**
+ * Mediana czasu udanych przebiegow PR-a najdluzszego workflowu: PR czeka na ostatni z nich.
+ * @param {{ path: string, run_started_at: string, updated_at: string }[]} przebiegi od najnowszego
+ * @returns {{ plik: string, minuty: number } | null}
+ */
+export function typowyCzas(przebiegi) {
+  const pliki = [...new Set(przebiegi.map((p) => p.path))].map((plik) => ({ plik, p: przebiegi.filter((x) => x.path === plik) }))
+  const mediany = pliki.filter(({ p }) => p.length >= MIN_PRZEBIEGOW).map(({ plik, p }) => {
+    const minuty = p.slice(0, PRZEBIEGOW_CI).map((x) => (Date.parse(x.updated_at) - Date.parse(x.run_started_at)) / 60_000).sort((a, b) => a - b)
+    return { plik, minuty: minuty[Math.floor(minuty.length / 2)] }
+  })
+  return mediany.sort((a, b) => b.minuty - a.minuty)[0] ?? null
+}
+
+/** @param {string} projekt @returns {Promise<Kontrola | null>} */
+async function kontrolaCzasuCi(projekt) {
+  if (!plikiCi(projekt)) return null
+  const przebiegi = (await gh(projekt, '/actions/runs?event=pull_request&status=success&per_page=100'))?.workflow_runs
+  // Usuniety workflow zostaje w historii GitHuba, ale zaden PR juz na niego nie czeka.
+  const czas = Array.isArray(przebiegi) ? typowyCzas(przebiegi.filter((p) => existsSync(join(projekt, String(p.path))))) : null
+  if (!czas) return niesprawdzona('czas CI', Array.isArray(przebiegi) ? 'za mało przebiegów' : BEZ_GH)
+  const [minuty, sekundy] = [Math.floor(czas.minuty), Math.floor((czas.minuty % 1) * 60)]
+  return {
+    nazwa: 'czas CI',
+    stan: czas.minuty > LIMIT_CI_MINUT ? 'brak' : 'jest',
+    szczegol: `PR czeka na CI typowo ${minuty} min ${sekundy} s, cel to ${LIMIT_CI_MINUT} min (${czas.plik})`,
+    naprawa: `najdłuższy job skróć wg ${INSTRUKCJA_CI} („Czas i koszt”)`,
+  }
+}
+
+/** @param {(Kontrola | null)[]} lista @returns {Wiersz[]} */
+export function wierszeKontroli(lista) {
+  const kontrole = lista.filter((k) => k !== null)
+  const dzialaja = kontrole.filter((k) => k.stan === 'jest').map((k) => k.nazwa).join(', ')
+  const niesprawdzone = kontrole.filter((k) => k.stan === 'niesprawdzone').map((k) => `${k.nazwa} (${k.szczegol})`).join(', ')
+  const braki = kontrole.filter((k) => k.stan === 'brak')
+  /** @type {Wiersz[]} */
+  const wiersze = braki.map((k) => [`brak kontroli: ${k.nazwa}`, 'UWAGA', k.szczegol, k.naprawa])
+  const zbiorczy = [dzialaja && `działają: ${dzialaja}`, niesprawdzone && `nie sprawdzono: ${niesprawdzone}`].filter(Boolean).join('; ')
+  if (zbiorczy) wiersze.push(['kontrole jakości', dzialaja ? 'OK' : 'nie dotyczy', zbiorczy, '—'])
+  return wiersze
+}
+
+/** @param {string} projekt @returns {Promise<Wiersz[]>} */
+export async function brakujaceKontrole(projekt) {
+  const [ochrona, czas] = await Promise.all([kontrolaOchrony(projekt), kontrolaCzasuCi(projekt)])
+  return wierszeKontroli([kontrolaMartwegoKodu(projekt), kontrolaRozmiaru(projekt), kontrolaTestowCi(projekt), ochrona, czas])
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const projekt = process.argv[2]
+  if (!projekt) {
+    process.stderr.write('Użycie: node brakujace-kontrole.mjs <katalog-projektu>\n')
+    process.exit(2)
+  }
+  const wiersze = await brakujaceKontrole(projekt)
+  if (wiersze.length) process.stdout.write(`${wiersze.map((w) => w.join('\t')).join('\n')}\n`)
+}
