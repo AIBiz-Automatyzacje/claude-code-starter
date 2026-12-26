@@ -12,7 +12,7 @@ import { FIXTURES, atrapa, commit, git, noweRepo, usun, zapisz } from './repo-te
 
 const CLI = resolve(FIXTURES, '..', '..', 'bramki.mjs')
 const NODE_MODULES_SZABLONU = resolve(FIXTURES, '..', '..', '..', '..', '..', 'node_modules')
-const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
+const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const MIGRACJA = 'supabase/migrations/20260901000000_oferty.sql'
 const KOD = 'export function wczytaj(tekst: string): unknown {\n  try {\n    return JSON.parse(tekst)\n  } catch (e) {\n    throw new Error(\'zly JSON\', { cause: e })\n  }\n}\n'
 
@@ -62,7 +62,7 @@ test('faza czysta: kod 0, kazda bramka z polami status, sekundy, trafienia; nieo
       assert.equal(typeof wynik[b].sekundy, 'number', b)
     }
     assert.deepEqual(BRAMKI.map((b) => [b, wynik[b].status]), [
-      ['typecheck', 'ok'], ['eslint', 'ok'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
+      ['typecheck', 'ok'], ['eslint', 'ok'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['kopie', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
       ['migracjeSuma', 'brak'], ['testyUsuniete', 'ok'], ['akceptacja', 'brak'], ['stryker', 'pominieta'],
     ])
   } finally {
@@ -106,7 +106,11 @@ test('monorepo: pakiet z wlasnym narzedziem czyta wyjatki z korzenia projektu, t
     chmodSync(join(repo, bin, 'tsc'), 0o755)
     assert.deepEqual(cli(['--baza', baza, '--projekt', repo]).wynik.polskieZnaki.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), ['packages/panel/src/a.ts'])
     zapisz(repo, { '.claude/projekt.json': '{ "polskieZnakiWyjatki": ["Haslo"] }\n' })
-    assert.equal(cli(['--baza', baza, '--projekt', repo]).wynik.polskieZnaki.status, 'ok')
+    // Kopia miedzy pakietem a korzeniem: widzi ja tylko przebieg korzenia, wiec trafienie jest jedno.
+    zapisz(repo, { 'src/json.ts': KOD, 'packages/panel/src/json.ts': KOD.replaceAll('tekst', 'tresc') })
+    const { wynik } = cli(['--baza', baza, '--projekt', repo])
+    assert.equal(wynik.polskieZnaki.status, 'ok')
+    assert.deepEqual(wynik.kopie.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), ['packages/panel/src/json.ts'])
   } finally {
     usun(repo)
   }

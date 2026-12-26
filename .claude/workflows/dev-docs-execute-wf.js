@@ -114,7 +114,7 @@ const BUILD_RESULT = {
 }
 
 // Bramki domkniecia (PLAN-POPRAWY P6): kolejnosc i nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs.
-const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
+const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const STATUS_BRAMKI = { type: 'string', enum: ['ok', 'porazka', 'brak', 'blad', 'pominieta'] }
 const WYNIK_BRAMKI = {
   type: 'object',
@@ -908,6 +908,10 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      test samego wygladu albo powtorka: "powtorka — zostaje <plik>: <nazwa testu>". Przy powtorce otwierasz test, ktory zostaje: ma
      sprawdzac te sama galaz i ten sam skutek, a Ty nie umiesz wskazac zmiany kodu, po ktorej padlby tylko usuniety test. Test bez
      takiego uzasadnienia przywroc. Bramka nie widzi usunietych wierszy tabel przypadkow: przejrzyj je w \`git diff\`.
+   - Trafienie bramki kopie to funkcja fazy, ktora ma w projekcie druga funkcje o tej samej tresci. Bramka na razie tylko
+     ostrzega: kodu przez nia nie zmieniasz. Kazde trafienie wpisz do \`## Dziennik\` (punkt 3) jako osobna linie
+     "kopia: <plik>:<linia> — <opis>", chyba ze ta linia juz tam jest po przerwanym domknieciu: plik wyniku
+     bramek znika, a operator z tych linii oceni, czy bramka ma blokowac.
    - Na koniec \`node .claude/scripts/bramki/bramki.mjs --dopisz-sume\` — dopisuje nowe migracje do supabase/migrations.sum
      (plik commitujesz razem z migracjami).
 1b. AUDYT ERROR-HANDLINGU (przed commitem — hooki sesyjne nie widza zmian commitowanych przez workflow):

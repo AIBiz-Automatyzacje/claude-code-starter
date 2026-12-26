@@ -22,7 +22,7 @@ const STARA = faza(
 )
 const NOWA_1 = faza(
   { jednostki: 3, fale: 2, rownolegle: true, sekundy: 600, testy: { raporty: 3, stryker: { ok: 3 }, mutanty: 5, dopisane: 7 }, uwagi_do_review: 4, notatki: { wyslane: 5, doreczone: 4 }, baza: { lokalna: 0, tymczasowa: 2, brak: 1 } },
-  { findingi_per_os: { 'test-coverage': { p1: 0, p2: 1, p3: 0 } }, bramki: { stryker: { status: 'ok', trafienia: 2, poNaprawie: null }, akceptacja: { status: 'porazka', trafienia: 1, poNaprawie: 'ok' } },
+  { findingi_per_os: { 'test-coverage': { p1: 0, p2: 1, p3: 0 } }, bramki: { stryker: { status: 'ok', trafienia: 2, poNaprawie: null }, kopie: { status: 'ok', trafienia: 3, poNaprawie: null }, akceptacja: { status: 'porazka', trafienia: 1, poNaprawie: 'ok' } },
     kontrolaFixa: { pozycje: 1, listy: { 'K-1': 1, 'K-4': 0, 'K-5': 0, bramki: 0 } } },
 )
 const NOWA_2 = faza(
@@ -41,7 +41,7 @@ test('faza po zmianach to faza, której planner zwrócił fale; rekord bez pola 
 test('miary grupy: równoległość tylko z faz wielojednostkowych, sumy testów, notatek, bazy i bramki akceptacja', () => {
   assert.deepEqual(miaryGrupy([NOWA_1, NOWA_2]), {
     fazy: 2, wieloJednostkowe: 1, rownolegle: 1, ponowione: 0, budowanieP50: 600,
-    uwagiTestow: 1, mutantyDomkniecia: 2, testyDopisane: 8, raportyTestow: 4,
+    uwagiTestow: 1, mutantyDomkniecia: 2, kopie: { fazy: 1, trafienia: 3 }, testyDopisane: 8, raportyTestow: 4,
     uwagiDoReview: 4, notatkiWyslane: 5, notatkiDoreczone: 4,
     baza: { lokalna: 0, tymczasowa: 2, brak: 1 },
     fazyZKontrola: 1, pozycjeKontroli: 1, opisyKontroli: 0,
@@ -63,6 +63,7 @@ test('sekcja 10: obok siebie fazy przed i po, a przy pustej grupie „brak faz�
   assert.match(linie, /po: fazy z zatwierdzonym zestawem 1 z 2, zielone od razu 0, porażki 1 \(po naprawie dalej czerwone: 0\)/)
   assert.match(linie, /epizody 2: tury sesji p50 20, koszt sesji p50 4\.0 M, koszt agentów p50 8\.0 M, wywołania workflowu p50 2/)
   assert.match(linie, /przed: pozycje K-4 i K-5 4\.0 na fazę z kontrolą naprawy \(4 z 5 pozycji, faz z kontrolą 1\) \| po: pozycje K-4 i K-5 0\.0 na fazę z kontrolą naprawy \(0 z 1 pozycji, faz z kontrolą 1\)/)
+  assert.match(linie, /po: powtórzone funkcje zgłoszone w fazach 3, sprawdzone fazy 1/)
   assert.match(miaryZmian([STARA], [], TERAZ).join('\n'), /\| po: brak faz/)
 })
 

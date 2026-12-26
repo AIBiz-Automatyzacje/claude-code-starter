@@ -15,6 +15,7 @@ Mechanizmy stacku do reguł z `.claude/rules/coding-rules.md`; sekcje o tej same
 ## Organizacja kodu
 
 - Testy leżą obok plików źródłowych (`karta.test.tsx` obok `karta.tsx`; po tej parze bramka Stryker wybiera, co mutować). Wyjątek to katalog tras (`src/app` albo `app`), w którym każdy plik jest trasą: testy tras idą do `__tests__/`.
+- Wspólny folder przygotowania testów (atrapy, przykładowe dane, renderowanie z providerami) to `src/test/`, a gdy projekt ma już inny, to ten istniejący. Nigdy w katalogu tras.
 - Logika serwerowa idzie do Supabase Edge Functions, nie do Expo API Routes (`+api.ts`): szablon nie hostuje serwera Expo.
 - Stałe i typy importujesz z modułu-liścia, nie z barrela, który ciągnie klienta Supabase albo moduły natywne: barrel wywraca loader testów.
 

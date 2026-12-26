@@ -12,7 +12,7 @@
 //
 // Wynik (stdout, JSON): { <bramka>: { status, sekundy, trafienia: [{ plik, linia, regula, opis }], powod?, ostrzezenia?, zastane? } }
 //   status: ok | porazka (naprawa w domknieciu) | brak (narzedzie albo dane nieobecne) | blad (narzedzie padlo) | pominieta (nie dotyczy fazy)
-//   Stryker i testyUsuniete sa informacyjne: lista bez porazki. ostrzezenia ESLint i knipa = wejscie code-quality.
+//   Stryker, testyUsuniete i kopie sa informacyjne: lista bez porazki. ostrzezenia ESLint i knipa = wejscie code-quality.
 //   akceptacja (akceptacja.mjs): testy akceptacyjne i plan zatwierdzone przez operatora; bez manifestu status brak.
 // Kod wyjscia: 0 = bez porazki, 1 = co najmniej jedna porazka, 2 = zle argumenty.
 // Stan = drzewo robocze (bramki biegna przed commitem domkniecia); baza = commit sprzed fazy.
@@ -27,6 +27,7 @@ import { bramkaAkceptacja } from './akceptacja.mjs'
 import { zmianyFazy } from './diff.mjs'
 import { bramkaEslint } from './eslint.mjs'
 import { bramkaKnip } from './knip.mjs'
+import { bramkaKopie } from './kopie.mjs'
 import { bramkaNiezmiennoscMigracji } from './migracje.mjs'
 import { bramkaMigrationsSum, dopiszSume, scalSume } from './migrations-sum.mjs'
 import { wykryjNarzedzia } from './narzedzia.mjs'
@@ -97,6 +98,8 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza, bezStrykera) 
     ['polskieZnaki', () => bramkaPolskieZnaki(projekt, zmiany, korzen)],
     ['testyTypow', () => zNarzedziem(n.vitest, (t) => bramkaVitestTypecheck(projekt, t))],
     ['knip', () => zNarzedziem(n.knip, (t) => bramkaKnip(projekt, t, zmiany))],
+    // Kopia moze lezec w innym pakiecie, wiec porownanie obejmuje caly projekt i biegnie raz, w przebiegu korzenia.
+    ['kopie', () => (projekt === korzen ? bramkaKopie(korzen, zmiany) : { status: 'pominieta', sekundy: null, trafienia: [], powod: 'kopie szuka przebieg korzenia projektu' })],
     ['sizeLimit', () => zNarzedziem(n.sizeLimit, (t) => bramkaSizeLimit(projekt, t))],
     ['stack', () => bramkaStacku(projekt, zmiany)],
     ['migracje', () => bramkaNiezmiennoscMigracji(projekt, baza)],

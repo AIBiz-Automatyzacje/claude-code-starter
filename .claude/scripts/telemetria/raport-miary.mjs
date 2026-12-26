@@ -44,6 +44,7 @@ export function miaryGrupy(fazy) {
     budowanieP50: kwantyl(budowania.map((b) => liczba(b.sekundy)), 0.5),
     uwagiTestow: suma(fazy.map((f) => { const os = obiekt(obiekt(f.findingi_per_os)[OS_TESTOW]); return (liczba(os.p1) ?? 0) + (liczba(os.p2) ?? 0) })),
     mutantyDomkniecia: suma(bramka('stryker').map((b) => liczba(b.trafienia) ?? 0)),
+    kopie: { fazy: bramka('kopie').filter((b) => b.status === 'ok').length, trafienia: suma(bramka('kopie').map((b) => liczba(b.trafienia) ?? 0)) },
     testyDopisane: suma(testy.map((t) => liczba(t.dopisane) ?? 0)),
     raportyTestow: suma(testy.map((t) => liczba(t.raporty) ?? 0)),
     uwagiDoReview: suma(budowania.map((b) => liczba(b.uwagi_do_review) ?? 0)),
@@ -145,6 +146,8 @@ export function miaryZmian(fazy, skille, terazMs = Date.now(), agenci = []) {
     `      epizody ${pr.length}: tury sesji p50 ${kwantyl(pr.map((s) => liczba(s.tury)), 0.5) ?? '—'}, koszt sesji p50 ${mln(kwantyl(pr.map((s) => liczba(s.koszt_jedn)), 0.5))}, koszt agentów p50 ${mln(kwantyl(pr.map((s) => liczba(s.subagenci_jedn)), 0.5))}, wywołania workflowu p50 ${kwantyl(pr.map((s) => liczba(s.workflow_calls)), 0.5) ?? '—'}`,
     '   g) kontrola naprawy: stare nazwy i opisy poprawia od razu naprawiacz (odniesienie: 227 z 424 pozycji kontroli to listy K-4 i K-5, 1,9 na fazę)',
     `      ${obie((g) => `pozycje K-4 i K-5 ${naFaze(g.opisyKontroli, g.fazyZKontrola)} na fazę z kontrolą naprawy (${g.opisyKontroli} z ${g.pozycjeKontroli} pozycji, faz z kontrolą ${g.fazyZKontrola})`)}`,
+    '   h) kopie funkcji (bramka kopie w domknięciu fazy; na razie ostrzega, po dwóch zadaniach decyzja, czy blokuje)',
+    `      po: powtórzone funkcje zgłoszone w fazach ${po.kopie.trafienia}, sprawdzone fazy ${po.kopie.fazy}`,
   ]
   return linie
 }

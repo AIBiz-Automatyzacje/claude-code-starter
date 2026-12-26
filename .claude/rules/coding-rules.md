@@ -52,11 +52,11 @@ W projekcie z konfiguracją ESLint z szablonu te reguły sprawdza maszyna; bez n
 ## Organizacja kodu
 
 - Testy leżą tam, gdzie wskazuje `.claude/rules/stack.md`, sekcja „Organizacja kodu”.
-- Wspólny moduł wydzielasz przy trzecim użyciu tej samej logiki; przy dwóch prosta duplikacja jest lepsza niż abstrakcja. Wyjątek: stała albo kontrakt (schemat, typ, próg) w dwóch miejscach — od razu jedno źródło, bo kopie rozjeżdżają się po cichu.
+- Wspólny moduł wydzielasz przy trzecim użyciu tej samej logiki; przy dwóch prosta duplikacja jest lepsza niż abstrakcja. Wyjątek: stała albo kontrakt (schemat, typ, próg) w dwóch miejscach — od razu jedno źródło, bo kopie rozjeżdżają się po cichu. Tak samo funkcja o identycznej treści: eksportujesz istniejącą i importujesz ją już przy drugim użyciu.
 - Nową logikę wydzielasz do nowego modułu zamiast rozbudowywać istniejący, gdy rozbudowa utrudnia jego zrozumienie.
 - Konfiguracja tylko dla wartości, które się zmieniają.
 - Komentarz mówi, dlaczego kod jest taki, a nie skąd się wziął (numer fazy, zadania albo uwagi z review) ani co robi następna linia.
-- Przed napisaniem funkcji szukasz istniejącej (grep).
+- Przed napisaniem funkcji szukasz istniejącej (grep). Pomocnika testów (atrapa, przykładowe dane, renderowanie ekranu) szukasz najpierw we wspólnym folderze przygotowania testów (ścieżka w `stack.md`); gdy jest tylko w innym pliku testów, przenosisz go do tego folderu zamiast kopiować. Eksport albo przeniesienie takiej funkcji należy do Twojej jednostki, także gdy jej plik nie jest na liście: wpisujesz go w `odchylenia`, a plik jednostki z tej samej fali zgłaszasz w `kolizjaPlikow`.
 - Liczby o znaczeniu domenowym trzymasz w nazwanych stałych.
 - Wartości zależnej od czasu (`Date.now()`, bieżący rok) nie liczysz na poziomie modułu ani w stałej schematu — liczy się raz przy imporcie; w Zod idzie do `refine` / `superRefine`.
 

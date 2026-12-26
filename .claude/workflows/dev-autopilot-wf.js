@@ -1303,7 +1303,7 @@ Bramki mechaniczne na plikach fixa (drzewo robocze = stan po fixie):
 Kazde trafienie bramki ze statusem porazka to pozycja w bramki.pozycje, opis "<bramka>: <regula> — <opis>" (migracje
 i migracjeSuma = edycja wypchnietej migracji; akceptacja = fix zmienil zatwierdzony test akceptacyjny albo plan, albo test
 akceptacyjny fazy przestal przechodzic). Status blad, brak i pominieta wpisz w bramki.sprawdzono; ostrzezenia
-eslint i trafienia strykera pomijasz.
+eslint oraz trafienia strykera i bramki kopie pomijasz.
 Trafienia bramki testyUsuniete sprawdzasz mimo statusu ok: usuniecie testu ma w commicie fixa powod z regul kodu (sekcja Testowanie),
 a przy powtorce plik i nazwe testu, ktory zostaje. Otworz ten test w HEAD: ma istniec, biec w zwyklym zestawie i sprawdzac te sama
 galaz i ten sam skutek. Usuniecie bez powodu albo bez takiego testu to pozycja "testyUsuniete: przywroc „<nazwa>”".
@@ -3159,7 +3159,7 @@ function sekcjaTestowPrzedPoprawka(raporty) {
 // Paczka 4 (26.12.2026): bramka bez narzedzia konczy sie po cichu, wiec dashboard i Exam Platform przeszly wiele zadan bez kontroli
 // martwego kodu i nikt o tym nie wiedzial. Kontrole z fazy tego runu; `brak` dotyczy narzedzia calego projektu, `blad` jednej fazy.
 const NAZWY_KONTROLI = {
-  typecheck: 'typy', eslint: 'reguły kodu (ESLint)', polskieZnaki: 'polskie znaki w tekstach', testyTypow: 'testy typów', knip: 'martwy kod',
+  typecheck: 'typy', eslint: 'reguły kodu (ESLint)', polskieZnaki: 'polskie znaki w tekstach', testyTypow: 'testy typów', knip: 'martwy kod', kopie: 'kopie funkcji',
   sizeLimit: 'rozmiar strony', stack: 'reguły stacku', migracje: 'niezmienność migracji', migracjeSuma: 'sumy migracji',
   testyUsuniete: 'usunięte testy', akceptacja: 'testy akceptacyjne', stryker: 'siła testów (Stryker)',
 }
