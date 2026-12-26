@@ -67,6 +67,19 @@ test('sekcja 10: obok siebie fazy przed i po, a przy pustej grupie „brak faz�
   assert.match(miaryZmian([STARA], [], TERAZ).join('\n'), /\| po: brak faz/)
 })
 
+test('punkt i: porządki sumują się z runów, które je miały, a czas liczy się z ich agentów', () => {
+  const run = (/** @type {string} */ id, /** @type {unknown} */ porzadki) => ({ typ: 'run', run: id, porzadki })
+  const agent = (/** @type {string} */ id, /** @type {string} */ rola, /** @type {number} */ od, /** @type {number} */ doMin) => ({ typ: 'agent', run: id, rola, start: `2027-01-05T10:${od}:00.000Z`, koniec: `2027-01-05T10:${doMin}:00.000Z`, faza: null })
+  const runy = [
+    run('a', { status: 'ok', pozycje: 5, zrobione: 3, zostawione: 1, cofniete: 1, pozaLimitem: 2, linie_usuniete: 60, linie_dodane: 9 }),
+    run('b', { status: 'cofniete-po-walidacji', pozycje: 2, zrobione: 0, zostawione: 0, cofniete: 2, pozaLimitem: 0, linie_usuniete: null, linie_dodane: null }),
+    run('c', null),
+  ]
+  const agenci = [agent('a', 'porzadki:zmiany', 10, 18), agent('a', 'porzadki:kontrola', 18, 20), agent('a', 'fix', 10, 55), agent('b', 'porzadki:zmiany', 20, 30), agent('b', 'porzadki:cofniecie', 50, 51)]
+  assert.match(miaryZmian([], [], TERAZ, agenci, runy).join('\n'), /runy 2: pozycje 7, zrobione 3, zostawione 1, cofnięte 3 \(runy cofnięte przez czerwoną walidację: 1\), poza limitem 2, linie −60 i \+9, czas p50 10 min/)
+  assert.match(miaryZmian([], [], TERAZ, [], [run('c', null)]).join('\n'), /brak runów z porządkami/)
+})
+
 /** @param {number} nr @param {string} model @param {number} koszt */
 const agentFazy = (nr, model, koszt) => ({ typ: 'agent', run: 'wf_1', faza: nr, model, koszt_jedn: koszt })
 

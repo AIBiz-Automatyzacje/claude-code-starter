@@ -91,6 +91,10 @@ runu; warunki i prosby wysylasz wczesniej). Odczyt: `docs/reviews/2026-09-19-ana
    sekcja `## Ogród` (liczby z przyrostem, zdanie o braku zmian w kodzie). Agenci ogrodnika bez commitow i bez Edit/Write
    w transkrypcie; wynik runu i rekord telemetrii `run.ogrod` ze `status: "ok"`.
 
+5. Porzadki (paczka 8): agent `porzadki:kandydaci` przed `walidacja-koncowa`. Zero pozycji: log `Porzadki: brak martwego kodu i kopii` i zadnych
+   innych agentow `porzadki:*`. Sa pozycje: commity `refactor(smoke-autopilot): porzadki — …`, agent `porzadki:kontrola`, potem `porzadki:domkniecie`, sekcja
+   `## Porządki` w podsumowaniu, `run.porzadki` w telemetrii, a kazdy usuniety kod jest z tego zadania (`git show` commitow porzadkow).
+
 ## Srodowisko E2E kopii i dwa przebiegi (P14)
 
 1. **Przebieg (1) — bez srodowiska:** kopia prosto ze skryptu (bez `.env.e2e`) → `/dev-autopilot-wf docs/active/smoke-autopilot`

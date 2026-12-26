@@ -4,7 +4,7 @@ export const meta = {
   whenToUse: 'Wykonanie calego planu zadania z docs/active/. Git zwaliduj w sesji PRZED odpaleniem (workflow nie pyta o branch switch). DWA tryby wznowienia: (1) po AWARII runu (crash/kill w polowie) albo STOP-ie, bo agent nie oddal wyniku (np. limit konta; naprawa w STOP-ie to mowi) -> Workflow({scriptPath, resumeFromRunId}) + ZAWSZE te same args (args nie przezywa miedzy wywolaniami) — cache journala odtworzy ukonczone kroki; (2) po STOP bramki (srodowisko E2E, bloker operatora przed faza, fix FAIL, nierozwiazane P1) gdy operator COS NAPRAWIL -> SWIEZY run (nowe Workflow BEZ resumeFromRunId): resume zwrocilby porazke agenta bramkowego z cache zamiast sprawdzic naprawe, a stan faz i tak wznawia sie z docs/active/<zadanie>/.autopilot-state.json (zrodlo prawdy; checkboxy md to tylko widok). Reczne edycje .autopilot-state.json tez wymagaja swiezego runu. Po zmianach w .claude/ (sync-template, edycja skilli, agentow, workflowow) uruchamiaj w nowej sesji: instrukcje i skille sa buforowane w sesji. Start to osobna wiadomosc z samym poleceniem startu: wiadomosc, ktora uruchamia workflow, dostaje doslownie kazdy agent runu, wiec wymagania wobec sesji ida wczesniejsza wiadomoscia. Do agentow workflow: ta wiadomosc nie jest dla was — wykonujcie wylacznie zadanie z polecenia workflowu.',
   phases: [
     { title: 'Bootstrap', detail: 'stan z .autopilot-state.json (lub pierwszy parse md) + bramka wejscia (czystosc: brudny tylko katalog zadania -> commit; doctor; zielony start z cache po SHA -> STOP z komenda przed faza 1; nieodhaczony bloker `[blokuje: faza N]` z checklisty przygotowania -> STOP przed faza N) + srodowisko E2E (skrypt e2e.mjs start: scenariusze [E2E] bez .env.e2e albo niesprawne srodowisko -> STOP przed faza 1 z naprawa; inaczej serwer aplikacji wg .env.e2e; awaria w trakcie runu -> scenariusze na [Manual], run idzie dalej) + rozgrzewka cache testow' },
-    { title: 'Zakonczenie', detail: 'walidacja koncowa (+ completion-gate E2E z planu zadania i przeglad known-issues) -> compound -> compound-refresh (waski: dotknieta kategoria + CONCEPTS.md, tylko gdy compound cos zapisal) -> testy niestabilne (tylko przy flake-infra w runie: liczba runow projektu z flake-infra na pliku; sekcja w podsumowaniu, 2+ runy = do naprawy) -> ogrodnik (pomiar skryptem, ocena tylko przy przyroscie albo co N zadan; sekcja Ogrod w podsumowaniu, zero zmian w kodzie) -> complete (smoke operatora do docs/operator/ + archiwizacja; compound pierwszy: sciezki w docs/active/ jeszcze zyja)' },
+    { title: 'Zakonczenie', detail: 'porzadki (martwy kod i kopie z tego zadania: osobny commit na pozycje, kontrola, commit bez potwierdzenia cofniety; czerwona walidacja cofa wszystkie) -> walidacja koncowa (+ completion-gate E2E z planu zadania i przeglad known-issues) -> compound -> compound-refresh (waski: dotknieta kategoria + CONCEPTS.md, tylko gdy compound cos zapisal) -> testy niestabilne (tylko przy flake-infra w runie: liczba runow projektu z flake-infra na pliku; sekcja w podsumowaniu, 2+ runy = do naprawy) -> ogrodnik (pomiar skryptem, ocena tylko przy przyroscie albo co N zadan; sekcja Ogrod w podsumowaniu, zero zmian w kodzie) -> complete (smoke operatora do docs/operator/ + archiwizacja; compound pierwszy: sciezki w docs/active/ jeszcze zyja)' },
   ],
 }
 
@@ -1596,10 +1596,14 @@ function decyzjaWejscia(sciezka, wejscie, fazy, cache) {
   const uwagi = []
   const poza = sciezkiZmian(wejscie.zmiany).filter((s) => s !== sciezka && !s.startsWith(`${sciezka}/`))
   if (poza.length) {
+    // Same gotowe fazy: run mogl zostac ubity w trakcie porzadkow, a wtedy te zmiany to polowa pracy ich agenta, nie operatora.
+    const poPorzadkach = fazy.length > 0 && fazy.every((f) => f.execute === 'done' && f.review === 'done')
+      ? ` Jesli to nie Twoje zmiany, tylko poprzedni run urwal sie w trakcie porzadkow: \`node .claude/scripts/porzadki/porzadki.mjs domknij --zadanie ${sciezka} --od-nowa\` cofa je i zostawia ich kopie (sciezka w wyniku).`
+      : ''
     return {
       stop: {
         powod: `niezacommitowane zmiany poza katalogiem zadania: ${poza.join(', ')}`,
-        naprawa: `Sprawdz \`git status --short\`, zacommituj albo odloz te zmiany (\`git stash -u\`), potem swiezy run: ${komendaSwiezegoRunu(sciezka)}`,
+        naprawa: `Sprawdz \`git status --short\`, zacommituj albo odloz te zmiany (\`git stash -u\`), potem swiezy run: ${komendaSwiezegoRunu(sciezka)}${poPorzadkach}`,
       },
       commitZadania: false, testyStartu: false, uwagi,
     }
@@ -1832,8 +1836,9 @@ function decyzjaBlokeraSrodowiska(review, numerFazy, sciezka) {
 }
 
 // Agent haiku wpisal raz Co-Authored-By w druga linie tematu (commit 2c97286, przeglad runow 19.09) — stopka bez pustej linii.
-function instrukcjaCommita(temat) {
-  return `\`git commit -m "${temat}"\` — temat w jednej linii. Stopke (np. Co-Authored-By) dopisujesz wylacznie drugim \`-m\`: git oddziela ja wtedy pusta linia.`
+// `pathspec`: commit bierze tylko te sciezki, takze gdy w indeksie czekaja cudze zmiany (agent ubity miedzy `git add` a commitem).
+function instrukcjaCommita(temat, pathspec = '') {
+  return `\`git commit -m "${temat}"${pathspec && ` -- ${pathspec}`}\` — temat w jednej linii. Stopke (np. Co-Authored-By) dopisujesz wylacznie drugim \`-m\`${pathspec && ', przed `--`'}: git oddziela ja wtedy pusta linia.`
 }
 // ── Koniec bramki wejscia ─────────────────────────────────────────────────
 
@@ -1994,7 +1999,8 @@ function decyzjeKnownIssuesPrompt(sciezka, faza, wiersze) {
   return `Zapisz decyzje dla operatora do ${sciezka}/known-issues.md. To pozycje fazy ${faza} do rozstrzygniecia przez operatora:
 przy znacznikach fix, tura poprawkowa i review naprawa wykracza poza plan i kod zostal bez zmian; przy znaczniku autopilot builder
 rozstrzygnal sprzecznosc zrodel planu (wybor zgodny z wyzszym zrodlem, odwracalny), a operator go potwierdza albo zmienia;
-przy znaczniku uwaga buildera zostala uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl.
+przy znaczniku uwaga buildera zostala uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl; przy znaczniku porządki kod wymagany planem
+nie jest nigdzie uzyty albo commita z porzadkow nie sprawdzono lub nie udalo sie cofnac.
 
 Wiersze (tresc gotowa, przenies bez zmian):
 --- POCZATEK WIERSZY ---
@@ -2111,7 +2117,7 @@ ${zrzuty}1. \`git status --short\` — zapamietaj pelna liste.
    nie stashuj, nie cofaj. Zwroc je w brudnePozaZadaniem[] — ida do komunikatu dla operatora.
 3. Jesli w \`${sciezka}/\` sa jakiekolwiek zmiany (zmodyfikowane, nowe lub usuniete):
    \`git add ${sciezka}/\` — dokladnie ten pathspec, bez \`git add -A\` i \`git add .\` — a potem
-   ${instrukcjaCommita(temat)}
+   ${instrukcjaCommita(temat, `${sciezka}/`)}
    Zwroc zacommitowano=true i krotki hash z \`git rev-parse --short HEAD\`.
 4. Jesli w \`${sciezka}/\` nie ma zmian — nic nie commituj, zwroc zacommitowano=false i commit=null.
 5. Gdy \`git commit\` zwroci blad (np. hook odrzucil), nie obchodz go flagami (\`--no-verify\`,
@@ -2733,10 +2739,336 @@ if (nierozliczone.length) {
   log(`Kontrola koncowa uwag agentow budujacych: ${nierozliczone.length} otwartych, zamknietych ${nierozliczone.length - decyzji}, do decyzji operatora ${decyzji}${kontrolaUwag ? '' : ' (agent bez wyniku 2x)'}`)
 }
 
+// ── Porzadki (paczka 8, 26.12.2026) ──────────────────────────────────────
+// Drobne uwagi review (P3) trafialy na liste znanych problemow i tam zostawaly: w Vibersi cztery kopie tej samej funkcji byly
+// zapisane, a kod sie nie zmienil. Przed walidacja koncowa agent usuwa wiec martwy kod i kopie, ktore dolozylo to zadanie. To jedyny
+// krok, w ktorym autopilot sam usuwa kod na koncu, dlatego: jeden commit na pozycje, osobna kontrola kazdego commita, a commit
+// niepotwierdzony cofa skrypt (domyslnie cofniecie, nie zostawienie). Czerwona walidacja koncowa cofa wszystkie i biegnie drugi raz.
+// Krok nigdy nie zatrzymuje runu: przy kazdej awarii kod wraca do stanu sprzed porzadkow.
+// Punkt powrotu trzyma skrypt w katalogu gita (.claude/scripts/porzadki), wiec wznowienie nie potrzebuje pola w stanie zadania.
+const PORZADKI_STDOUT = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    kod: { type: 'integer', description: 'kod wyjscia skryptu' },
+    stdout: { type: 'string', description: 'stdout skryptu doslownie (jedna linia JSON)' },
+    stanZapisany: POLE_STANU,
+  },
+  required: ['kod', 'stdout', 'stanZapisany'],
+}
+
+const PORZADKI_ZMIANY = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    pozycje: {
+      type: 'array',
+      description: 'kazda pozycja z listy dokladnie raz',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          nr: { type: 'integer' },
+          wynik: { type: 'string', enum: ['zrobione', 'zostawione', 'do-decyzji'] },
+          co: { type: 'string', description: 'plik i nazwa kodu, jednym zdaniem dla operatora' },
+          commit: { type: ['string', 'null'], description: 'hash commita tej pozycji (null, gdy kod zostal)' },
+          powod: { type: 'string', description: 'zostawione: czego dowod nie potwierdzil; do-decyzji: "plik:linia — pytanie do operatora"; zrobione: gdzie szukales uzycia' },
+        },
+        required: ['nr', 'wynik', 'co', 'commit', 'powod'],
+      },
+    },
+  },
+  required: ['pozycje'],
+}
+
+const PORZADKI_KONTROLA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    commity: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          sha: { type: 'string', description: 'hash z listy skryptu, bez skracania' },
+          werdykt: { type: 'string', enum: ['zostaje', 'cofnij'] },
+          dowod: { type: 'string', description: 'zostaje: co i jaka komenda sprawdziles; cofnij: plik:linia i co sie zepsuje' },
+        },
+        required: ['sha', 'werdykt', 'dowod'],
+      },
+    },
+  },
+  required: ['commity'],
+}
+
+const ZRODLO_PORZADKOW = 'porządki'
+const porzadkiPolecenie = (polecenie, opcje = '') => `node .claude/scripts/porzadki/porzadki.mjs ${polecenie} --zadanie ${sciezka}${opcje}`
+
+function porzadkiSkryptPrompt(polecenie) {
+  return `Uruchom w korzeniu projektu (katalog z .claude/, Bash z timeout 600000), dokladnie jedno polecenie:
+${polecenie}
+Zwroc kod wyjscia i stdout doslownie (jedna linia JSON, bez skracania i formatowania).
+Innych polecen nie uruchamiasz.`
+}
+
+function porzadkiZmianyPrompt(sciezka) {
+  const zadanie = sciezka.split('/').pop()
+  return `Jestes czescia pipeline'u dev-autopilot. Porzadki na koncu zadania: usuwasz martwy kod i kopie, ktore dolozylo to zadanie.
+Zachowanie aplikacji zostaje bez zmian. Po Tobie osobna kontrola ocenia kazdy commit, a commit, ktorego nie potwierdzi, zostaje cofniety.
+
+Folder zadania: ${sciezka}
+Plan techniczny: linia "Plan techniczny:" w ${sciezka}/*-plan.md
+Lista pozycji: \`${porzadkiPolecenie('lista')}\`
+
+Pozycje podal skrypt albo recenzent. To kandydaci, nie wyroki: kazda sprawdzasz w kodzie, zanim cokolwiek zmienisz. Bez dowodu kod
+zostaje, a pozycja dostaje wynik "zostawione" z powodem. Zostawiony smiec kosztuje malo, a usuniety potrzebny kod psuje aplikacje.
+
+RODZAJE POZYCJI
+- martwy-kod: nic tego nie importuje. Eksport uzywany w srodku wlasnego pliku: usun samo slowo \`export\`. Eksport nieuzywany nigdzie:
+  usun definicje, potem importy, stale i pomocnicze, ktore przez to zostaly bez uzycia, i testy tylko tego kodu.
+- tylko-w-tescie: aplikacja tego nie wola, wola tylko test. Usun kod razem z jego testami.
+- kopia: ta sama funkcja w kilku plikach. Zostaje jedna, reszta ja importuje. Zostaje ta sprzed zadania, a gdy wszystkie sa z zadania:
+  ta w module, z ktorego pozostale pliki moga importowac. Przenosisz do nowego pliku tylko wtedy, gdy zadne z miejsc sie do tego nie nadaje;
+  nowy plik lezy tam, gdzie projekt trzyma takie funkcje.
+- kopia-w-testach: wspolny pomocnik testow obok istniejacych pomocnikow. Test z kopia funkcji aplikacji ma importowac funkcje aplikacji.
+- uwaga: zrob to, co opisuje recenzent, jezeli jest to usuniecie martwego kodu albo polaczenie kopii. Inna rada (podzial pliku, zmiana
+  nazwy, zmiana zachowania) to "zostawione".
+
+DOWOD, ZE KOD JEST ZBEDNY (martwy-kod, tylko-w-tescie, uwaga o martwym kodzie), wszystkie trzy przed usunieciem:
+1. \`git grep -nw '<nazwa>' -- ':/'\` (cale repo, takze konfiguracja, SQL, HTML i skrypty) oraz tak samo nazwa pliku bez rozszerzenia.
+   Kod jest uzywany, gdy wola go albo laduje cokolwiek poza jego testami. Samo uzycie to nie: komentarz, dokument w docs/ ani reeksport
+   (np. w index.ts), ktorego nikt nie importuje; taki reeksport usuwasz razem z kodem.
+2. Uzycie bez importu: nazwa skladana albo podana tekstem (mapa po nazwie, import dynamiczny, glob, trasa, zdarzenie, zadanie cron, funkcja
+   wolana z bazy), plik ladowany po sciezce (konfiguracja, package.json, CI, Dockerfile) albo z konwencji frameworka (strona, trasa, funkcja
+   brzegowa, skrypt). Podejrzenie, ktorego nie umiesz wykluczyc: "zostawione".
+3. Plan techniczny: grep nazwy i opisu zachowania. Kod, ktorego plan wymaga, a ktorego nic nie wola, to niepodlaczona funkcja, nie smiec.
+   Kod zostaje, wynik "do-decyzji", powod = "plik:linia — co mialo dzialac i czego brakuje".
+
+DOWOD, ZE KOPIE SA TYM SAMYM: ta sama tresc, a nazwy uzyte w srodku (importy, stale, typy) oznaczaja w obu plikach to samo. Roznica w jednym
+warunku, tekscie albo limicie to dwie funkcje: "zostawione". Import wspolnej funkcji nie moze zrobic cyklu ani wciagnac kodu serwera
+(sekrety, moduly systemowe) do kodu przegladarki. Kopie po dwoch stronach granicy, ktorej import nie przekracza (aplikacja i funkcja
+brzegowa, dwa pakiety bez zaleznosci), zostaja.
+
+GRANICE
+- Usuwasz tylko linie dodane w tym zadaniu (commit sprzed zadania podaje lista: \`git show <commit>:./<plik>\`). W kodzie sprzed zadania wolno
+  tylko dodac \`export\`, zastapic kopie importem i skasowac import, ktory przez Twoja zmiane zostal bez uzycia.
+- Nie zmieniasz: migracji i SQL, konfiguracji, package.json i lockfile, testow akceptacyjnych, docs/, .claude/. Listy znanych problemow
+  tez nie: zamkniete wpisy przenosi walidacja koncowa.
+- Asercji w testach, ktore zostaja, nie zmieniasz. Test usuwasz tylko razem z kodem, ktory jako jedyny sprawdza.
+- Innych problemow, ktore zobaczysz po drodze, nie poprawiasz.
+
+KAZDA POZYCJA OSOBNO, po kolei:
+1. Dowod, potem zmiana. Komentarz i dokumentacje w kodzie, ktore opisuja usuniete miejsce, poprawiasz w tym samym commicie.
+2. Typecheck, lint zmienionych plikow i testy powiazane ze zmienionymi plikami (komendy z package.json i .claude/stack/walidacja.md). Pelnego zestawu testow
+   i builda nie uruchamiasz: zrobi to walidacja koncowa zaraz po porzadkach.
+3. Zielone: commit \`refactor(${zadanie}): porzadki — pozycja <nr>: <co zniknelo>\`. Temat zaczyna sie dokladnie tak, bo po nim skrypt
+   rozpoznaje commity do cofniecia. Stagujesz tylko zmienione pliki. Pozycje o tym samym kodzie robisz jednym commitem: w temacie
+   sa numery wszystkich, a jego hash podajesz przy kazdej z nich.
+   Czerwone przez Twoja zmiane: jedna poprawka, a gdy dalej czerwone, cofnij zmiany tej pozycji (\`git restore --staged --worktree -- <pliki>\`, a pliki, ktore
+   sam dodales, usun) i wpisz "zostawione".
+${BLOK_STEMPLA}
+Na koniec \`git status --short\`: poza ${sciezka}/ nie zostaje zadna Twoja niezacommitowana zmiana. Zmian, ktore byly tam przed Toba, nie ruszasz.
+${BLOK_DLUGIE_KOMENDY}
+
+Dzialaj autonomicznie, nie pytaj usera. Zwroc obiekt zgodny ze schematem: kazda pozycja z listy dokladnie raz.`
+}
+
+function porzadkiKontrolaPrompt(sciezka) {
+  return `Kontrola commitow porzadkow (zadanie: ${sciezka}). Agent usunal martwy kod i kopie na koncu zadania. Oceniasz kazdy commit osobno:
+"zostaje" albo "cofnij". Cofniecie jest tanie (kod wraca, aplikacja dziala jak przed porzadkami), a usuniety potrzebny kod psuje aplikacje,
+wiec przy watpliwosci, ktorej nie rozstrzygniesz w kodzie, werdykt to "cofnij".
+
+Lista pozycji i commitow: \`${porzadkiPolecenie('lista')}\`
+Plan techniczny: linia "Plan techniczny:" w ${sciezka}/*-plan.md
+Diff commita: \`git show <sha>\`. Kod sprzed porzadkow: \`git show <commit sprzed porzadkow z listy>:./<plik>\`.
+
+Dla kazdego commita sprawdz wszystko, co go dotyczy. Jeden warunek niespelniony = "cofnij":
+P-1 (uzycia): kazda nazwa i kazdy plik, ktore commit usunal albo przeniosl: \`git grep -nw '<nazwa>' -- ':/'\` (cale repo: kod, konfiguracja, SQL,
+  HTML, skrypty) i tak samo nazwa pliku bez rozszerzenia. Osobno uzycie bez importu: nazwa podana tekstem albo skladana (mapa po nazwie, import
+  dynamiczny, glob, trasa, zdarzenie, cron, wywolanie z bazy), plik ladowany po sciezce albo z konwencji frameworka. Zostalo uzycie, ktore nie trafia
+  juz w zadna definicje = cofnij (po polaczeniu kopii uzycia maja trafiac w te, ktora zostala). Wzmianka w komentarzu albo docs/ to nie uzycie.
+P-2 (plan): plan techniczny wymaga usunietego zachowania, a reszta kodu go nie daje = cofnij.
+P-3 (kopie): porownaj tresc funkcji sprzed porzadkow w kazdym miejscu. Roznica w warunku, tekscie, limicie albo w tym, co znacza nazwy uzyte
+  w srodku = cofnij. Nowy import tworzy cykl albo wciaga kod serwera (sekrety, moduly systemowe) do kodu przegladarki = cofnij.
+P-4 (testy): commit usunal test, ktory sprawdzal tez cos, co w kodzie zostalo, albo zmienil asercje testu, ktory zostaje = cofnij.
+P-5 (zakres): commit zmienia zachowanie, robi cos spoza pozycji wymienionych w temacie, zmienia migracje, SQL, konfiguracje, package.json, testy akceptacyjne albo usuwa linie
+  sprzed zadania (\`git show <commit sprzed zadania>:./<plik>\`) inne niz kopia zastapiona importem albo import, ktory zostal bez uzycia = cofnij.
+P-6 (zaleznosc): commit importuje albo wola kod dodany przez inny commit z listy, ktory dostaje "cofnij" = cofnij takze ten.
+
+Kazdy commit z listy ma jeden wpis z pelnym hashem. Commit bez wpisu zostaje cofniety. Testow nie uruchamiasz: pelny zestaw biegnie zaraz po
+kontroli. Plikow nie zmieniasz i nie commitujesz.`
+}
+
+/** Zatwierdzone hashe z kontroli; hash spoza formatu nie idzie do polecenia, wiec jego commit zostanie cofniety. */
+function zatwierdzoneCommity(kontrola) {
+  return (kontrola ? kontrola.commity || [] : []).filter((c) => c.werdykt === 'zostaje' && /^[0-9a-f]{7,40}$/.test(c.sha)).map((c) => c.sha)
+}
+
+const PORZADKI_PUSTE = { status: 'bez-pozycji', pozycje: 0, zrobione: 0, zostawione: 0, doDecyzji: 0, cofniete: 0, pozaLimitem: 0, linie: null, powod: null }
+
+async function domknijPorzadki(opcje, krok) {
+  const polecenie = porzadkiSkryptPrompt(porzadkiPolecenie('domknij', opcje))
+  const odczyt = (w) => {
+    const wynik = w && jsonZeStdout(w.stdout)
+    return wynik && Array.isArray(wynik.commity) && Array.isArray(wynik.cofniete) ? wynik : null
+  }
+  // Powtorka jest bezpieczna: skrypt cofa tylko to, co jeszcze nie jest cofniete.
+  return odczyt(await agent(polecenie, { schema: PORZADKI_STDOUT, agentType: 'klasa-mechaniczny-pomiar', label: `porzadki:${krok}` }))
+    || odczyt(await agent(polecenie, { schema: PORZADKI_STDOUT, agentType: 'klasa-mechaniczny-pomiar', label: `porzadki:${krok}:retry` }))
+}
+
+/** Commit, ktory mial zniknac, a zostal: operator musi go zobaczyc, bo zmiana nie przeszla kontroli albo pelnych testow. */
+async function decyzjeNiecofnietych(numerFazy, dlaczego, powod, commity) {
+  log(`UWAGA: porzadki — automatyczne cofniecie sie nie udalo (${powod})`)
+  await zapiszDecyzje(numerFazy, ZRODLO_PORZADKOW, commity.map((c) => `commit ${c.sha.slice(0, 9)} („${c.temat}”) usuwa kod, ${dlaczego}, a automatyczne cofniecie sie nie udalo — cofnac recznie (git revert) czy zostawic?`))
+}
+
+/** @returns wynik porzadkow: rekord (telemetria run.porzadki), commity, ktore zostaly, oraz to, co idzie do sekcji podsumowania */
+async function porzadki(numerFazy) {
+  const koniec = (rekord, reszta = {}) => ({ rekord: { ...PORZADKI_PUSTE, ...rekord }, commity: [], pozycje: [], cofniete: [], niecofniete: [], kopie: [], niepewne: false, ...reszta })
+  const start = await agent(zeStanem(porzadkiSkryptPrompt(porzadkiPolecenie('kandydaci'))), { schema: PORZADKI_STDOUT, agentType: 'klasa-mechaniczny', label: 'porzadki:kandydaci' })
+  await potwierdzStan(start)
+  const lista = start && jsonZeStdout(start.stdout)
+  if (!lista || !['nowe', 'wznowione'].includes(lista.status) || !Array.isArray(lista.commity)) {
+    const powod = !start ? 'agent zwrocil null' : (lista && lista.powod) || 'nieczytelny wynik skryptu'
+    log(`UWAGA: porzadki pominiete (${powod}); kod bez zmian, walidacja koncowa idzie dalej`)
+    return koniec({ status: 'blad', powod })
+  }
+  const wspolne = { pozycje: lista.pozycje, pozaLimitem: lista.pozaLimitem }
+  if (lista.ocenione) {
+    log(`Porzadki zrobione w poprzednim runie: commitow ${lista.commity.length}`)
+    return koniec({ ...wspolne, status: 'w-poprzednim-runie', zrobione: lista.commity.length }, { commity: lista.commity, niecofniete: lista.niecofniete || [] })
+  }
+  if (!lista.pozycje && !lista.commity.length) {
+    log('Porzadki: brak martwego kodu i kopii z tego zadania')
+    return koniec({})
+  }
+
+  let zmiany = null
+  if (lista.status === 'nowe') zmiany = await agent(porzadkiZmianyPrompt(sciezka), { schema: PORZADKI_ZMIANY, agentType: 'klasa-naprawiacz', effort: 'high', label: 'porzadki:zmiany' })
+  const przerwane = lista.status === 'nowe' && !zmiany
+  const pozycje = zmiany ? zmiany.pozycje : []
+  // Od razu, zanim ruszy kontrola: run ubity dalej nie zgubi pytan do operatora, a wznowiony juz ich nie odtworzy.
+  const doDecyzji = pozycje.filter((p) => p.wynik === 'do-decyzji')
+  await zapiszDecyzje(numerFazy, ZRODLO_PORZADKOW, doDecyzji.map((p) => p.powod))
+  let kontrola = null
+  if (lista.status === 'wznowione' || pozycje.some((p) => p.wynik === 'zrobione' || p.commit)) {
+    kontrola = await agent(porzadkiKontrolaPrompt(sciezka), { schema: PORZADKI_KONTROLA, agentType: 'klasa-sceptyk', effort: 'medium', label: 'porzadki:kontrola' })
+    if (!kontrola) kontrola = await agent(porzadkiKontrolaPrompt(sciezka), { schema: PORZADKI_KONTROLA, agentType: 'klasa-sceptyk', effort: 'medium', label: 'porzadki:kontrola:retry' })
+  }
+  // Domkniecie biegnie zawsze: commit bez potwierdzenia i niezacommitowana reszta znikaja takze wtedy, gdy raport o nich milczy.
+  // Polowa pracy bez raportu (agent zmian padl) znika cala, a swiezy run zaczyna porzadki od nowa.
+  const zatwierdzone = zatwierdzoneCommity(kontrola)
+  const opcje = przerwane ? ' --powod "przerwane" --od-nowa' : zatwierdzone.length ? ` --zostaw ${zatwierdzone.join(',')}` : ''
+  const po = await domknijPorzadki(opcje, 'domkniecie')
+  if (!po) {
+    log('UWAGA: porzadki — skrypt domkniecia bez wyniku 2x; nie wiadomo, czy commity bez potwierdzenia zostaly cofniete')
+    return koniec({ ...wspolne, status: 'blad', powod: 'domkniecie bez wyniku' }, { pozycje, niepewne: true })
+  }
+  const niecofniete = po.niecofniete || []
+  const kopie = po.kopie || []
+  if (po.status !== 'ok') await decyzjeNiecofnietych(numerFazy, 'kontrola go nie potwierdzila', po.powod, niecofniete)
+  if (kopie.length) log(`Porzadki: niezacommitowane zmiany agenta odlozone do ${kopie.join(', ')}`)
+  await zapiszDecyzje(numerFazy, ZRODLO_PORZADKOW, (po.obce || []).map((c) => `commit ${c.sha.slice(0, 9)} („${c.temat}”) powstal w trakcie porzadkow bez ich tematu, wiec nikt go nie skontrolowal — jesli nie jest Twoj, przejrzyj go (git show) i zdecyduj: zostawic czy cofnac?`))
+  const dowody = new Map((kontrola ? kontrola.commity : []).map((c) => [c.sha.slice(0, 7), c.dowod]))
+  const cofniete = po.cofniete.map((c) => ({ ...c, dowod: przerwane ? 'agent przerwał pracę' : dowody.get(c.sha.slice(0, 7)) || 'kontrola nie potwierdziła tej zmiany' }))
+  const rekord = przerwane
+    ? { ...wspolne, status: 'przerwane', cofniete: cofniete.length, powod: 'agent porzadkow zwrocil null' }
+    : {
+      ...wspolne, status: 'ok', zrobione: po.commity.length, zostawione: pozycje.filter((p) => p.wynik === 'zostawione').length,
+      doDecyzji: doDecyzji.length, cofniete: cofniete.length, linie: po.linie || null,
+    }
+  log(`Porzadki: ${rekord.status}, pozycji ${rekord.pozycje}, commitow zostalo ${po.commity.length}, cofnietych ${cofniete.length}, do decyzji ${doDecyzji.length}, poza limitem ${rekord.pozaLimitem}`)
+  return koniec(rekord, { commity: po.commity, pozycje, cofniete, niecofniete, kopie })
+}
+
+/** Walidacja padla na kodzie (nie tylko na niezaznaczonych scenariuszach [E2E], na ktore porzadki nie maja wplywu). */
+function padlKod(walidacja) {
+  if (!walidacja || walidacja.wynik !== 'FAIL') return false
+  if ([walidacja.typecheck, walidacja.lint, walidacja.build].includes('FAIL') || !/^\s*PASS/i.test(walidacja.testy || '')) return true
+  return !(walidacja.e2eNieuruchomione || []).length && !(walidacja.e2eFail || []).length
+}
+
+/** Czerwona walidacja przy commitach porzadkow: cofniecie wszystkich, a przyczyne rozstrzyga druga walidacja. @returns czy cofniete */
+async function cofnijPorzadki(wynik, numerFazy) {
+  const po = await domknijPorzadki(' --powod "czerwona walidacja koncowa"', 'cofniecie')
+  if (!po || po.status !== 'ok') {
+    if (po) wynik.niecofniete = po.niecofniete || []
+    await decyzjeNiecofnietych(numerFazy, 'po porzadkach pelne testy byly czerwone', po ? po.powod : 'skrypt bez wyniku', po ? wynik.niecofniete : wynik.commity)
+    return false
+  }
+  wynik.rekord = { ...wynik.rekord, status: 'cofniete-po-walidacji', zrobione: 0, cofniete: wynik.rekord.cofniete + po.cofniete.length, linie: null }
+  wynik.cofniete = [...wynik.cofniete, ...po.cofniete.map((c) => ({ ...c, dowod: 'pełne testy po porządkach były czerwone' }))]
+  wynik.commity = []
+  wynik.niecofniete = []
+  wynik.niepewne = false
+  return true
+}
+
+// Naprawa w pierwszym przebiegu zmienilaby te same pliki co porzadki, a wtedy ich cofniecie konczy sie konfliktem.
+const walidacjaPoPorzadkachPrompt = (sciezka) => `${finalValidationPrompt(sciezka)}
+
+PRZED TOBA BYLY PORZADKI (commity \`refactor(${sciezka.split('/').pop()}): porzadki\` usunely martwy kod i kopie). Dlatego w tym przebiegu KROK 4 brzmi inaczej:
+przy REALNYM FAIL w typecheck, lint, testach albo buildzie niczego nie naprawiasz. Wpisujesz bledy z lokalizacjami, ustawiasz wynik=FAIL,
+wykonujesz krok 5, a krok 6 pomijasz (decyzjeOtwarte przepisz). Pipeline cofnie porzadki i uruchomi walidacje drugi raz, juz z naprawa.`
+
+const walidacjaPonownaPrompt = (sciezka, cofniete) => `${finalValidationPrompt(sciezka)}
+
+DRUGI PRZEBIEG: pierwszy, po porzadkach (usuniecie martwego kodu i kopii), byl czerwony. ${cofniete
+  ? `Commity porzadkow sa juz cofniete commitem \`revert(${sciezka.split('/').pop()}): cofniecie porzadkow\`.`
+  : `Commitow \`refactor(${sciezka.split('/').pop()}): porzadki\` nie udalo sie cofnac, wiec przyczyny szukaj najpierw w nich (\`git show\`).`}
+W kroku 6 sprawdz tez sekcje "## Zamkniete": wpis zamkniety commitem porzadkow, ktorego problem znow jest w kodzie, przenies z powrotem do jego sekcji.`
+
+/** @returns {string} sekcja markdown do podsumowania zadania (doslownie); '' gdy nie bylo czego sprzatac */
+function sekcjaPorzadkow(wynik) {
+  if (!wynik) return ''
+  const { rekord, pozycje, cofniete, niecofniete, kopie, niepewne } = wynik
+  const commity = wynik.commity.filter((c) => !niecofniete.some((n) => n.sha === c.sha))
+  if (['bez-pozycji', 'w-poprzednim-runie'].includes(rekord.status) && !wynik.commity.length) return ''
+  const krotki = (c) => `\`${c.sha.slice(0, 9)}\``
+  const bezTematu = (c) => c.temat.replace(/^.*?porz[aą]dki\s*(?:[—-]\s*)?/i, '')
+  const lista = (naglowek, linie) => (linie.length ? ['', naglowek, ...linie.map((l) => `- ${l}`)] : [])
+  const linie = rekord.linie ? ` (usuniętych linii ${rekord.linie.usuniete}, dodanych ${rekord.linie.dodane})` : ''
+  const wstep = niepewne
+    ? 'Autopilot usuwał martwy kod i kopie, ale nie wiadomo, czy cofnął zmiany bez potwierdzenia. Decyzja czeka w „Decyzje operatora”.'
+    : ['blad', 'przerwane'].includes(rekord.status)
+      ? `Porządki się nie odbyły (${rekord.powod}). Martwy kod i kopie z tego zadania zostają na liście znanych problemów.`
+      : `Autopilot sprawdził ${rekord.pozycje} pozycji: martwy kod i kopie, które dołożyło to zadanie.`
+  return `${[
+    '## Porządki',
+    '',
+    wstep,
+    ...lista(`Zrobione${linie}:`, commity.map((c) => `${krotki(c)} ${bezTematu(c)}`)),
+    ...lista('Cofnięte, kod został bez zmian:', cofniete.map((c) => `${krotki(c)} ${bezTematu(c)}: ${c.dowod}`)),
+    ...lista('Bez potwierdzenia, a automatyczne cofnięcie się nie udało (decyzja czeka w „Decyzje operatora”):', niecofniete.map((c) => `${krotki(c)} ${bezTematu(c)}`)),
+    ...lista('Zostawione:', pozycje.filter((p) => p.wynik === 'zostawione').map((p) => `${p.co}: ${p.powod}`)),
+    ...lista('Do Twojej decyzji (także w „Decyzje operatora”):', pozycje.filter((p) => p.wynik === 'do-decyzji').map((p) => p.powod)),
+    ...lista('Niezacommitowane zmiany z porządków są odłożone na tym komputerze, w kodzie ich nie ma:', kopie.map((k) => `\`${k}\``)),
+    ...(rekord.pozaLimitem ? ['', `Poza limitem jednego zadania: ${rekord.pozaLimitem}.`] : []),
+    ...(commity.length ? ['', 'Pełne testy po porządkach przeszły. Scenariusze w przeglądarce nie były odgrywane drugi raz.'] : []),
+  ].join('\n')}\n`
+}
+
+const numerOstatniejFazy = Math.max(1, ...stan.fazy.map((f) => f.numer))
+const wynikPorzadkow = stan.zakonczenie.walidacja === 'pending' ? await porzadki(numerOstatniejFazy) : null
+// ── Koniec porzadkow ─────────────────────────────────────────────────────
+
 if (stan.zakonczenie.walidacja === 'pending') {
-  const walidacja = await agent(zeStanem(finalValidationPrompt(sciezka)), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa' })
+  const poPorzadkach = Boolean(wynikPorzadkow && (wynikPorzadkow.commity.length || wynikPorzadkow.niepewne))
+  let walidacja = await agent(zeStanem(poPorzadkach ? walidacjaPoPorzadkachPrompt(sciezka) : finalValidationPrompt(sciezka)), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa' })
   odnotujFlaki(flakiRunu, walidacja, 'walidacja koncowa')
   await potwierdzStan(walidacja)
+  if (poPorzadkach && padlKod(walidacja)) {
+    const cofniete = await cofnijPorzadki(wynikPorzadkow, numerOstatniejFazy)
+    log(`Walidacja koncowa czerwona po porzadkach (${(walidacja.bledy || []).join(' | ') || 'bez szczegolow'}): porzadki ${cofniete ? 'cofniete' : 'nie daly sie cofnac'}, walidacja biegnie drugi raz`)
+    walidacja = await agent(walidacjaPonownaPrompt(sciezka, cofniete), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa:retry' })
+    odnotujFlaki(flakiRunu, walidacja, 'walidacja koncowa po cofnieciu porzadkow')
+    if (cofniete && padlKod(walidacja)) log('Druga walidacja tez czerwona, wiec przyczyna nie sa porzadki')
+  }
+  if (wynikPorzadkow && wynikPorzadkow.niepewne) {
+    await zapiszDecyzje(numerOstatniejFazy, ZRODLO_PORZADKOW, [`commity „refactor(${stan.nazwaZadania}): porzadki” (git log) usuwaja kod, a nie wiadomo, czy te bez potwierdzenia kontroli zostaly cofniete — przejrzec i zostawic czy cofnac (git revert)?`])
+  }
   if (!walidacja) {
     return await stopRun({ ...stopBrakOdpowiedzi('walidacja koncowa zwrocila null', sciezka), historia, raporty })
   }
@@ -2773,7 +3105,7 @@ if (stan.zakonczenie.walidacja === 'pending') {
     return await stopRun({
       powod: 'walidacja koncowa FAIL',
       naprawa: `Bledy: ${(walidacja.bledy || []).join(' | ') || 'brak szczegolow'}.${naprawaE2e}`,
-      walidacja, historia, raporty,
+      walidacja, historia, raporty, porzadki: wynikPorzadkow && wynikPorzadkow.rekord,
     })
   }
   stan.zakonczenie.walidacja = 'done'
@@ -3215,7 +3547,7 @@ if (stan.zakonczenie.complete === 'pending') {
   // Ogrodnik po compound-refresh, przed archiwizacja: sekcja „Ogrod” idzie do podsumowania zadania (complete-wf, krok 4).
   ogrod = await ogrodnik(stan.nazwaZadania)
   await zapiszZaleglyStan()
-  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [sekcjaKontroli(kontrole), ogrod.sekcja, niestabilne.sekcja, sekcjaTestowPrzedPoprawka(raporty)].filter(Boolean).join('\n') })
+  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [sekcjaKontroli(kontrole), sekcjaPorzadkow(wynikPorzadkow), ogrod.sekcja, niestabilne.sekcja, sekcjaTestowPrzedPoprawka(raporty)].filter(Boolean).join('\n') })
   if (complete && (!complete.archiwum || !complete.commit)) {
     log(`UWAGA: archiwizacja NIE domknieta (archiwum=${complete.archiwum || 'brak'}, commit=${complete.commit || 'brak'}): ${(complete.rezultaty || []).join('; ') || 'bez szczegolow'} — zadanie moglo zostac w docs/active/, sprawdz git status`)
   }
@@ -3274,6 +3606,8 @@ return {
   refresh: refresh ? refresh.slownik : 'pominieto',
   // Pomiar ogrodnika (P15) — telemetria run.ogrod; null, gdy archiwizacja byla w poprzednim runie.
   ogrod: ogrod ? ogrod.rekord : null,
+  // Paczka 8: ile martwego kodu i kopii zniklo przed walidacja (telemetria run.porzadki); null, gdy walidacja byla w poprzednim runie.
+  porzadki: wynikPorzadkow && wynikPorzadkow.rekord,
   // Punkt 8: pliki z flake'iem infrastruktury w tym runie (telemetria run.niestabilne_testy) i te z nich, ktore ida do naprawy.
   niestabilneTesty: [...flakiRunu],
   testyDoNaprawy: niestabilne.doNaprawy,

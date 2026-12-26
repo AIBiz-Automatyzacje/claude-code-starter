@@ -170,7 +170,7 @@ function liniaAgenta(etykieta) {
 }
 
 const NASTEPCY = [
-  ["'e2e:start'", 'E2E_START'], ['`fix:faza-${numerFazy}`', 'FIX_RESULT'], ["'walidacja-koncowa'", 'VALIDATION_RESULT'],
+  ["'e2e:start'", 'E2E_START'], ['`fix:faza-${numerFazy}`', 'FIX_RESULT'], ["'porzadki:kandydaci'", 'PORZADKI_STDOUT'], ["'walidacja-koncowa'", 'VALIDATION_RESULT'],
   ["'e2e:env-down'", 'E2E_DOWN_RESULT'], ["'compound-refresh'", 'REFRESH_RESULT'], ["'stop:commit-artefaktow'", 'COMMIT_ARTEFAKTOW'],
 ]
 

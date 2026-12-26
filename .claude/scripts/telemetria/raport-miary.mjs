@@ -108,13 +108,34 @@ function grupyPorownania(fazy, modele) {
 }
 
 /**
+ * Porzadki okresu: ile zmian zostalo, ile cofnela kontrola albo czerwona walidacja i ile czasu to kosztowalo.
+ * @param {Rekord[]} runy
+ * @param {Rekord[]} agenci
+ * @returns {string}
+ */
+function porzadkiOkresu(runy, agenci) {
+  const zPorzadkami = runy.filter((r) => typeof obiekt(r.porzadki).status === 'string')
+  if (!zPorzadkami.length) return 'brak runów z porządkami'
+  const pole = (/** @type {string} */ nazwa) => suma(zPorzadkami.map((r) => liczba(obiekt(r.porzadki)[nazwa]) ?? 0))
+  const czasy = zPorzadkami.flatMap((r) => {
+    // Od startu pierwszego do konca ostatniego agenta porzadkow, bez cofniecia po walidacji (biegnie dopiero po niej).
+    const chwile = agenci.filter((a) => a.run === r.run && String(a.rola).startsWith('porzadki:') && a.rola !== 'porzadki:cofniecie')
+      .flatMap((a) => [Date.parse(String(a.start)), Date.parse(String(a.koniec))]).filter(Number.isFinite)
+    return chwile.length ? [(Math.max(...chwile) - Math.min(...chwile)) / 1000] : []
+  })
+  const poWalidacji = zPorzadkami.filter((r) => obiekt(r.porzadki).status === 'cofniete-po-walidacji').length
+  return `runy ${zPorzadkami.length}: pozycje ${pole('pozycje')}, zrobione ${pole('zrobione')}, zostawione ${pole('zostawione')}, cofnięte ${pole('cofniete')} (runy cofnięte przez czerwoną walidację: ${poWalidacji}), poza limitem ${pole('pozaLimitem')}, linie −${pole('linie_usuniete')} i +${pole('linie_dodane')}, czas p50 ${minuty(kwantyl(czasy, 0.5))}`
+}
+
+/**
  * @param {Rekord[]} fazy rekordy faz okresu
  * @param {Rekord[]} skille rekordy skilli okresu
  * @param {number} [terazMs]
- * @param {Rekord[]} [agenci] rekordy agentow tych faz (model fazy)
+ * @param {Rekord[]} [agenci] rekordy agentow tych faz (model fazy) i agentow porzadkow (czas)
+ * @param {Rekord[]} [runy] rekordy runow okresu
  * @returns {string[]} linie sekcji 10
  */
-export function miaryZmian(fazy, skille, terazMs = Date.now(), agenci = []) {
+export function miaryZmian(fazy, skille, terazMs = Date.now(), agenci = [], runy = []) {
   const przed = miaryGrupy(fazy.filter((f) => !poZmianach(f)))
   const po = miaryGrupy(fazy.filter(poZmianach))
   const { grupy, kilkaModeli, wspolne, obaStany } = grupyPorownania(fazy, modeleFaz(agenci))
@@ -148,6 +169,8 @@ export function miaryZmian(fazy, skille, terazMs = Date.now(), agenci = []) {
     `      ${obie((g) => `pozycje K-4 i K-5 ${naFaze(g.opisyKontroli, g.fazyZKontrola)} na fazę z kontrolą naprawy (${g.opisyKontroli} z ${g.pozycjeKontroli} pozycji, faz z kontrolą ${g.fazyZKontrola})`)}`,
     '   h) kopie funkcji (bramka kopie w domknięciu fazy; na razie ostrzega, po dwóch zadaniach decyzja, czy blokuje)',
     `      po: powtórzone funkcje zgłoszone w fazach ${po.kopie.trafienia}, sprawdzone fazy ${po.kopie.fazy}`,
+    '   i) porządki na końcu zadania (usuwanie martwego kodu i kopii przed walidacją końcową)',
+    `      ${porzadkiOkresu(runy, agenci)}`,
   ]
   return linie
 }

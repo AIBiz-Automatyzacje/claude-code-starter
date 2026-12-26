@@ -21,7 +21,7 @@ import { toSamoPochodzenie } from './pochodzenie-nazw.mjs'
 const KOD_ZLYCH_ARGUMENTOW = 2
 const PLIK_KODU = /\.(?:[cm]?[jt]s|[jt]sx)$/
 // Maszyneria szablonu, dokumentacja, kod cudzy i wygenerowany: kopii w nich projekt nie poprawia.
-const PLIK_POMINIETY = /^(?:\.claude|docs)\/|(?:^|\/)(?:node_modules|vendor|dist|build|coverage)\/|\.d\.[cm]?ts$|\.min\.|\.(?:gen|generated)\.|(?:^|\/)database\.types\.ts$/
+export const PLIK_POMINIETY = /^(?:\.claude|docs)\/|(?:^|\/)(?:node_modules|vendor|dist|build|coverage)\/|\.d\.[cm]?ts$|\.min\.|\.(?:gen|generated)\.|(?:^|\/)database\.types\.ts$/
 const MAKS_BAJTOW = 512 * 1024
 // Progi w zetonach (nazwa, znak, tekst), dobrane na Vibersi i dashboardzie 26.12.2026. Ponizej 18 zostaja jednolinijkowce
 // (`zamknij`, `bezAkcji`), ktorych wspolna wersja nic nie daje. Funkcja, ktora czyta zmienne otaczajacej funkcji
@@ -88,7 +88,7 @@ export function grupyKopii(projekt) {
 }
 
 /** @param {Miejsce} m @param {ZmianyFazy} zmiany @returns {boolean} faza dodala albo zmienila linie tej funkcji */
-const zFazy = (m, zmiany) => (zmiany.dodaneLinie[m.plik] ?? []).some((l) => l >= m.linia && l <= m.koniec)
+export const zFazy = (m, zmiany) => (zmiany.dodaneLinie[m.plik] ?? []).some((l) => l >= m.linia && l <= m.koniec)
 
 /** @param {Miejsce[]} miejsca @returns {string} */
 function lista(miejsca) {

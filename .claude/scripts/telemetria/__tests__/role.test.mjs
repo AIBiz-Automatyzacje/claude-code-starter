@@ -58,6 +58,11 @@ test('klasa roli wg mapy D3 z poprawka panelu', () => {
   assert.equal(klasaRoli(null), null)
 })
 
+test('paczka 8: porzadki — skrypt mechaniczny, zmiany naprawiacz, kontrola sceptyk; proba powtorna to ta sama rola', () => {
+  const klasy = ['porzadki:kandydaci', 'porzadki:zmiany', 'porzadki:kontrola:retry', 'porzadki:domkniecie:retry', 'porzadki:cofniecie'].map((e) => [rola(e), klasaRoli(rola(e))])
+  assert.deepEqual(klasy, [['porzadki:kandydaci', 'mechaniczny'], ['porzadki:zmiany', 'naprawiacz'], ['porzadki:kontrola', 'sceptyk'], ['porzadki:domkniecie', 'mechaniczny'], ['porzadki:cofniecie', 'mechaniczny']])
+})
+
 test('P15: pomiar ogrodnika to rola mechaniczna, ocena — sceptyk; etykiety bez sklejania', () => {
   assert.deepEqual([rola('ogrod:pomiar'), klasaRoli(rola('ogrod:pomiar'))], ['ogrod:pomiar', 'mechaniczny'])
   assert.deepEqual([rola('ogrod:ocena'), klasaRoli(rola('ogrod:ocena'))], ['ogrod:ocena', 'sceptyk'])

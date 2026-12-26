@@ -253,6 +253,8 @@ Zbierz WYLACZNIE to, czego automat nie sprawdzil:
    Wiersz ze znacznikiem "uwaga buildera" to uwaga agenta budujacego, ktorej zaden recenzent nie rozliczyl; bez plik:linia na poczatku
    miejsce i pytanie ustalasz z jej tresci i z sekcji "## Dziennik" pliku kontekstu. Pytanie zaczynajace sie od „Po wdrożeniu:” daje pozycje
    z dopiskiem „(po deployu)” na koncu linii.
+   Wiersz ze znacznikiem "porządki" to kod, ktorego wymaga plan, a nic go nie uzywa (opcje: podlaczyc albo usunac), albo commit z porzadkow,
+   ktorego automat nie sprawdzil lub nie umial cofnac (opcje: cofnac \`git revert\` albo zostawic).
    Skutku, ktorego nie da sie ustalic z kodu, nie zgadujesz: piszesz „skutek do ustalenia” i co sprawdzic. Wiersza nie pomijasz,
    nie laczysz z innym i nie przenosisz do „Znanych problemow”; liczbe pozycji zwracasz w polu decyzje.
 
