@@ -1,2 +1,2 @@
 import { expect, test } from 'vitest'
-test('t80', () => { expect(80).toBe(80) })
+test('celowo czerwony', () => { expect(1).toBe(2) })
