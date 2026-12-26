@@ -22,7 +22,7 @@ const WSKAZANIA = /\.(?:json|jsonc|ya?ml|html|sh|toml)$|(?:^|\/)Dockerfile[^/]*$
 const TYPY = new Set(['exports', 'nsExports', 'types', 'nsTypes', 'files'])
 
 /** @param {string} plik */
-const czyTestowy = (plik) => TEST.test(plik) || ZAPLECZE.test(plik)
+export const czyTestowy = (plik) => TEST.test(plik) || ZAPLECZE.test(plik)
 
 /** @param {string} plik @returns {string} nazwa modulu bez rozszerzenia */
 const modul = (plik) => posix.basename(plik).replace(KOD, '')

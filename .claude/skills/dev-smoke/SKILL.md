@@ -86,6 +86,9 @@ tylko o to, co zostało. Gdy nic nie zostało, nie pytasz: w obu śladach niżej
 „(po deployu)” zostawiasz otwartą do trybu po wdrożeniu; tam też zapisujesz oba ślady, bo wiersz bez `ROZSTRZYGNIĘTA` wraca
 w `/dev-prep` następnego etapu.
 
+**Porządki** (wiersz ze znacznikiem `[DECYZJA · faza N · porządki]`): plan wymaga kodu, którego nic nie używa, albo automat nie
+sprawdził lub nie umiał cofnąć commita z porządków. Zanim zapytasz, sprawdź w kodzie i w planie, czego użytkownik przez to nie dostaje, i podaj to w pytaniu.
+
 Po każdej decyzji zapisz ślad w dwóch miejscach:
 - plik smoke'u: linia `- [ ] D<n> …` → `- [x] D<n> … → <poprawione w <sha 12 znaków> | zostaw jak jest | odłożone | sprawdzone: <co widać>>`;
 - `docs/completed/<zadanie>/known-issues.md`, sekcja `## Decyzje operatora`: na końcu wiersza tej decyzji dopisz

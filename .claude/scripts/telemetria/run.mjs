@@ -251,6 +251,19 @@ export function niestabilneTesty(lista) {
   return [...new Set(lista.filter((p) => typeof p === 'string' && p))]
 }
 
+/** @param {unknown} porzadki pole `porzadki` wyniku autopilota @returns {Record<string, unknown> | null} */
+export function rekordPorzadkow(porzadki) {
+  const p = obiekt(porzadki)
+  if (typeof p.status !== 'string') return null
+  const linie = obiekt(p.linie)
+  return {
+    status: p.status,
+    ...Object.fromEntries(['pozycje', 'zrobione', 'zostawione', 'doDecyzji', 'cofniete', 'pozaLimitem'].map((k) => [k, liczbaLubNull(p[k])])),
+    linie_usuniete: liczbaLubNull(linie.usuniete),
+    linie_dodane: liczbaLubNull(linie.dodane),
+  }
+}
+
 /**
  * @param {{ harness: Record<string, unknown> | null, status: StatusRunu, agenci: KosztAgenta[], bootstrap: unknown,
  *   szablon?: import('./szablon.mjs').WersjaSzablonu | null, klasyZRegula?: Set<string> | null }} we
@@ -287,6 +300,8 @@ export function rekordRunu(we) {
     ogrod: rekordOgrodu(wynik.ogrod),
     // Punkt 8 (testy niestabilne): nowe pole z nowych runow, tez przy STOP-ie — WERSJA_REKORDU bez zmian, jak ogrod.
     niestabilne_testy: niestabilneTesty(wynik.niestabilneTesty),
+    // Paczka 8: porzadki na koncu zadania, tez przy STOP-ie; run sprzed paczki = null.
+    porzadki: rekordPorzadkow(wynik.porzadki),
   }
 }
 

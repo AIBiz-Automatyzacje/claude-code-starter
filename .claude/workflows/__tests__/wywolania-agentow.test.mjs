@@ -21,11 +21,11 @@ const SUFIKS_FIGMA = '-figma'
 // klasy. Mapa rola → klasa z HANDOFF 6a pkt 46 (g); etykiety z `${...}` zamienionym na `*`. Rola spoza mapy =
 // klasa-orkiestracyjny. Wywolania z typem z pola (reviewerzy, buildery) sprawdza sie po liscie mozliwych typow.
 const MAPA_KLAS = /** @type {const} */ ([
-  [/^(stop:commit-artefaktow|start:commit-zadania|start:p3-known-issues|decyzje:zapis:faza-\*|complete:czesci-pr:\*|pr:czesci:\*|pr:pliki-generowane:czesc-\*:\*|pr:claude-md-commit:\*|pr:decyzja:\*|pr:merge:\*|pr:rozwiaz-potwierdzone|stan:zapis|e2e:start|e2e:start:retry|e2e:restart:faza-\*|e2e:env-down|dossier:zapas)$/, 'klasa-mechaniczny'],
+  [/^(stop:commit-artefaktow|start:commit-zadania|start:p3-known-issues|decyzje:zapis:faza-\*|complete:czesci-pr:\*|pr:czesci:\*|pr:pliki-generowane:czesc-\*:\*|pr:claude-md-commit:\*|pr:decyzja:\*|pr:merge:\*|pr:rozwiaz-potwierdzone|stan:zapis|e2e:start|e2e:start:retry|e2e:restart:faza-\*|e2e:env-down|dossier:zapas|porzadki:kandydaci)$/, 'klasa-mechaniczny'],
   [/^(dedup:semantyczny|scribe:faza-\*:inspekcja)$/, 'klasa-mechaniczny-odczyt'],
-  [/^(ogrod:pomiar|niestabilne:pomiar|pr:rozmiar-czesci:\*:\*|pr:stan:\*|pr:czekaj:\*|pr:odczekaj:\*|pr:\*-pomiar-pusha:\*)$/, 'klasa-mechaniczny-pomiar'],
-  [/^(verify:\*:\*|verify-batch:\*:\*|fix:kontrola:faza-\*|uwagi:kontrola(:retry)?|ogrod:ocena)$/, 'klasa-sceptyk'],
-  [/^(fix:faza-\*|fix:poprawka:faza-\*|fix:poprawka:opisy:faza-\*|pr:napraw:tura-\*)$/, 'klasa-naprawiacz'],
+  [/^(ogrod:pomiar|niestabilne:pomiar|porzadki:\*(:retry)?|pr:rozmiar-czesci:\*:\*|pr:stan:\*|pr:czekaj:\*|pr:odczekaj:\*|pr:\*-pomiar-pusha:\*)$/, 'klasa-mechaniczny-pomiar'],
+  [/^(verify:\*:\*|verify-batch:\*:\*|fix:kontrola:faza-\*|uwagi:kontrola(:retry)?|porzadki:kontrola(:retry)?|ogrod:ocena)$/, 'klasa-sceptyk'],
+  [/^(fix:faza-\*|fix:poprawka:faza-\*|fix:poprawka:opisy:faza-\*|porzadki:zmiany|pr:napraw:tura-\*)$/, 'klasa-naprawiacz'],
   [/^review:test-coverage$/, 'test-coverage-reviewer'],
   [/^review:spec-compliance$/, 'spec-compliance-reviewer'],
   [/^review:e2e(:\*\*)?(:retry)?$/, 'feature-tester-e2e'],
@@ -112,7 +112,7 @@ const EFORT_ROLI = 'high'
 // wlasnym osadem; PANEL K1, K2).
 const EFORT_WYJATKI = /** @type {const} */ ([
   [/^scribe:faza-\*(:retry)?$/, 'low'], [/^verify-batch:/, 'medium'], [/^fix:kontrola:/, 'medium'], [/^ogrod:ocena$/, 'medium'],
-  [/^uwagi:kontrola(:retry)?$/, 'medium'],
+  [/^(uwagi|porzadki):kontrola(:retry)?$/, 'medium'],
   [/^review:(spec-compliance|test-coverage)$/, 'medium'],
   // Kontrola naprawy (2026-12-21): tura poprawek z samymi komentarzami i dokumentacja nie zmienia zachowania kodu.
   [/^fix:poprawka:opisy:/, 'low'],

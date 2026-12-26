@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { PROG_CISZY_MS, kategoriaStopu, manualRazem, niestabilneTesty, rekordOgrodu, rekordRunu, statusBezHarnessu, statusRunu } from '../run.mjs'
+import { PROG_CISZY_MS, kategoriaStopu, manualRazem, niestabilneTesty, rekordOgrodu, rekordPorzadkow, rekordRunu, statusBezHarnessu, statusRunu } from '../run.mjs'
 
 test('status z pliku harnessu: completed + wynik OK/STOP, killed, failed', () => {
   assert.deepEqual(statusRunu({ status: 'completed', result: { status: 'OK' } }), { status: 'OK', powod: null })
@@ -133,7 +133,7 @@ test('rekord run bez harnessu (KILLED): zadanie z argumentow niedostepne, sekund
 test('rekord run ma klucze pol z producentem w pozniejszych iteracjach (null)', () => {
   const r = rekordRunu({ harness: null, status: { status: 'KILLED', powod: null }, agenci: [], bootstrap: null })
   const pola = new Map(Object.entries(r))
-  for (const k of ['manual_razem', 'profil_stacku', 'smoke', 'pr', 'ogrod', 'szablon', 'niestabilne_testy']) assert.ok(pola.has(k), k)
+  for (const k of ['manual_razem', 'profil_stacku', 'smoke', 'pr', 'ogrod', 'szablon', 'niestabilne_testy', 'porzadki']) assert.ok(pola.has(k), k)
 })
 
 test('run.pr z etapu zbierz dev-pr: klasy uwag, wagi, liczba plikow PR', () => {
@@ -258,6 +258,14 @@ test('ogrod (P15): rekord z wyniku autopilota — pola znane z typami; blad pomi
   assert.equal(rekordOgrodu(undefined), null)
   const run = rekordRunu({ harness: { status: 'completed', workflowName: 'dev-autopilot-wf', result: { status: 'OK', ogrod } }, status: { status: 'OK', powod: null }, agenci: [], bootstrap: null })
   assert.equal(run.ogrod?.bez_oceny, 3)
+})
+
+test('porzadki (paczka 8): liczby z wyniku autopilota, pola spoza kontraktu odpadaja; run sprzed zmiany = null', () => {
+  const porzadki = { status: 'ok', pozycje: 5, zrobione: 2, zostawione: 1, doDecyzji: 1, cofniete: 1, pozaLimitem: 0, linie: { dodane: 3, usuniete: 40 }, powod: null, smiec: 1 }
+  const run = rekordRunu({ harness: { status: 'completed', workflowName: 'dev-autopilot-wf', result: { status: 'OK', porzadki } }, status: { status: 'OK', powod: null }, agenci: [], bootstrap: null })
+  assert.deepEqual(run.porzadki, { status: 'ok', pozycje: 5, zrobione: 2, zostawione: 1, doDecyzji: 1, cofniete: 1, pozaLimitem: 0, linie_usuniete: 40, linie_dodane: 3 })
+  assert.equal(rekordPorzadkow({ status: 'blad', linie: null })?.linie_usuniete, null)
+  assert.equal(rekordPorzadkow(null), null)
 })
 
 test('niestabilne_testy (punkt 8): lista plikow z wyniku autopilota, takze przy STOP-ie; bez powtorzen i smieci; brak pola = null', () => {

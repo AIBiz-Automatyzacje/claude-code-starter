@@ -181,6 +181,10 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
   albo `"wylaczone"`. Po dwóch tygodniach obserwacji sprawdź wyniki: `node .claude/hooks/stop-testy.mjs --podsumowanie`.
 - **Linia `Sprawdzono:` w commicie**: każdy commit z kodem mówi, co uruchomiono i z jakim wynikiem, albo `Sprawdzono: nie (powód)`.
   `/dev-pr` wypisuje commity z kodem bez tej linii albo z „nie” w opisie PR i w raporcie (skrypt `.claude/scripts/pr/niesprawdzone.mjs`).
+- **Porządki na końcu zadania**: przed końcowymi testami autopilot usuwa martwy kod i kopie, które dołożyło to zadanie (z kontroli
+  `knip` i `kopie` oraz z drobnych uwag recenzentów, najwyżej 10 pozycji). Każda zmiana to osobny commit, a osobny agent
+  sprawdza, czy usunięty kod nie był potrzebny. Zmiana bez potwierdzenia jest cofana, a gdy końcowe testy padną, cofane są wszystkie
+  porządki. Co zniknęło, co zostało i dlaczego, mówi sekcja „Porządki” w podsumowaniu zadania.
 - **Testy niestabilne**: test, który w autopilocie padł w pełnym zestawie i przeszedł w izolacji, trafia do telemetrii.
   Gdy ten sam plik zrobi tak w dwóch różnych runach, podsumowanie zadania i następne kroki podają go do naprawy przyczyny.
   Lista z całej historii projektu: `node .claude/scripts/telemetria/niestabilne.mjs`.
