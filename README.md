@@ -137,8 +137,13 @@ autopilota, **UWAGA** nie blokuje.
 ## Bramki domknięcia
 
 Każda faza kończy się skryptem bramek zamiast agenta, który „gra lintera”: tsc, ESLint, knip, size-limit, niezmienność
-migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie i Stryker na zmienionych liniach. Bramka bez narzędzia
-w projekcie nie blokuje, więc działa tylko to, co zainstalujesz. W nowym projekcie, od pierwszego commita:
+migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie, kopie funkcji i Stryker na zmienionych liniach.
+Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainstalujesz.
+
+Bramka `kopie` nie wymaga instalacji. Szuka funkcji, która ma w projekcie drugą o tej samej treści, i na razie tylko
+ostrzega: trafienia są w dzienniku zadania. Listę kopii w całym projekcie pokaże `node .claude/scripts/bramki/kopie.mjs`.
+
+W nowym projekcie, od pierwszego commita:
 
 ```bash
 cp .claude/templates/bramki/eslint.config.szablon.ts eslint.config.ts

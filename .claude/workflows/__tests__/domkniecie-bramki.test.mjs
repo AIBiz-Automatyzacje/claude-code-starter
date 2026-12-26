@@ -76,8 +76,8 @@ test('krok Dziennika bez archeologii dat (H51)', () => {
 // przebiegu bramek (HANDOFF 6a pkt 52 e: domkniecie wpisywalo do mutanty drugi przebieg, choc prompt mowil o pierwszym).
 test('EXECUTE_RESULT: bramki z kazda bramka skryptu i testy usuniete z uzasadnieniem; bez ostrzezen i mutantow', () => {
   // Advisors wyszedl z bramek domkniecia w P17 (biegnie po db-sync na bazie e2e); bramka stacku doszla w IU-2.5,
-  // bramka polskich znakow w planie krotszego odbioru (2026-12-18), bramka testow akceptacyjnych 2026-12-21 — 12 bramek.
-  assert.equal(NAZWY_BRAMEK.length, 12)
+  // bramka polskich znakow w planie krotszego odbioru (2026-12-18), bramka testow akceptacyjnych 2026-12-21, bramka kopii 2026-12-26 — 13 bramek.
+  assert.equal(NAZWY_BRAMEK.length, 13)
   assert.ok(!NAZWY_BRAMEK.includes('advisors'))
   const p = wf.EXECUTE_RESULT.properties
   assert.deepEqual(Object.keys(p.bramki.properties), NAZWY_BRAMEK)
@@ -151,6 +151,13 @@ test('domkniecie: trafienie polskieZnaki poprawia w tekscie, wyjatek dopisuje do
   // Review IU-5: posluszna „poprawka” trasy albo kolumny psula aplikacje, a wyjatek przerwanego podejscia ginal bez sladu.
   assert.match(ciagly, /wartoscia, ktora czyta kod, baza, przegladarka albo inny system .* zostaje bez zmian i idzie na liste/)
   assert.ok(ciagly.includes(`kazdy tekst dopisany do tej listy od bazy fazy (\`git diff ${SHA} -- .claude/projekt.json\`, takze przez poprzednie, przerwane podejscie)`))
+})
+
+// Paczka 7: przez dwa zadania bramka kopii tylko ostrzega; slad w dzienniku zostaje, bo plik wyniku lezy w /tmp.
+test('domkniecie: trafienie bramki kopie trafia do dziennika, bez zmiany kodu', () => {
+  const ciagly = prompt.replace(/\s+/g, ' ')
+  assert.match(ciagly, /Bramka na razie tylko ostrzega: kodu przez nia nie zmieniasz\. Kazde trafienie wpisz do `## Dziennik`/)
+  assert.ok(ciagly.includes('"kopia: <plik>:<linia> — <opis>"'))
 })
 
 test('wynik wykonania fazy: decyzje domkniecia za decyzjami builderow, puste pozycje odpadaja', () => {
