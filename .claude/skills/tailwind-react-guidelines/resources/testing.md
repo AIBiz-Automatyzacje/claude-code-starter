@@ -34,20 +34,51 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
     plugins: [react()],
+    // Testy nie czytają plików .env; wszystkie zmienne aplikacji są niżej, w test.env
+    envDir: false,
     test: {
         globals: true,
-        environment: 'jsdom',
         setupFiles: ['./src/test/setup.ts'],
-        include: ['src/**/*.{test,spec}.{ts,tsx}'],
-        // Vitest 4.x - opcje pool na top-level
+        // Zapas na zajętą maszynę: domyślne 5 s bywa za krótkie przy wolnym starcie testu
+        testTimeout: 15_000,
+        // CI: dwa procesy na maszynie GitHuba. Lokalnie połowa rdzeni, bo obok pracują inne sesje i aplikacja
+        maxWorkers: process.env.CI ? 2 : '50%',
         clearMocks: true,
         restoreMocks: true,
+        env: {
+            VITE_API_URL: 'http://localhost:3000/api',
+            VITE_SUPABASE_URL: 'http://localhost:54321',
+            VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+            VITE_SENTRY_DSN: '',
+        },
+        projects: [
+            {
+                extends: true,
+                test: { name: 'logika', environment: 'node', include: ['src/**/*.{test,spec}.ts'] },
+            },
+            {
+                extends: true,
+                test: {
+                    name: 'ekrany',
+                    environment: 'jsdom',
+                    include: ['src/**/*.{test,spec}.tsx'],
+                    // Dochodzi do setup.ts z góry, nie zastępuje go
+                    setupFiles: ['./src/test/setup-ekrany.ts'],
+                },
+            },
+            {
+                extends: true,
+                // Testy typów (*.test-d.ts). Bez tego wpisu nie uruchomi ich ani `vitest run`, ani bramka domknięcia
+                test: { name: 'typy', include: [], typecheck: { enabled: true, only: true } },
+            },
+        ],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'json', 'html'],
+            // Pliki *.test.* i *.spec.* Vitest pomija sam; dane i narzędzia testów trzeba wymienić
             exclude: [
-                'node_modules/',
                 'src/test/',
+                'tests/',
                 '**/*.d.ts',
                 '**/*.config.*',
                 '**/types/',
@@ -56,28 +87,48 @@ export default defineConfig({
     },
     resolve: {
         alias: {
-            '@': path.resolve(__dirname, './src'),
+            '@': path.resolve(import.meta.dirname, './src'),
         },
     },
 });
 ```
 
+O środowisku testu decyduje rozszerzenie pliku testu:
+
+| Plik testu | Środowisko | Co w nim testujesz |
+|---|---|---|
+| `*.test.ts` | Node, bez udawanej przeglądarki | obliczenia, reguły, schematy, serwisy (HTTP przechwytuje MSW) |
+| `*.test.tsx` | jsdom | komponenty, hooki i kod, który sięga po `document`, `window` albo `localStorage` |
+
+Test, który potrzebuje przeglądarki, nazywasz `*.test.tsx` także wtedy, gdy nie ma w nim JSX. Błąd `document is not defined` w pliku `*.test.ts` znaczy, że plik ma złe rozszerzenie.
+
+`test.env` to jedyne źródło zmiennych w testach. Wpisujesz tam każdą zmienną, którą czyta aplikacja: adresy lokalne, klucze zmyślone, a adres usługi, do której test nie ma nic wysłać (np. Sentry), pusty. Prawdziwych wartości nie wpisujesz, bo plik jest w repo. Nowa zmienna w `lib/env.ts` = nowy wpis tutaj. Test nie importuje `dotenv` i nie woła `loadEnv`, bo to wczytałoby prawdziwy plik z pominięciem `envDir`.
+
 ### src/test/setup.ts
+
+Wspólny dla obu środowisk, więc bez importów Testing Library.
 ```typescript
-import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
-import { afterEach, beforeAll, afterAll } from 'vitest';
+import { afterAll, afterEach, beforeAll } from 'vitest';
+
 import { server } from './mocks/server';
 
-// Cleanup po każdym teście
-afterEach(() => {
-    cleanup();
-});
-
-// MSW setup
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+```
+
+### src/test/setup-ekrany.ts
+```typescript
+import '@testing-library/jest-dom/vitest';
+import { cleanup, configure } from '@testing-library/react';
+import { afterEach } from 'vitest';
+
+// findBy* i waitFor czekają do 3 s zamiast 1 s: na zajętej maszynie ekran pojawia się później
+configure({ asyncUtilTimeout: 3000 });
+
+afterEach(() => {
+    cleanup();
+});
 ```
 
 ### tsconfig.json - typy
@@ -164,7 +215,7 @@ export const ITEMS_FIXTURE = [MARKETING_ITEM, SALES_ITEM];
 
 ### src/test/mocks/handlers.ts
 
-Handlery odpowiadają kopertą z reguł kodu `{ data, error: { code, message } }` i tym samym kształtem danych co prawdziwe API (lista: `{ items, totalPages }` jak `itemListSchema` w `itemService`), więc klient parsuje w teście ten sam kształt co w produkcji. Adres API pochodzi z `lib/env.ts` — tego samego modułu, z którego bierze go `request()` — a w testach ustawia go plik `.env.test` (`VITE_API_URL=http://localhost:3000/api`). Drugiej wartości awaryjnej tu nie ma: `lib/env.ts` przy braku zmiennej i tak zatrzymuje start z błędem Zod. Testy, które nadpisują handler, importują `API_URL` stąd.
+Handlery odpowiadają kopertą z reguł kodu `{ data, error: { code, message } }` i tym samym kształtem danych co prawdziwe API (lista: `{ items, totalPages }` jak `itemListSchema` w `itemService`), więc klient parsuje w teście ten sam kształt co w produkcji. Adres API pochodzi z `lib/env.ts` — tego samego modułu, z którego bierze go `request()` — a w testach ustawia go `test.env` w `vitest.config.ts`. Drugiej wartości awaryjnej tu nie ma: `lib/env.ts` przy braku zmiennej i tak zatrzymuje start z błędem Zod. Testy, które nadpisują handler, importują `API_URL` stąd.
 ```typescript
 import { http, HttpResponse } from 'msw';
 
@@ -917,7 +968,7 @@ import { http, HttpResponse } from 'msw';
 import { TEST_SESSION, TEST_USER } from '../../../tests/fixtures/auth';
 import { ITEMS_FIXTURE } from '../../../tests/fixtures/items';
 
-// .env.test: VITE_SUPABASE_URL=http://localhost:54321
+// Wartość z test.env w vitest.config.ts
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
 export const supabaseHandlers = [
@@ -1122,6 +1173,7 @@ src/
 │   └── home-page.test.tsx
 └── test/
     ├── setup.ts
+    ├── setup-ekrany.ts
     ├── utils.tsx
     └── mocks/
         ├── handlers.ts
@@ -1139,7 +1191,8 @@ Nazwy plików w kebab-case, jak pliki źródłowe.
 
 | Typ | Nazwa pliku |
 |-----|-------------|
-| Unit test | `item-card.test.tsx` |
+| Test logiki, w Node | `item-service.test.ts` |
+| Test komponentu, hooka albo kodu z `document`, w jsdom | `item-card.test.tsx`, `use-items.test.tsx` |
 | Test obejmujący kilka modułów | `zamowienie-od-koszyka.integration.test.tsx` |
 | E2E test | `checkout.e2e.test.ts` (Playwright - osobny folder) |
 

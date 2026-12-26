@@ -30,17 +30,25 @@ const BRAK_TESTOW = /No tests were executed/
 /** @typedef {{ files: Record<string, { mutants: Mutant[] }> }} RaportStrykera */
 
 /**
+ * Pliki produkcyjne, ktore moze sprawdzac dany plik testu. Test hooka `x.ts` to `x.test.tsx`: rozszerzenie testu wybiera srodowisko
+ * (.tsx = udawana przegladarka), wiec nie musi byc takie samo jak kodu.
+ * @param {string} test
+ * @returns {string[]} puste, gdy plik nie jest testem
+ */
+function kodTestu(test) {
+  const m = PARA_TESTU.exec(test)
+  if (!m) return []
+  return m[2] === 'tsx' ? [`${m[1]}.tsx`, `${m[1]}.ts`] : [`${m[1]}.${m[2]}`]
+}
+
+/**
  * Argumenty --mutate `plik:od-do` dla plikow produkcyjnych z para testu zmieniona w fazie.
  * @param {import('./diff.mjs').ZmianyFazy} zmiany
  * @returns {string[]}
  */
 export function zakresyStrykera(zmiany) {
   const pliki = new Set(zmiany.pliki)
-  const produkcyjne = zmiany.pliki.flatMap((p) => {
-    const m = PARA_TESTU.exec(p)
-    const kod = m && `${m[1]}.${m[2]}`
-    return kod && pliki.has(kod) && zmiany.dodaneLinie[kod]?.length ? [kod] : []
-  })
+  const produkcyjne = zmiany.pliki.flatMap((p) => kodTestu(p).filter((kod) => pliki.has(kod) && zmiany.dodaneLinie[kod]?.length))
   return [...new Set(produkcyjne)].sort().flatMap((p) => zakresy(zmiany.dodaneLinie[p]).map(([od, doLinii]) => `${p}:${od}-${doLinii}`))
 }
 
@@ -54,11 +62,8 @@ export function zmianyPlikow(zmiany, pliki) {
   const wybrane = new Set(pliki.map((p) => p.trim().replace(/^\.\//, '')).filter(Boolean))
   const nalezy = (/** @type {string} */ p) => {
     if (wybrane.has(p)) return true
-    const m = PARA_TESTU.exec(p)
-    if (m) return wybrane.has(`${m[1]}.${m[2]}`)
-    const kropka = p.lastIndexOf('.')
-    if (kropka <= 0) return false
-    return ['test', 'spec'].some((t) => wybrane.has(`${p.slice(0, kropka)}.${t}${p.slice(kropka)}`))
+    if (PARA_TESTU.test(p)) return kodTestu(p).some((kod) => wybrane.has(kod))
+    return [...wybrane].some((w) => kodTestu(w).includes(p))
   }
   const zostaja = zmiany.pliki.filter(nalezy)
   return { ...zmiany, pliki: zostaja, dodaneLinie: Object.fromEntries(Object.entries(zmiany.dodaneLinie).filter(([p]) => zostaja.includes(p))) }

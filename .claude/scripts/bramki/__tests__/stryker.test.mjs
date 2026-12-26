@@ -25,6 +25,17 @@ test('zakresyStrykera: test zmieniony, plik produkcyjny bez linii fazy = brak za
   assert.deepEqual(zakresyStrykera(zmiany), [])
 })
 
+test('zakresyStrykera: hook x.ts z testem x.test.tsx (test w udawanej przegladarce) tez jest para', () => {
+  const zmiany = {
+    pliki: ['src/use-a.ts', 'src/use-a.test.tsx', 'src/b.tsx', 'src/b.test.ts'],
+    dodaneLinie: { 'src/use-a.ts': [1, 2], 'src/use-a.test.tsx': [1], 'src/b.tsx': [3], 'src/b.test.ts': [1] },
+    diffU0: '',
+  }
+  assert.deepEqual(zakresyStrykera(zmiany), ['src/use-a.ts:1-2'])
+  assert.deepEqual(zmianyPlikow(zmiany, ['src/use-a.ts']).pliki, ['src/use-a.ts', 'src/use-a.test.tsx'])
+  assert.deepEqual(zmianyPlikow(zmiany, ['src/use-a.test.tsx']).pliki, ['src/use-a.ts', 'src/use-a.test.tsx'])
+})
+
 const SUMA = 'export function suma(a: number, b: number): number {\n  if (a < 0) {\n    return 0\n  }\n  return a + b\n}\n'
 const RAPORT = 'reports/mutation/mutation.json'
 
