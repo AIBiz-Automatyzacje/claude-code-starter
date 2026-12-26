@@ -95,7 +95,7 @@ const tresc = [
   '## Plan techniczny — sekcja fazy', '', zadanie.planFazy, '',
   '## Sledzenie wymagan — wiersze tej fazy', '', zadanie.wymagania, '',
   '## Reguly projektu — wycinek wiedzy dla plikow fazy', '', wiedza.blok, '',
-  '## Reguly z przeoczen (klasy, ktore dotad znajdowal dopiero bot PR)', '', blokRegul(dobierzReguly(dodane, wczytajReguly().reguly)), '',
+  '## Reguly z przeoczen (klasy, ktore przeszly przez wczesniejsze review)', '', blokRegul(dobierzReguly(dodane, wczytajReguly().reguly)), '',
   '## Zadania fazy', '', zadanie.zadaniaFazy, '',
   '## Designerski kontekst zadania', '', zadanie.designerski, '',
 ].join('\n')

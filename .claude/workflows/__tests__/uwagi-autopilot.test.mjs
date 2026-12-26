@@ -498,7 +498,7 @@ test('rola recenzenta zgodnosci: cztery reguly, dziennik, oba prefiksy i wyjatek
   const reguly = pozycja(/Rozlicz każdą uwagę z bloku/)
   assert.match(reguly, /\(1\)[^()]*także w pliku z wcześniejszej fazy[^()]*finding P2 typu KOD z plikiem do zmiany \([^)]*P1 tylko przy danych, uprawnieniach i płatnościach\)/)
   assert.match(reguly, /\(2\)[^()]*bez środowiska, urządzenia albo usługi, oraz czynność człowieka \([^)]*\): finding typu OPERATOR[^()]*na listę odbioru/)
-  assert.match(reguly, /\(3\)[^()]*decyzji poza planem: finding typu DECYZJA/)
+  assert.match(reguly, /\(3\)[^()]*decyzji poza planem, także potwierdzona w kodzie usterka sprzed zadania[^()]*: finding typu DECYZJA/)
   assert.match(reguly, /\(4\)[^()]*nieaktualna albo czekająca na późniejszą fazę: bez findingu/)
   const zamkniecie = pozycja(/uwagiZamkniete` z powodem/)
   assert.match(zamkniecie, /informacja dla jednostki, która jest już zbudowana/)

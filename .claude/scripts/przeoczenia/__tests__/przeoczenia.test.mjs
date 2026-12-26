@@ -45,6 +45,15 @@ test('dobor: regula tylko przy trafieniu w dodana linie wlasciwego rodzaju pliku
   assert.equal(blokRegul({ dobrane: [], pominiete: [] }), 'Brak regul pasujacych do zmian.')
 })
 
+test('blokada w czasie sieci: wyzwalacz lapie otwarcie transakcji i blokade wiersza, nie zwykly odczyt ani commit gita', () => {
+  for (const kod of ["await k.query('begin')", 'db.exec(`BEGIN IMMEDIATE`)', 'prisma.$transaction(async (tx) => {', "'select id from t for update skip locked'", 'select pg_advisory_xact_lock(1)']) {
+    assert.ok(idRegul({ 'backend/src/a.ts': linia(kod) }).includes('blokada-w-czasie-sieci'), kod)
+  }
+  for (const kod of ["await fetch('/api/terminy')", "db.query('select id from terminy')", 'const beginning = 1', "wykonaj('git', ['commit', '-q'])"]) {
+    assert.ok(!idRegul({ 'backend/src/a.ts': linia(kod) }).includes('blokada-w-czasie-sieci'), kod)
+  }
+})
+
 test('dobor: najwyzej osiem regul na os, pierwszenstwo ma regula z wiekszej liczby PR, reszta wymieniona z nazwy', () => {
   const reguly = Array.from({ length: 10 }, (_, i) => ({
     id: `r${i}`, os: 'correctness', klasa: 'k', gdzie: 'kod', linia: 'x', sprawdz: 's', zrodla: Array.from({ length: i + 2 }, (__, n) => `a PR ${n}`),
