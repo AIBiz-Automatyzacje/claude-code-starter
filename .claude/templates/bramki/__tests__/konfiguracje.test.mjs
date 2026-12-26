@@ -245,6 +245,36 @@ describe('atrapy dobre', () => {
   }
 })
 
+// Paczka 3 z audytow (26.12.2026): prog 360 linii konczyl sie drugim plikiem testow z kopia przygotowania, a testy klas odstepow
+// i kolorow padaly przy kazdej zmianie wygladu.
+test('eslint.config.ts: dlugi plik testow bez uwagi; asercja wygladu = ostrzezenie, zwykle klasy i teksty bez uwagi', () => {
+  const repo = projekt()
+  try {
+    const naglowek = "import { expect, it } from 'vitest'\n\nconst el = { className: 'x' }\n\n"
+    const testy = (/** @type {string[]} */ asercje) => naglowek + asercje.map((a, i) => `it('t${i}', () => {\n  ${a}\n})\n`).join('')
+    const wyglad = [
+      "expect(el).toHaveClass('gap-3.5', 'md:gap-3')", "expect(el.className).toContain('text-red-600')", "expect(el).toHaveClass('flex bg-marka/10')",
+      "expect(el).not.toHaveClass('-mt-2')", "expect(el).toHaveClass('border-[#fff]')", "expect(el).toHaveStyle({ backgroundColor: 'red' })",
+      "expect(el.className).toBe('p-4 flex')", "expect(el.className).toMatch(/text-red-600/)", "expect(el).toHaveClass('w-full')",
+    ]
+    const zwykle = [
+      "expect(el).toHaveClass('sr-only', 'text-sm', 'border-b', 'flex')", "expect(el.className).toContain('to-do')", "expect('Suma: 12-5 zł').toContain('12-5')",
+      "expect(el).toHaveStyle({ display: 'none' })", "expect('text').toMatch('text')",
+      "expect('text-plain; bg-image.png').toContain('text-plain')", "expect('p-1').toBe('p-1')",
+    ]
+    zapisz(repo, {
+      'src/dlugi.test.ts': testy(Array.from({ length: 150 }, (_, i) => `expect(${i}).toBe(${i})`)),
+      'src/wyglad.test.ts': testy(wyglad),
+      'src/zwykle.test.ts': testy(zwykle),
+    })
+    const bezTypow = (/** @type {{ regula: string | null }[]} */ uwagi) => uwagi.filter((u) => !u.regula?.startsWith('@typescript-eslint/'))
+    assert.deepEqual(bezTypow(lint(repo, ['src/dlugi.test.ts', 'src/zwykle.test.ts'])), [])
+    assert.deepEqual(bezTypow(lint(repo, ['src/wyglad.test.ts'])), Array.from({ length: wyglad.length + 1 }, () => ({ regula: 'no-restricted-syntax', poziom: OSTRZEZENIE })))
+  } finally {
+    usun(repo)
+  }
+})
+
 // Projekt sprawdza typy plikow konfiguracji (`include` z `*.config.ts`, vibersi) — szablon ESLint musi przejsc tsc.
 // Typy Node z korzenia szablonu: pakiet bramek ich nie instaluje, a projekt Vite ma je zawsze.
 test('eslint.config.ts z szablonu przechodzi tsc (projekt z *.config.ts w include)', () => {

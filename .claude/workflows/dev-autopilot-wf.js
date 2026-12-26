@@ -987,8 +987,15 @@ przed poprawka albo jego brak wraca do tury poprawek.
 
 KLASYFIKUJ kazdy finding przed naprawa:
 - Typ KOD (blad implementacji/security/perf/architektury): napraw kod -> uruchom unit testy -> odznacz checkbox.
-- Typ TEST (brakujacy test): NIE ruszaj kodu produkcyjnego, napisz test (min 1 asercja, nie assertion-free)
-  zgodnie z planem w docs/plans/ -> uruchom -> odznacz.
+- Typ TEST: NIE ruszaj kodu produkcyjnego.
+  Brakujacy albo slaby test: najpierw znajdz istniejacy test tego zachowania (grep nazwy funkcji, trasy albo komponentu w plikach
+  testow repo) i rozszerz go; nowy plik zakladasz tylko dla modulu bez pliku testow. Konkretne wejscie i doslowny wynik, zgodnie
+  z planem w docs/plans/ -> uruchom -> odznacz.
+  Test do usuniecia (powtorka, test, ze usunieta rzecz nie wrocila, sam wyglad): przeczytaj wskazany test, a przy powtorce takze
+  ten, ktory zostaje. Zostajacy ma biec w zwyklym zestawie i sprawdzac te sama galaz i ten sam skutek, a Ty nie umiesz wskazac
+  zmiany kodu, po ktorej padlby tylko usuwany. Zgadza sie -> usun test (gdy ma tez asercje zachowania: sama zbedna asercje), uruchom
+  zostajacy, wpisz do commita powod, a przy powtorce plik i nazwe testu, ktory zostaje -> odznacz. Nie zgadza sie -> test zostaje,
+  odznacz z dopiskiem, co tylko on sprawdza. Dwoch testow wskazujacych na siebie nawzajem nie usuwasz obu.
 - Typ E2E (weryfikacja E2E): napraw przyczyne (takze: NAPISZ brakujacy seed <flow>-seed.sql w katalogu \`e2e.katalogSeedow\` z .claude/stack/profil.json wg IU,
   gdy finding mowi "brak seeda") -> re-uruchom scenariusz narzedziem jazdy wg .claude/stack/fix-e2e.md, sekcja
   „Ponowne odegranie scenariusza” (przed odegraniem zaaplikuj seed flow przez psql na "$SUPABASE_E2E_DB_URL") -> odznacz
@@ -1022,9 +1029,10 @@ podajesz w raporcie tylko jako sciezke i nie otwierasz ich narzedziem Read: obra
 wg .claude/stack/fix-e2e.md, sekcja „Sprawdzenie poprawki wizualnej” (elementy, teksty, wymiary, kolory).
 
 ${przegladSzerokosci}ZAKAZ TEST-WEAKENINGU (twardy): NIE oslabiaj asercji zachowania, zeby test przeszedl — napraw IMPLEMENTACJE. Mozesz testy
-DODAWAC. Oslabienie/usuniecie asercji = niedopuszczalne; walidacja koncowa audytuje git diff testow fixa i zglosi kazda taka zmiane.
+DODAWAC. Oslabienie/usuniecie asercji = niedopuszczalne poza lista nizej; walidacja koncowa audytuje git diff testow fixa i zglosi kazda taka zmiane.
 Dozwolone, z uzasadnieniem w commicie: atrape odtwarzajaca sekwencje wywolan przepisujesz, gdy finding wymaga zmiany tej sekwencji
-(aa-exam: P2 zostal nienaprawiony, bo atrapa znala dokladne 4 zapytania); test opisujacy zachowanie, ktore finding kaze zmienic.
+(aa-exam: P2 zostal nienaprawiony, bo atrapa znala dokladne 4 zapytania); test opisujacy zachowanie, ktore finding kaze zmienic;
+zielony test, ktorego usuniecia zada finding typu TEST, po sprawdzeniu z punktu „Test do usuniecia”. Czerwonego testu nie usuwasz.
 
 GRANICE PLANU: finding, ktorego naprawa przekracza sekcje „Granice zakresu” planu, dodaje zaleznosc albo runner (npm install),
 wlacza platna funkcje dostawcy albo zmienia zachowanie dla uzytkownika w sposob, ktorego nie ma w planie, NIE jest do automatycznej naprawy: zostaw kod, wpisz do nienaprawione[]
@@ -1296,6 +1304,9 @@ Kazde trafienie bramki ze statusem porazka to pozycja w bramki.pozycje, opis "<b
 i migracjeSuma = edycja wypchnietej migracji; akceptacja = fix zmienil zatwierdzony test akceptacyjny albo plan, albo test
 akceptacyjny fazy przestal przechodzic). Status blad, brak i pominieta wpisz w bramki.sprawdzono; ostrzezenia
 eslint i trafienia strykera pomijasz.
+Trafienia bramki testyUsuniete sprawdzasz mimo statusu ok: usuniecie testu ma w commicie fixa powod z regul kodu (sekcja Testowanie),
+a przy powtorce plik i nazwe testu, ktory zostaje. Otworz ten test w HEAD: ma istniec, biec w zwyklym zestawie i sprawdzac te sama
+galaz i ten sam skutek. Usuniecie bez powodu albo bez takiego testu to pozycja "testyUsuniete: przywroc „<nazwa>”".
 
 Repo zostaje bez zmian: piszesz jedynie worktree K-6 i plik wyniku bramek w /tmp, nie commitujesz.
 ${BLOK_DLUGIE_KOMENDY}`
@@ -1315,13 +1326,14 @@ ${JSON.stringify(pozycje, null, 2)}
 Zasady wg pola zrodlo:
 - K-1, K-3: cofnij zmiane zachowania, o ktora nie prosil zaden finding, albo napraw defekt wprowadzony przez fix. K-3 z numerem
   findingu w opisie = to samo miejsce bledu pominiete przez fix: napraw je tak jak tamten finding, z testem.
-- K-2: dopisz test odmowy — po jednym na wejscie obejscia z opisu; test sprawdza, ze bramka odrzuca zle wejscie.
+- K-2: dopisz test odmowy w istniejacym tescie tej bramki — wejscia obejscia z opisu jako wiersze jednej tabeli przypadkow;
+  test sprawdza, ze bramka odrzuca zle wejscie.
 - K-4: zaktualizuj odwolania do starej nazwy wskazane w opisie (kod, docs/, CLAUDE.md).
 - K-5: popraw komentarz, JSDoc albo akapit dokumentacji, zeby opisywal kod po fixie.
 - K-6: test P1 albo P2 ma padac na kodzie sprzed poprawki — dopisz brakujacy test albo przerob test dodany przez fix,
   zeby odtwarzal defekt.
 - K-7: cofnij zmiane w pliku, ktorego nie wskazuje zaden finding (\`git diff <najstarszy commit fixa>^ -- <plik>\`).
-- bramki: napraw trafienie w kodzie wg reguly; edycja wypchnietej migracji = przywroc plik z rodzica najstarszego
+- bramki: trafienie testyUsuniete = przywroc test z rodzica najstarszego commita fixa. Pozostale: napraw trafienie w kodzie wg reguly; edycja wypchnietej migracji = przywroc plik z rodzica najstarszego
   commita fixa, a zmiane schematu zapisz nowa migracja. Reguly nie wylaczasz (eslint-disable, zmiana konfiguracji).
   Trafienie polskieZnaki poprawiasz w tekscie. Gdy tekst plan podaje doslownie w tej pisowni, jest nazwa wlasna albo czyta go kod,
   baza lub przegladarka (trasa, kolumna, identyfikator, nazwa pliku): zostawiasz go, dopisujesz dokladny tekst do listy
@@ -1408,6 +1420,7 @@ KROK 3 — AUDYT TESTOW PO FIXACH: commity fixa tego zadania wylacznie z \`${kom
 Dla kazdej fazy diff NETTO testow: \`git diff <najstarszy commit fixa fazy>^ <najnowszy commit fixa fazy> -- '*.test.*' '*.spec.*'\` (zmiana cofnieta przez kontrole diffu znika,
 aa-exam: fad2ed6 i bc36900 wygladaly jak oslabienie). Szukaj ZMIAN W ISTNIEJACYCH testach. Nowe testy sa OK. Pusta lista commitow = testyZmodyfikowane: [].
 Kazda zmiane wpisz do testyZmodyfikowane[] jako "<plik> — asercja: <co oslabiono lub usunieto>" albo "<plik> — atrapa/setup: <co przepisano>" (sygnal do raportu, nie auto-FAIL).
+Usuniecia zielonego testu, ktore dopuszczaja reguly kodu (sekcja Testowanie), z powodem w commicie, a przy powtorce z testem, ktory zostaje, nie wpisujesz.
 
 KROK 4 — jesli REALNY FAIL i potrafisz naprawic prosty problem (import, typ) — napraw, commituj (${BLOK_STEMPLA}),
 uruchom ponownie. Jak nie potrafisz — zapisz liste bledow z lokalizacjami i ustaw wynik=FAIL,

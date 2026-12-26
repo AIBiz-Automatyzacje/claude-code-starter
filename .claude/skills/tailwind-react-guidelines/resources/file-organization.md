@@ -1110,7 +1110,7 @@ components/
 ### Konwencja nazw
 
 - `component-name.test.tsx` - unit tests
-- `component-name.integration.test.tsx` - integration tests
+- `zamowienie-od-koszyka.integration.test.tsx` - test obejmujący kilka modułów
 
 ---
 
@@ -1179,7 +1179,7 @@ Alias zdefiniowany w `vite.config.ts` i `tsconfig.json` — oba pliki muszą mie
 
 ## Kiedy Tworzyć Nowy Plik
 
-Próg rozmiaru z sekcji Pilnuje ESLint reguł kodu: plik TS/TSX ponad 360 linii albo funkcja ponad 60 linii (bez pustych linii i komentarzy) dzielisz na moduły i pod-funkcje. Tabele niżej mówią, kiedy wydzielić plik wcześniej.
+Próg rozmiaru z sekcji Pilnuje ESLint reguł kodu: plik TS/TSX ponad 360 linii albo funkcja ponad 60 linii (bez pustych linii i komentarzy) dzielisz na moduły i pod-funkcje; plików testów próg nie obejmuje. Tabele niżej mówią, kiedy wydzielić plik wcześniej.
 
 ### Nowy Komponent
 

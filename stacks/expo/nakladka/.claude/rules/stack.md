@@ -123,7 +123,7 @@ Mechanizmy stacku do reguł z `.claude/rules/coding-rules.md`; sekcje o tej same
 
 ## Testy jednostkowe (jest-expo + React Native Testing Library)
 
-- Komponent testujesz przez `@testing-library/react-native` (zapytania po roli i tekście, `testID` na końcu); asercja dotyczy zachowania, nigdy `className` ani snapshotu stylów: wygląd sprawdza smoke na urządzeniu.
+- Komponent testujesz przez `@testing-library/react-native` (zapytania po roli i tekście, `testID` na końcu); asercja dotyczy zachowania, nie `className` ani snapshotu stylów (wyjątek: wygląd zależny od danych, np. czerwona etykieta po terminie): wygląd sprawdza smoke na urządzeniu.
 - Nawigację testujesz przez `renderRouter` z `expo-router/testing-library`. Przy `experiments.typedRoutes` nawigujesz przez `testRouter`, bo `<Link>` z fikcyjną trasą nie przechodzi `tsc`.
 - Moduły natywne (Reanimated, worklets, kamera, Skia, Sentry, powiadomienia) mają globalne atrapy w setupie runnera; nowe API dopisujesz do globalnej atrapy, a lokalny `jest.mock` tych modułów jest zakazany: pusta lokalna atrapa wybucha, gdy dziecko zacznie animować.
 - Komponent, który pośrednio wpina transport realtime, ma w teście stub na granicy hooka transportu.

@@ -249,6 +249,11 @@ test('punkt 4: pozycja K-6 nazywa wage, a testyPrzedPoprawka liczy P1 i P2 osobn
   assert.deepEqual(testyPrzedPoprawka(findingi, null), { p1: { wymagane: 1, zTestem: null }, p2: { wymagane: 2, zTestem: null } }, 'kontrola padla')
 })
 
+test('kontrola fixa sprawdza usuniete testy mimo statusu ok bramki, a tura poprawek je przywraca', () => {
+  assert.match(kontrolaFixaPrompt('docs/active/x', 2, ['abc1234'], []), /testyUsuniete sprawdzasz mimo statusu ok[\s\S]*Usuniecie bez powodu albo bez takiego testu to pozycja/)
+  assert.match(zrodlo, /trafienie testyUsuniete = przywroc test/)
+})
+
 test('straznik P8: brak agentow fix:pre-skan i verify-fix — zastapione listami K kontroli fixa', () => {
   assert.doesNotMatch(zrodlo, /label: `fix:pre-skan/)
   assert.doesNotMatch(zrodlo, /label: `verify-fix/)

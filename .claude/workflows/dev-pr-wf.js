@@ -1414,8 +1414,11 @@ poprawka lamiaca ktorakolwiek z nich wraca jako kolejny komentarz bota albo jako
    c) kazdy plik z (b) sprawdzony wg (a) i poprawiony tam, gdzie lamie regule;
    d) odpowiedz w watku wymienia sprawdzone pliki (glob, liczba i lista poprawionych) — bot widzi, ze regula objeta w calosci.
    ZAKAZ TEST-WEAKENINGU (twardy): nie osłabiaj asercji zachowania, zeby przeszly — napraw implementacje. Testy mozesz DODAWAC.
-   Gdy uwaga bota dotyczy brakujacego przypadku brzegowego, dopisz test, ktory ten przypadek pokrywa. Wyjatki, oba nazwane w commicie:
-   atrapa odtwarzajaca sekwencje wywolan, gdy watek wymaga zmiany tej sekwencji; test, ktory opisuje zachowanie zmieniane przez watek.
+   Gdy uwaga bota dotyczy brakujacego przypadku brzegowego, najpierw znajdz istniejacy test tego zachowania (grep nazwy funkcji,
+   trasy albo komponentu w plikach testow repo) i rozszerz go o ten przypadek; nowy plik testu zakladasz tylko dla modulu bez pliku
+   testow. Wyjatki, wszystkie nazwane w commicie: atrapa odtwarzajaca sekwencje wywolan, gdy watek wymaga zmiany tej sekwencji;
+   test, ktory opisuje zachowanie zmieniane przez watek; zielony test, ktory reguly kodu (sekcja Testowanie) pozwalaja
+   usunac, gdy watek dotyczy tego testu; przy powtorce commit podaje plik i nazwe testu, ktory zostaje.
    Platnej funkcji dostawcy nie wlaczasz, takze gdy proponuje ja bot: naprawiasz bez oplaty albo wpisujesz watek do nieruszone[].
    Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
    (np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
