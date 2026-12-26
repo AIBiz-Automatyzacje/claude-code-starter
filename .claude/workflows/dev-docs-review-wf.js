@@ -88,7 +88,7 @@ const FINDINGS = {
         additionalProperties: false,
         properties: {
           severity: { type: 'string', enum: ['P1', 'P2', 'P3'] },
-          typ: { type: 'string', enum: ['KOD', 'TEST', 'E2E', 'OPERATOR', 'DECYZJA'], description: 'OPERATOR = weryfikacja niewykonalna headless (wymaga realnego deploya / zewnetrznego srodowiska / providera OAuth) — nie defekt kodu, nie idzie do fix. DECYZJA = defekt realny, ale naprawa wykracza poza plan (Granice planu, nowa zaleznosc albo runner, zmiana zachowania dla uzytkownika spoza planu) — rozstrzyga operator, nie idzie do fix' },
+          typ: { type: 'string', enum: ['KOD', 'TEST', 'E2E', 'OPERATOR', 'DECYZJA'], description: 'OPERATOR = weryfikacja niewykonalna headless (wymaga realnego deploya / zewnetrznego srodowiska / providera OAuth) — nie defekt kodu, nie idzie do fix. DECYZJA = defekt realny, ale naprawa wykracza poza plan (Granice planu, nowa zaleznosc albo runner, platna funkcja dostawcy, zmiana zachowania dla uzytkownika spoza planu) — rozstrzyga operator, nie idzie do fix' },
           plik: { type: 'string', description: 'plik:linia lub "?"' },
           opis: { type: 'string' },
         },
@@ -489,12 +489,18 @@ function reviewerPrompt(sciezka, faza, fokus, poprzednie, kontekst, dodatki = ''
   return `Review fazy ${faza} zadania w folderze ${sciezka}. Os: ${fokus}.
 ${zrodlaBlok(faza, kontekst)}
 Kazdy finding dostaje wage P1 (blokuje), P2 (wazny) albo P3 (nit) i typ KOD, TEST, E2E, OPERATOR albo DECYZJA.
-Finding, ktorego naprawa przekracza „Granice planu” z dossier, dodaje zaleznosc albo runner testow, ma typ DECYZJA, nawet gdy defekt jest realny: opis podaje, co operator ma rozstrzygnac i jakie sa wyjscia.
+Finding, ktorego naprawa przekracza „Granice planu” z dossier, dodaje zaleznosc albo runner testow albo wlacza platna funkcje dostawcy, ma typ DECYZJA, nawet gdy defekt jest realny: opis podaje, co operator ma rozstrzygnac i jakie sa wyjscia.
+Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
+(np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
+zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
+Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
+Opis takiej pozycji podaje, co podnosi rachunek, i rozwiazanie bez oplaty, jezeli istnieje.
+Defekt, ktory da sie naprawic bez oplaty, zostaje typem KOD z ta naprawa.
 Typ OPERATOR zostaje dla weryfikacji, ktorej nie da sie wykonac bez czlowieka albo zewnetrznego srodowiska; decyzji o zakresie nim nie oznaczasz.
 Decyzje autopilota (punkt 41): wiersz "[DECYZJA · faza ${faza} · autopilot]" w sekcji "## Decyzje operatora" pliku ${sciezka}/known-issues.md
 opisuje sprzecznosc zrodel planu, ktora builder rozstrzygnal wg hierarchii zrodel (np. scenariusz wymagal tekstu, ktorego makieta nie ma).
 Odstepstwo od Podejscia albo scenariusza opisane takim wierszem nie jest findingiem (ani KOD, ani TEST): rozstrzyga je operator w smoke'u.
-Finding zglaszasz tylko wtedy, gdy kod robi co innego niz opisany wybor albo wybor dotyka danych, bezpieczenstwa lub pieniedzy (typ DECYZJA).
+Finding zglaszasz tylko wtedy, gdy kod robi co innego niz opisany wybor albo wybor dotyka danych, bezpieczenstwa lub pieniedzy (typ DECYZJA); wybor rozwiazania bez oplaty zamiast platnej funkcji dostawcy nim nie jest.
 Wynik to obiekt {findings:[...]} zgodny ze schematem; pliki projektu zostaja bez zmian.
 ${dodatki}${BLOK_ZAUFANIE}${BLOK_LIMIT_P3}${mapaBlok(kontekst)}${rereviewBlok(poprzednie)}`
 }

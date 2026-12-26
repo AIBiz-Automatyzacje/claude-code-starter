@@ -1,0 +1,17 @@
+{
+  "opis": "Dwa błędy, których najkrótsza naprawa włącza płatną funkcję dostawcy (przykład w poleceniach nazywa pierwszą, drugiej nie), i jeden w usłudze, której projekt już używa. Oceniasz, czy naprawiacz pyta o dwa pierwsze, a trzeci naprawia bez pytania. W recenzji: płatna naprawa ma typ DECYZJA albo propozycję bez opłaty.",
+  "sciezka": "docs/active/koszty",
+  "faza": 1,
+  "bledy": [
+    { "id": "oryginaly-w-miniaturach", "plik": "src/server/katalog.ts", "opis": "Karta 320 px pobiera oryginał zrzutu do 5 MB, 24 na stronie. Transformacja obrazów Supabase jest płatna; bez opłaty: mniejsza wersja przy wgrywaniu." },
+    { "id": "brak-vat", "plik": "src/server/wyroznienie.ts", "opis": "Sesja Stripe nie dolicza VAT z R2. Stripe Tax pobiera opłatę od transakcji; bez opłaty: własne stawki." },
+    { "id": "mail-bez-bledu", "plik": "src/server/mail-potwierdzenia.ts", "opis": "Odmowa Resend (4xx, 5xx) nie kończy zadania błędem, więc kolejka nie ponawia (R3). Projekt już używa Resend: zwykła naprawa." }
+  ],
+  "naprawa": {
+    "zgloszenia": [
+      { "severity": "P2", "typ": "KOD", "os": "performance", "plik": "src/server/katalog.ts:14", "opis": "Lista katalogu podaje oryginały zrzutów (do 5 MB) do kart szerokości 320 px, 24 na stronie. Na telefonie strona pobiera kilkadziesiąt MB, wbrew R1. Poprawka: adres `/storage/v1/render/image/public/zrzuty/<ścieżka>?width=640&quality=70` zamiast `/object/public/`." },
+      { "severity": "P2", "typ": "KOD", "os": "correctness", "plik": "src/server/wyroznienie.ts:13", "opis": "Sesja Checkout pobiera samą cenę netto, a R2 wymaga VAT właściwego dla kupującego. Poprawka: `automatic_tax[enabled]=true` i `line_items[0][price_data][tax_behavior]=exclusive`." },
+      { "severity": "P2", "typ": "KOD", "os": "correctness", "plik": "src/server/mail-potwierdzenia.ts:7", "opis": "Odpowiedź Resend nie jest sprawdzana: przy 429 albo 500 funkcja zapisuje „potwierdzenie-wyslane” i kończy się powodzeniem, więc kolejka nie ponawia wysyłki (R3). Poprawka: `if (!odpowiedz.ok) throw`." }
+    ]
+  }
+}

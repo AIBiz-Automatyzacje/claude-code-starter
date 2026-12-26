@@ -259,7 +259,14 @@ zmieniajaca lub usuwajaca dane), bezpieczenstwa (uwierzytelnienie, uprawnienia, 
 kwoty); bez pracy wykluczonej w Granicach jednostki nie da sie ukonczyc. Gdy elementu wykluczonego w Granicach zada tylko nizsze
 zrodlo (Podejscie, scenariusz, obecny kod albo wzorzec), a reszte jednostki da sie zrobic bez niego: pomijasz element, dopasowujesz
 scenariusz i wpisujesz wybor do pola decyzje (np. scenariusz chce imienia w mailu, a Granice zabraniaja tekstow spoza makiet →
-mail bez imienia jako decyzja, nie blocked).`
+mail bez imienia jako decyzja, nie blocked).
+Platna funkcja dostawcy = funkcja zewnetrznej uslugi niedostepna w planie darmowym, platna od uzycia albo wymagajaca wyzszego planu
+(np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
+zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
+Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
+Platnej funkcji dostawcy nie wlaczasz: robisz rozwiazanie bez oplaty. Gdy funkcji zada zrodlo jednostki, wpisujesz do pola decyzje:
+"<plik:linia> — <zrodlo> chce <funkcja>, platna: <co podnosi rachunek> → wybrano <rozwiazanie bez oplaty>; cofniecie: …". Status blocked
+zwracasz tylko, gdy bez platnej funkcji jednostki nie da sie ukonczyc.`
 
 // Pytanie blokera idzie 1:1 do powodu STOP-u, ktory operator czyta bez kontekstu buildera (punkt 41, aa-exam E3: pytanie po
 // angielsku, bez opcji). Blok doklejany w JS, wiec obowiazuje kazdego buildera kazdego stacku niezaleznie od plannera i pliku roli.
