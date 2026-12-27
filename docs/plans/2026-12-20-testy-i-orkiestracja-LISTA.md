@@ -133,4 +133,4 @@ PR #27 naprawia losowo padający test szablonu na Windows.
   `node .claude/scripts/bramki/akceptacja.mjs zatwierdz --plan docs/plans/<plik>.md --komenda "<komenda zestawu>"`.
   Claude tej komendy nie uruchomi (ani `zdejmij`). Stan pokazuje `akceptacja.mjs status`.
 - Baza tymczasowa dla builderów danych wymaga paczki `@electric-sql/pglite` w `devDependencies` projektu. Bez niej
-  builder zgłasza brak bazy.
+  builder zgłasza brak bazy. Brak paczki pokazuje doctor („próba migracji”), a `/sync-template` proponuje jej dodanie.

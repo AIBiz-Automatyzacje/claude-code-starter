@@ -18,7 +18,7 @@ Operator kazał pracować bez pytań → niczego nie dodajesz i nie zapisujesz o
 ## Zasady dodawania
 
 1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
-2. Kolejność: martwy kod, rozmiar strony, testy w CI, ochrona gałęzi. Następną zaczynasz po zamknięciu poprzedniej.
+2. Kolejność: martwy kod, rozmiar strony, próba migracji, testy w CI, ochrona gałęzi. Następną zaczynasz po zamknięciu poprzedniej.
 3. Ustawienia dopasowujesz w pliku próbnym obok `package.json` pakietu i dopiero gotowe przenosisz pod docelową nazwę. Pliku o docelowej nazwie hook `blokady-bramek` nie pozwoli ci już zmienić ani usunąć.
 4. Komenda z pola `naprawa` kończy się na `cp <wzór> <cel>`: uruchom ją z plikiem próbnym zamiast `<cel>`. Komenda bez `cp` znaczy, że projekt ma już swoje ustawienia: instalujesz paczkę, uruchamiasz narzędzie bez opcji `--config` i ustawień nie zmieniasz.
 5. Kontrola działa, gdy są spełnione trzy warunki: narzędzie dało poprawny przebieg na docelowym pliku, `node_modules/.bin/<narzędzie>` istnieje w tym samym pakiecie co ustawienia (bez tego bramki autopilota go nie widzą; w workspaces instalacja bywa przeniesiona do korzenia, wtedy zasada 7) i `brakujace-kontrole.mjs . --propozycje` nie wypisuje już tej kontroli dla tego pakietu. Drugi warunek sprawdź zaraz po instalacji, przed utworzeniem docelowego pliku. Kolejny pakiet z tym samym brakiem robisz tak samo.
@@ -43,6 +43,19 @@ Plik próbny: `rozmiar-probny.json` (gdy cel w komendzie ma końcówkę `.mjs`: 
 3. Ustaw limit na największy zmierzony rozmiar plus około 10%, zaokrąglony w górę do pełnych 10 kB. Wzór z końcówką `.mjs` ma dwa limity, na stronę i na całość: ustaw ten, którego używa pomiar.
 4. Uruchom pomiar jeszcze raz (kod 0, każda pozycja `passed: true`), przenieś plik pod docelową nazwę i uruchom bez `--config`.
 5. Podaj dzisiejszy rozmiar i limit, np. „strona ma 226 kB, kontrola zatrzyma zmianę, po której przekroczy 250 kB”. Gdy pomiar jest jedną sumą, a nie listą stron, pisz „cały kod aplikacji” zamiast „strona”.
+
+## Próba migracji
+
+To sama paczka, bez pliku ustawień i bez narzędzia w `node_modules/.bin`, więc zasady 3 i 4 oraz drugi warunek zasady 5 jej nie dotyczą.
+
+1. Uruchom komendę z pola `naprawa` (do przecinka) w korzeniu projektu.
+2. Uruchom `node .claude/scripts/baza/baza-testowa.mjs`. Skrypt wgrywa wszystkie migracje do pustej bazy w pamięci; prawdziwej bazy nie dotyka. `status: ok` = działa, podaj operatorowi liczbę z `migracje.zastosowane`.
+3. `status: porazka` → paczka zostaje, migracji nie zmieniasz. Podaj operatorowi plik i komunikat z `migracje.blad`: migracja używa czegoś, czego baza w pamięci nie ma, albo nie działa na pustej bazie.
+4. Pole `naprawa` mówi o `ignoreDependencies` → kontrola martwego kodu uzna paczkę za zbędną, bo używa jej tylko skrypt w `.claude/`. Istniejących ustawień knipa hook nie pozwoli ci zmienić, więc podaj operatorowi tę komendę do uruchomienia w terminalu projektu (inny plik niż `knip.json` → powiedz, co i gdzie dopisać):
+
+   ```bash
+   node -e "const f=require('fs'),k=JSON.parse(f.readFileSync('knip.json','utf8'));k.ignoreDependencies=[...new Set([...(k.ignoreDependencies??[]),'@electric-sql/pglite'])];f.writeFileSync('knip.json',JSON.stringify(k,null,2)+'\n')"
+   ```
 
 ## Testy w CI
 

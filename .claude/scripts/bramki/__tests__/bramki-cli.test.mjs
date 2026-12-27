@@ -201,7 +201,7 @@ test('--stryker-pliki: wynik tylko z bramka stryker dla plikow jednostki; bez na
     assert.deepEqual(Object.keys(wynik), ['stryker'])
     assert.equal(wynik.stryker.status, 'ok')
     assert.equal(typeof wynik.stryker.sekundy, 'number')
-    assert.equal(readFileSync(join(repo, 'node_modules', '.bin', 'stryker.argumenty'), 'utf8').trim(), 'run --mutate src/json.ts:1-7 --reporters json')
+    assert.equal(readFileSync(join(repo, 'node_modules', '.bin', 'stryker.argumenty'), 'utf8').trim(), 'run --mutate src/json.ts:1-7 --reporters json --dryRunTimeoutMinutes 5')
     assert.equal(cli(['--stryker-pliki', 'src/json.ts', '--projekt', repo]).kod, 2)
     assert.equal(cli(['--stryker-pliki', ' , ', '--baza', baza, '--projekt', repo]).kod, 2)
   } finally {

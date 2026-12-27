@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 import { commit, FIXTURES, noweRepo, usun, zapisz } from '../../bramki/__tests__/repo-testowe.mjs'
 import { wariantMa } from '../../bramki/narzedzia.mjs'
-import { doZaproponowania, kontrolaMartwegoKodu, kontrolaRozmiaru, kontrolaTestowCi, typowyCzas, wierszeKontroli } from '../brakujace-kontrole.mjs'
+import { doZaproponowania, kontrolaMartwegoKodu, kontrolaMigracji, kontrolaRozmiaru, kontrolaTestowCi, typowyCzas, wierszeKontroli } from '../brakujace-kontrole.mjs'
 
 const SKRYPT = resolve(FIXTURES, '..', '..', '..', 'doctor', 'brakujace-kontrole.mjs')
 const BEZ_BUDZETU = !wariantMa('sizeLimit') && 'wariant szablonu bez limitu rozmiaru strony'
@@ -55,6 +55,20 @@ test('rozmiar strony: tylko pakiet ze strona; Next.js dostaje wlasny wzor', { sk
   const naprawa = (/** @type {Record<string, string>} */ zaleznosci) => wProjekcie({ 'package.json': pakiet(zaleznosci) }, kontrolaRozmiaru)?.naprawa ?? ''
   assert.match(naprawa({ 'react-dom': '19.0.0', next: '16.5.3' }), /^npm install -D -E @size-limit\/file@\S+ size-limit@\S+ && cp \.claude\/templates\/bramki\/size-limit\.next\.mjs \.size-limit\.mjs, potem ustaw limit/)
   assert.match(naprawa({ 'react-dom': '19.0.0' }), / && cp \.claude\/templates\/bramki\/\.size-limit\.json \.size-limit\.json, /)
+})
+
+// Vibersi 2026-12-27: 5 jednostek z migracjami nie sprawdzilo ich na zadnej bazie, a doctor nie mowil, ze brakuje paczki.
+test('proba migracji: brak paczki przy migracjach Supabase daje komende z wersja; bez migracji nie dotyczy; odmowa wycisza pytanie', () => {
+  const migracja = { 'supabase/migrations/1.sql': 'select 1;', 'package.json': pakiet({}), 'pnpm-lock.yaml': '' }
+  const brak = wProjekcie(migracja, kontrolaMigracji)
+  assert.deepEqual([brak?.stan, brak?.naprawa.replace(/\d+\.\d+\.\d+$/, 'X')], ['brak', 'pnpm add -D -E @electric-sql/pglite@X'])
+  assert.equal(wProjekcie({ 'package.json': pakiet({}), 'supabase/config.toml': '' }, kontrolaMigracji), null)
+  assert.equal(wProjekcie({ ...migracja, 'package.json': pakiet({ '@electric-sql/pglite': '0.6.4' }) }, kontrolaMigracji)?.stan, 'niesprawdzone', 'wpisana, niezainstalowana')
+  assert.equal(wProjekcie({ 'supabase/migrations/1.sql': '', 'frontend/package.json': pakiet({}) }, kontrolaMigracji)?.stan, 'niesprawdzone', 'instalacja zalozylaby nowy package.json w korzeniu')
+  assert.match(wProjekcie({ ...migracja, 'knip.json': '{}' }, kontrolaMigracji)?.naprawa ?? '', /, potem dopisz "@electric-sql\/pglite" do ignoreDependencies w knip\.json$/)
+  const paczka = 'node_modules/@electric-sql/pglite'
+  assert.equal(wProjekcie({ ...migracja, [`${paczka}/package.json`]: '{"main":"i.js"}', [`${paczka}/i.js`]: '' }, kontrolaMigracji)?.stan, 'jest')
+  wProjekcie({ ...migracja, '.claude/projekt.json': '{"kontrolaMigracji":"nie"}' }, (repo) => assert.equal(doZaproponowania(repo, kontrolaMigracji(repo)), false))
 })
 
 test('do zaproponowania: kazdy brak z wlasnym kluczem odmowy; odmowa jednego nie wycisza innych; testy bez podzialu to nie propozycja', () => {

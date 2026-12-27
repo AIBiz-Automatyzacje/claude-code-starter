@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
+import { KATALOG_MIGRACJI, maPaczke, PACZKA as PACZKA_BAZY, WERSJA_PACZKI as WERSJA_BAZY } from '../baza/baza-testowa.mjs'
 import { PLIKOW_NA_CZESC } from '../bramki/ci.mjs'
 import { git } from '../bramki/diff.mjs'
 import { KONFIGURACJE, LISTA_WARIANTU, packageJson, PACZKI, wariantMa } from '../bramki/narzedzia.mjs'
@@ -61,6 +62,15 @@ function maKonfiguracje(projekt, katalog, klucz) {
   return KONFIGURACJE[klucz].some((p) => existsSync(join(projekt, katalog, p))) || PACZKI[klucz] in packageJson(join(projekt, katalog))
 }
 
+/** @param {string} projekt @param {string} katalog pakiet, do ktorego trafia paczka @returns {string} polecenie menedzera projektu bez nazw paczek */
+function dodaniePaczki(projekt, katalog) {
+  const maBlokade = (/** @type {string} */ plik) => existsSync(join(projekt, katalog, plik)) || existsSync(join(projekt, plik))
+  // W korzeniu workspaces pnpm i yarn chca potwierdzenia, ze paczka ma trafic wlasnie tam.
+  const pnpm = `pnpm add -D -E${katalog === '.' && existsSync(join(projekt, 'pnpm-workspace.yaml')) ? ' -w' : ''}`
+  const yarn = `yarn add -D -E${'workspaces' in packageJson(join(projekt, katalog)) ? ' -W' : ''}`
+  return maBlokade('pnpm-lock.yaml') ? pnpm : maBlokade('yarn.lock') ? yarn : maBlokade('bun.lock') ? 'bun add -d -E' : 'npm install -D -E'
+}
+
 /**
  * Komenda, ktora instaluje paczki w wersjach z szablonu i kopiuje wzor konfiguracji. Kopia na koncu: po nieudanej instalacji nie zostaje
  * nowy plik, ktorego hook blokady-bramek nie pozwoli juz usunac.
@@ -71,13 +81,8 @@ function instalacja(projekt, katalog, klucz, { wzor, cel }) {
   const wersje = packageJson(dirname(LISTA_WARIANTU)).devDependencies
   const paczki = Object.entries(typeof wersje === 'object' && wersje !== null ? wersje : {})
     .filter(([n]) => n === PACZKI[klucz] || n.startsWith(`@${PACZKI[klucz]}/`)).map(([n, v]) => `${n}@${v}`)
-  const maBlokade = (/** @type {string} */ plik) => existsSync(join(projekt, katalog, plik)) || existsSync(join(projekt, plik))
-  // W korzeniu workspaces pnpm i yarn chca potwierdzenia, ze paczka ma trafic wlasnie tam.
-  const pnpm = `pnpm add -D -E${katalog === '.' && existsSync(join(projekt, 'pnpm-workspace.yaml')) ? ' -w' : ''}`
-  const yarn = `yarn add -D -E${'workspaces' in packageJson(join(projekt, katalog)) ? ' -W' : ''}`
-  const menedzer = maBlokade('pnpm-lock.yaml') ? pnpm : maBlokade('yarn.lock') ? yarn : maBlokade('bun.lock') ? 'bun add -d -E' : 'npm install -D -E'
   const kopia = maKonfiguracje(projekt, katalog, klucz) ? [] : [`cp ${katalog === '.' ? '' : '../'.repeat(katalog.split('/').length)}${SZABLON}/${wzor} ${cel}`]
-  return [...(katalog === '.' ? [] : [`cd ${katalog}`]), `${menedzer} ${paczki.join(' ')}`, ...kopia].join(' && ')
+  return [...(katalog === '.' ? [] : [`cd ${katalog}`]), `${dodaniePaczki(projekt, katalog)} ${paczki.join(' ')}`, ...kopia].join(' && ')
 }
 
 /**
@@ -127,6 +132,30 @@ export function kontrolaRozmiaru(projekt) {
     szczegol: `nikt nie zatrzyma zmiany, po której strona ładuje się dłużej (${PACZKI.sizeLimit})`,
     naprawa: brak ? `${instalacja(projekt, brak, 'sizeLimit', wzor)}, potem ustaw limit tuż nad obecnym rozmiarem` : '—',
     klucz: 'kontrolaRozmiaru',
+  }
+}
+
+/**
+ * Baza w pamieci, na ktorej builder sprawdza migracje, gdy lokalny Supabase nie dziala. Vibersi 27.12: 5 jednostek z migracjami bez zadnej bazy,
+ * bo paczki nie bylo, a doctor o tym nie mowil. Czy lokalny Supabase akurat dziala, doctor nie rozstrzyga: przy autopilocie bywa wylaczony.
+ * @param {string} projekt @returns {Kontrola | null}
+ */
+export function kontrolaMigracji(projekt) {
+  const katalog = join(projekt, KATALOG_MIGRACJI)
+  if (!existsSync(katalog) || !readdirSync(katalog).some((p) => p.endsWith('.sql'))) return null
+  const nazwa = 'próba migracji'
+  if (!existsSync(join(projekt, 'package.json'))) return niesprawdzona(nazwa, 'package.json nie jest w korzeniu projektu')
+  if (uszkodzonyManifest(projekt) === 'package.json') return niesprawdzona(nazwa, 'uszkodzony package.json')
+  // Swiezy klon bez node_modules: paczka jest wybrana, brakuje tylko instalacji zaleznosci.
+  if (zaleznosci(projekt, '.').has(PACZKA_BAZY) && !maPaczke(projekt)) return niesprawdzona(nazwa, `${PACZKA_BAZY} jest w package.json, ale nie jest zainstalowana`)
+  const knip = KONFIGURACJE.knip.find((p) => existsSync(join(projekt, p)))
+  const wyjatek = knip && !readFileSync(join(projekt, knip), 'utf8').includes(PACZKA_BAZY) ? `, potem dopisz "${PACZKA_BAZY}" do ignoreDependencies w ${knip}` : ''
+  return {
+    nazwa,
+    stan: maPaczke(projekt) ? 'jest' : 'brak',
+    szczegol: `bez uruchomionego lokalnego Supabase autopilot nie sprawdzi migracji i uprawnień na żadnej bazie (${PACZKA_BAZY})`,
+    naprawa: `${dodaniePaczki(projekt, '.')} ${PACZKA_BAZY}@${WERSJA_BAZY}${wyjatek}`,
+    klucz: 'kontrolaMigracji',
   }
 }
 
@@ -260,7 +289,7 @@ export function wierszeKontroli(lista) {
 /** @param {string} projekt @returns {Promise<Wiersz[]>} */
 export async function brakujaceKontrole(projekt) {
   const [ochrona, czas] = await Promise.all([kontrolaOchrony(projekt), kontrolaCzasuCi(projekt)])
-  return wierszeKontroli([kontrolaMartwegoKodu(projekt), kontrolaRozmiaru(projekt), kontrolaTestowCi(projekt), ochrona, czas])
+  return wierszeKontroli([kontrolaMartwegoKodu(projekt), kontrolaRozmiaru(projekt), kontrolaMigracji(projekt), kontrolaTestowCi(projekt), ochrona, czas])
 }
 
 /**
@@ -274,7 +303,7 @@ export function doZaproponowania(projekt, kontrola) {
 
 /** @param {string} projekt @returns {Promise<string[][]>} */
 async function propozycje(projekt) {
-  const lista = [kontrolaMartwegoKodu(projekt), kontrolaRozmiaru(projekt), kontrolaTestowCi(projekt), await kontrolaOchrony(projekt)]
+  const lista = [kontrolaMartwegoKodu(projekt), kontrolaRozmiaru(projekt), kontrolaMigracji(projekt), kontrolaTestowCi(projekt), await kontrolaOchrony(projekt)]
   return lista.flatMap((k) => (k && doZaproponowania(projekt, k) ? [[k.nazwa, k.szczegol, k.naprawa, k.klucz ?? '']] : []))
 }
 

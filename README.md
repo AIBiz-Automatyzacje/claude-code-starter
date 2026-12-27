@@ -142,8 +142,15 @@ autopilota, **UWAGA** nie blokuje.
 Każda faza kończy się skryptem bramek zamiast agenta, który „gra lintera”: tsc, ESLint, knip, size-limit, niezmienność
 migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie, kopie funkcji i Stryker na zmienionych liniach.
 Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainstalujesz. Czego brakuje, mówi doctor (wiersze
-„brak kontroli” z komendą naprawy: martwy kod, rozmiar strony, ochrona `main`, testy i czas CI), a po zadaniu sekcja
+„brak kontroli” z komendą naprawy: martwy kod, rozmiar strony, próba migracji Supabase, ochrona `main`, testy i czas CI), a po zadaniu sekcja
 podsumowania „Kontrole, które nie działały”. `/sync-template` proponuje ich dodanie przy każdej aktualizacji.
+
+Pierwszy bieg testów w Strykerze ma limit 10 minut (domyślnie Stryker daje 5, za mało na duży zestaw). Inny limit ustawisz w
+`stryker.config.json`, kluczem `dryRunTimeoutMinutes` (przy ustawieniach w pliku `.mjs` albo `.js` musisz go wpisać sam). Cały
+Stryker ma najwyżej 15 minut na fazę, a przy pojedynczej jednostce 7, z tego 5 na pierwszy bieg.
+
+Próba migracji: gdy lokalny Supabase nie działa, autopilot sprawdza migracje i uprawnienia na bazie w pamięci. Potrzebuje do tego
+paczki `@electric-sql/pglite`. Sam sprawdzisz tak: `node .claude/scripts/baza/baza-testowa.mjs`.
 
 Bramka `kopie` nie wymaga instalacji. Szuka funkcji, która ma w projekcie drugą o tej samej treści, i na razie tylko
 ostrzega: trafienia są w dzienniku zadania. Listę kopii w całym projekcie pokaże `node .claude/scripts/bramki/kopie.mjs`.
@@ -189,9 +196,10 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
   `/dev-pr` wypisuje commity z kodem bez tej linii albo z „nie” w opisie PR i w raporcie (skrypt `.claude/scripts/pr/niesprawdzone.mjs`).
 - **Porządki na końcu zadania**: przed końcowymi testami autopilot usuwa martwy kod i kopie, które dołożyło to zadanie (z kontroli
   `knip` i `kopie` oraz z drobnych uwag recenzentów, najwyżej 10 pozycji). Każda zmiana to osobny commit, a osobny agent
-  sprawdza, czy usunięty kod nie był potrzebny. Zmiana bez potwierdzenia jest cofana, a gdy końcowe testy padną, cofane są wszystkie
-  porządki. Co zniknęło, co zostało i dlaczego, mówi sekcja „Porządki” w podsumowaniu zadania.
-- **Testy niestabilne**: test, który w autopilocie padł w pełnym zestawie i przeszedł w izolacji, trafia do telemetrii.
+  sprawdza, czy usunięty kod nie był potrzebny. Zmiana bez potwierdzenia jest cofana, a gdy końcowe testy padną także w powtórce, cofane są
+  wszystkie porządki. Test, który padł tylko losowo, niczego nie cofa. Co zniknęło, co zostało i dlaczego, mówi sekcja „Porządki” w podsumowaniu zadania.
+- **Testy niestabilne**: test, który w autopilocie padł w pełnym zestawie, a w powtórce przeszedł, trafia do telemetrii i do sekcji
+  „Niestabilne testy” w podsumowaniu zadania.
   Gdy ten sam plik zrobi tak w dwóch różnych runach, podsumowanie zadania i następne kroki podają go do naprawy przyczyny.
   Lista z całej historii projektu: `node .claude/scripts/telemetria/niestabilne.mjs`.
 
