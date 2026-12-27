@@ -1,8 +1,8 @@
 # Sprawdzanie poprawek szablonu po prawdziwym zadaniu
 
 Do każdej poprawki są tu dwa pytania: **czy krok się wykonał** i **czy daje to, czego oczekiwaliśmy**. Opis samych zmian jest
-w `2026-12-20-testy-i-orkiestracja-LISTA.md`. Stan na 26.12.2026: poprawki do PR #20 przeszły prawdziwe zadania, poprawki
-z PR #21–#32 jeszcze żadnego.
+w `2026-12-20-testy-i-orkiestracja-LISTA.md`. Stan na 27.12.2026: pierwsze zadanie na szablonie z PR #34
+(Vibersi, „poprawki po audytach”) przeszło autopilota. Części D i E czekają na smoke i PR tego zadania.
 
 ## Jak sprawdzić
 
@@ -43,22 +43,28 @@ a nie że wersja jest starsza.
   gdy jest co pokazać.
 - Gdy autopilot się zatrzymał i ruszył nowym przebiegiem, sekcje „Test przed poprawką”, „Kontrole, które nie działały”
   i „Niestabilne testy” obejmują tylko fazy z ostatniego przebiegu. Pełne liczby są wtedy w raporcie telemetrii.
+- **Czasy agentów w telemetrii są dziś błędne.** Każdy agent dostaje godzinę startu całego przebiegu, bo skrypt
+  (`.claude/scripts/telemetria/transkrypt.mjs`) bierze znacznik z pierwszego wpisu, a nowsze wersje Claude Code wpisują tam
+  prośbę operatora. Do czasu naprawy nie używaj z raportu: 10a („równolegle”, „budowanie p50”), 10c („doręczone”), 10i („czas”)
+  i sekund agentów. Prawdziwe czasy ma plik przebiegu Claude Code, pola `startedAt` i `durationMs`. Liczby E3 (22.12) są
+  poprawne. Błąd dotyczy zadań Vibersi z 19–20.12, E5 z 25.12 i częściowo faktur z 23.12.
 - Liczby z sekcji „przepuszczone do bota” mają sens dopiero po `/dev-pr` z botem.
 
-## Punkt odniesienia: trzy zadania sprzed paczek
+## Punkt odniesienia: trzy zadania sprzed paczek i pierwsze po nich
 
-Dashboard Akademii, policzone z gita i raportów recenzji. E3 budował szablon z PR #17, faktury i E5 szablon z PR #20.
+Policzone z gita i raportów recenzji. Trzy pierwsze to dashboard Akademii: E3 budował szablon z PR #17, faktury i E5 szablon
+z PR #20. Czwarte to Vibersi na szablonie z PR #34: dużo małych poprawek, więc czasu na 1000 linii nie porównuj wprost.
 
-| Miara | E3 (22.12) | Faktury (23.12) | E5 (25.12) |
-|---|---|---|---|
-| Fazy | 5 | 6 | 6 |
-| Dodane linie: kod / testy | 4,3 tys. / 7,8 tys. | 7,7 tys. / 13,6 tys. | 13,2 tys. / 20,9 tys. |
-| Linie testów na 1000 linii kodu | 1802 | 1770 | 1585 |
-| Uwagi P1 / P2 | 3 / 30 | 1 / 42 | 1 / 54 |
-| Uwagi P1 i P2 na 1000 linii kodu i testów | 2,7 | 2,0 | 1,6 |
-| W tym od recenzenta testów | 17 z 33 (52%) | 24 z 43 (56%) | 22 z 55 (40%) |
-| Uwagi P3 na liście znanych problemów | 34 | 55 | 73 |
-| Czas na 1000 linii kodu i testów | ok. 20 min | ok. 21 min | ok. 16 min (z historii gita, bez odliczania przerw) |
+| Miara | E3 (22.12) | Faktury (23.12) | E5 (25.12) | Vibersi, poprawki po audytach (27.12) |
+|---|---|---|---|---|
+| Fazy | 5 | 6 | 6 | 6 |
+| Dodane linie: kod / testy | 4,3 tys. / 7,8 tys. | 7,7 tys. / 13,6 tys. | 13,2 tys. / 20,9 tys. | 3,0 tys. / 4,6 tys. |
+| Linie testów na 1000 linii kodu | 1802 | 1770 | 1585 | ok. 1520 |
+| Uwagi P1 / P2 | 3 / 30 | 1 / 42 | 1 / 54 | 1 / 22 |
+| Uwagi P1 i P2 na 1000 linii kodu i testów | 2,7 | 2,0 | 1,6 | 3,0 |
+| W tym od recenzenta testów | 17 z 33 (52%) | 24 z 43 (56%) | 22 z 55 (40%) | 7 z 23 (30%) |
+| Uwagi P3 na liście znanych problemów | 34 | 55 | 73 | 43 otwarte, z tego ok. 14 o kodzie sprzed zadania |
+| Czas na 1000 linii kodu i testów | ok. 20 min | ok. 21 min | ok. 16 min (z historii gita, bez odliczania przerw) | ok. 44 min |
 
 Linie testów na 1000 linii kodu policzysz tak (`<od>` to commit „inicjalizacja planu”, `<do>` to commit „archiwum”):
 
@@ -79,10 +85,10 @@ bo raport przelicza stare przebiegi na nowy cennik.
 | PR | Poprawka | Czy działa: co zrobić i co zobaczysz | Czy daje efekt: było → oczekiwane | Stan |
 |---|---|---|---|---|
 | #20 | Wersja Claude Code w doctorze | `bash .claude/scripts/doctor/doctor.sh`: wiersz „Claude Code” z numerem wersji | Nie dotyczy, to ostrzeżenie | niesprawdzone |
-| #31 | Doctor pokazuje brakujące kontrole | Ta sama komenda: wiersze „brak kontroli: …” z komendą naprawy | Braki: dashboard 5, Vibersi 3, Exam Platform 4 → mniej po każdej naprawie. Porównuj tylko, gdy w wierszu „kontrole jakości” nie ma „nie sprawdzono” | sprawdzone na kopiach projektów |
+| #31 | Doctor pokazuje brakujące kontrole | Ta sama komenda: wiersze „brak kontroli: …” z komendą naprawy | Braki: dashboard 5, Vibersi 3, Exam Platform 4 → mniej po każdej naprawie. Porównuj tylko, gdy w wierszu „kontrole jakości” nie ma „nie sprawdzono” | działa: Vibersi ma dziś martwy kod, rozmiar strony i testy w CI, braków nie widać (ochrony `main` nie sprawdzono) |
 | #26 | Limit 360 linii nie obejmuje testów | Doctor: wiersz „bramki domknięcia” ma stan OK. Przy uwadze o limicie 360 linii popraw blok TESTY w `eslint.config`. Przy innej uwadze albo „nie dotyczy” sprawdź ten blok ręcznie, bo doctor o limicie wtedy nie mówi | Nie dotyczy, to warunek dla paczki 3 | niesprawdzone |
-| #24 | Opis projektu dla recenzentów | `node -e "import('./.claude/scripts/dossier/profil.mjs').then((m) => console.log(m.profilStacku('.')))"` wypisuje paczki | Dashboard: „brak package.json” → paczki z `frontend` i `backend`, jeśli mają `package.json` | niesprawdzone |
-| #30 | Kontrola „kopie” | Komenda pod tabelą podaje liczbę grup. Widzi JavaScript i TypeScript, nie widzi Pythona ani SQL | Grupy w kodzie / tylko w testach: Vibersi 16 / 80, dashboard 8 / 30 → nie rosną | sprawdzone na dwóch projektach, bez autopilota |
+| #24 | Opis projektu dla recenzentów | `node -e "import('./.claude/scripts/dossier/profil.mjs').then((m) => console.log(m.profilStacku('.')))"` wypisuje paczki | Dashboard: „brak package.json” → paczki z `frontend` i `backend`, jeśli mają `package.json` | działa w Vibersi, w dashboardzie niesprawdzone |
+| #30 | Kontrola „kopie” | Komenda pod tabelą podaje liczbę grup. Widzi JavaScript i TypeScript, nie widzi Pythona ani SQL | Grupy w kodzie / tylko w testach: Vibersi 16 / 80, dashboard 8 / 30 → nie rosną | działa: Vibersi po zadaniu 16 / 79, nie rośnie |
 | #31 | Kontrola typów naprawdę sprawdza pliki | `node .claude/scripts/bramki/bramki.mjs --baza <commit sprzed zmiany w kodzie klienta> --bez-strykera`: `typecheck` ma `ok` i trwa kilka sekund | Dashboard: zielono w 0,2 s bez sprawdzenia pliku → ok. 8 s | sprawdzone na kopii dashboardu |
 
 Liczba kopii, bez czytania całej listy:
@@ -95,7 +101,7 @@ node .claude/scripts/bramki/kopie.mjs | node -e "const g=JSON.parse(require('fs'
 
 | PR | Poprawka | Czy działa: gdzie to widać | Czy daje efekt: było → oczekiwane | Stan |
 |---|---|---|---|---|
-| #25 | Kwota przy płatnej usłudze | Linia `Koszt:` z kwotą, linkiem i datą w `docs/operator/<zadanie>-przygotowanie.md` | W dashboardzie nie ma dziś ani jednej takiej linii → jest przy każdej usłudze z płatnym planem. Efekt mały: kwoty bywały podawane już wcześniej | niesprawdzone |
+| #25 | Kwota przy płatnej usłudze | Linia `Koszt:` z kwotą, linkiem i datą w `docs/operator/<zadanie>-przygotowanie.md` | W dashboardzie nie ma dziś ani jednej takiej linii → jest przy każdej usłudze z płatnym planem. Efekt mały: kwoty bywały podawane już wcześniej | działa: dwie linie z kwotą, linkiem i datą (Vibersi, 27.12) |
 | #25 | Pytanie przed płatną funkcją | `/dev-plan` pyta, zanim wpisze ją do planu. W trakcie zadania sprawa trafia do „Decyzje operatora” w `known-issues.md` | Vibersi: raz włączona bez pytania; w próbie 2 z 2 napraw → 0 z 2. Oczekiwane: 0 włączonych bez Twojej zgody | niesprawdzone |
 | #25 | Próg powrotu | Sprawa odłożona z powodu małej liczby danych ma w `docs/operator/odlozone.md` etykietę `[etap: próg …]` i miejsce, gdzie sprawdzić liczbę | 0 takich spraw → `/dev-prep` i `/dev-plan` nie pytają o nie przed progiem | niesprawdzone |
 | #31 | Pytanie o kontrolę martwego kodu | `/dev-plan` pyta raz w projekcie bez `knip`. Odmowa: `"kontrolaMartwegoKodu": "nie"` w `.claude/projekt.json` | Zadania szły bez tej kontroli po cichu → świadoma decyzja, jedno pytanie na projekt | niesprawdzone |
@@ -107,26 +113,26 @@ Podsumowanie zadania to `docs/completed/<zadanie>/<zadanie>-podsumowanie.md`. �
 
 | PR | Poprawka | Czy działa: gdzie to widać | Czy daje efekt: było → oczekiwane | Stan |
 |---|---|---|---|---|
-| #14 | Fale budowania | Raport, 10a: „równolegle N z M faz” | 4 z 99 faz wielojednostkowych → większość. E3: 4 z 5, zysk ok. 14 min z 91 | działa |
-| #19 | Kolizja pliku w fali | Raport, 10a: „jednostki ponowione po kolizji plików” | Kolizja zatrzymywała zadanie → faza idzie dalej. Zero znaczy tylko, że kolizji nie było | nieodczytane (faktury i E5 już ją miały) |
-| #16 | Testy dopisuje builder | Raport, 10b: „testy dopisane przez builderów” | Uwagi P1/P2 o testach na fazę: 4,1 → mniej. E3: 3,4, faktury 4,0, E5 3,7 | działa częściowo: dashboard nie ma Strykera |
-| #16 | Notatki między jednostkami | Raport, 10c: „notatki doręczone N z M”. Niedoręczona wraca do recenzenta, więc nie ginie | 63 uwagi szły do recenzenta zamiast do kolejnej jednostki → prawie wszystkie doręczone. E3: 34 z 34 | działa |
-| #16 | Baza tymczasowa | Raport, 10d: jednostki z bazą lokalną, tymczasową i bez bazy. Potrzebny lokalny Supabase albo paczka PGlite | 24 uwagi o braku bazy na 11 faz → „bez bazy 0”. Samej liczby uwag nie porównuj, bo teraz powstaje najwyżej jedna na fazę | niesprawdzone: sprawdź w Vibersi |
-| #16 | Testy akceptacyjne | Raport, 10e. Potrzebny zestaw zatwierdzony przez Ciebie w terminalu | Brak liczby sprzed zmiany, to nowa kontrola | nieużyte w 3 zadaniach |
-| #17 | Naprawiacz poprawia też opisy i stare nazwy | Raport, 10g | Pozycje K-4 i K-5 na fazę: 1,9 → mniej. E3: 1,0 | działa |
+| #14 | Fale budowania | Raport, 10a: „równolegle N z M faz” | 4 z 99 faz wielojednostkowych → większość. E3: 4 z 5, zysk ok. 14 min z 91 | działa: Vibersi 4 z 6 faz, najwyżej 3 jednostki naraz, zysk ok. 30 min ze 158 (z pliku przebiegu, nie z raportu) |
+| #19 | Kolizja pliku w fali | Raport, 10a: „jednostki ponowione po kolizji plików” | Kolizja zatrzymywała zadanie → faza idzie dalej. Zero znaczy tylko, że kolizji nie było | 0 kolizji w Vibersi, więc samo ponowienie nadal niesprawdzone |
+| #16 | Testy dopisuje builder | Raport, 10b: „testy dopisane przez builderów” | Uwagi P1/P2 o testach na fazę: 4,1 → mniej. E3: 3,4, faktury 4,0, E5 3,7 | działa: Vibersi 81 testów od builderów, uwagi o testach 1,2 na fazę. Stryker padł w domknięciu 3 z 6 faz |
+| #16 | Notatki między jednostkami | Raport, 10c: „notatki doręczone N z M”. Niedoręczona wraca do recenzenta, więc nie ginie | 63 uwagi szły do recenzenta zamiast do kolejnej jednostki → prawie wszystkie doręczone. E3: 34 z 34 | działa: Vibersi 24 z 24 według logu (raport podaje błędnie 0) |
+| #16 | Baza tymczasowa | Raport, 10d: jednostki z bazą lokalną, tymczasową i bez bazy. Potrzebny lokalny Supabase albo paczka PGlite | 24 uwagi o braku bazy na 11 faz → „bez bazy 0”. Samej liczby uwag nie porównuj, bo teraz powstaje najwyżej jedna na fazę | nie działa w Vibersi: 5 jednostek bez bazy, bo projekt nie ma paczki `@electric-sql/pglite`, a doctor o tym nie mówi |
+| #16 | Testy akceptacyjne | Raport, 10e. Potrzebny zestaw zatwierdzony przez Ciebie w terminalu | Brak liczby sprzed zmiany, to nowa kontrola | nieużyte w 4 zadaniach |
+| #17 | Naprawiacz poprawia też opisy i stare nazwy | Raport, 10g | Pozycje K-4 i K-5 na fazę: 1,9 → mniej. E3: 1,0 | działa: Vibersi 0,8 na fazę |
 | #20 | Długie komendy jednym wywołaniem | Osobnego śladu nie ma. Pośrednio: raport, sekcja 5, zatrzymania z powodu braku odpowiedzi | Brak liczby sprzed zmiany | słabo mierzalne |
-| #20 | Koszt według modelu i nowego cennika | Raport, nagłówek sekcji 1: „cache read 0,05” | Koszty zawyżone o 20–35% → według aktualnego cennika | niesprawdzone |
-| #21 | Reguły z przeoczeń bota | `grep -rhoE "\(regula [a-z-]+\)" docs/completed/<zadanie>/review-faza-*.md \| sort \| uniq -c` | Patrz część D: czy bot nadal znajduje błędy z tych klas. W próbie bez wyraźnego efektu | niesprawdzone |
-| #21 | Ten sam błąd w innych miejscach | Log przebiegu w sesji autopilota: „ten sam blad w innych miejscach” (skopiuj go, zanim zamkniesz sesję). Wpis „ten sam blad co w” w `known-issues.md` dotyczy tylko starego kodu, więc jego brak nie jest błędem | W próbie naprawiona kopia 0 z 2 → 2 z 2. W PR: patrz część D | niesprawdzone |
+| #20 | Koszt według modelu i nowego cennika | Raport, nagłówek sekcji 1: „cache read 0,05” | Koszty zawyżone o 20–35% → według aktualnego cennika | działa: raport liczy według nowego cennika |
+| #21 | Reguły z przeoczeń bota | `grep -rhoE "\(regula [a-z-]+\)" docs/completed/<zadanie>/review-faza-*.md \| sort \| uniq -c` | Patrz część D: czy bot nadal znajduje błędy z tych klas. W próbie bez wyraźnego efektu | recenzenci ich używają: 3 reguły, 9 wskazań w Vibersi. Efekt dopiero po bocie (część D) |
+| #21 | Ten sam błąd w innych miejscach | Log przebiegu w sesji autopilota: „ten sam blad w innych miejscach” (skopiuj go, zanim zamkniesz sesję). Wpis „ten sam blad co w” w `known-issues.md` dotyczy tylko starego kodu, więc jego brak nie jest błędem | W próbie naprawiona kopia 0 z 2 → 2 z 2. W PR: patrz część D | działa: Vibersi 16 miejsc poprawionych, starsze wpisane do znanych problemów. Efekt w PR: część D |
 | #24 | Recenzenci: utrata danych, awarie, indeksy, blokady | Raport, sekcja 4: wiersze `correctness` i `performance`, „przepuszczone do bota” | Próba: 9 z 11 błędów → 10–11 z 11. Liczby na żywo: z raportu za okres sprzed synchronizacji | niesprawdzone |
-| #24 | Usterka sprzed zadania trafia do Ciebie | `known-issues.md`, „Decyzje operatora”: wpisy recenzji o starym kodzie. Brak wpisu może znaczyć, że takiej usterki nie było | Brak liczby sprzed zmiany. Takie usterki znikały bez śladu | niesprawdzone |
-| #26 | Mniej zbędnych testów | Raporty recenzji: uwagi o powtórkach. Usunięte testy: dziennik w `<zadanie>-kontekst.md` i commity naprawy, z powodem „powtorka — zostaje …” (bywa bez polskich znaków) | Linie testów na 1000 linii kodu: 1585–1802 → mniej. Uwagi o testach na fazę: 3,4–4,0 → mniej, ale na początku mogą wzrosnąć, bo recenzent zgłasza nowy rodzaj | niesprawdzone |
-| #30 | Kopie funkcji w fazie | Raport, 10h: „sprawdzone fazy” większe od zera, gdy zadanie zmieniało JavaScript albo TypeScript. Linie „kopia:” w dzienniku (`<zadanie>-kontekst.md`) | Vibersi, na jedną część zadania: 0–21 zgłoszeń, w kodzie aplikacji 0–7 → mniej z zadania na zadanie. Podział na kod i testy tylko z linii „kopia:” | niesprawdzone |
-| #31 | „Kontrole, które nie działały” | Sekcja w podsumowaniu. Dashboard bez `knip` i Strykera powinien ją mieć, gdy zadanie zmienia kod w `frontend/` | Braki były niewidoczne → każdy jest nazwany | niesprawdzone |
+| #24 | Usterka sprzed zadania trafia do Ciebie | `known-issues.md`, „Decyzje operatora”: wpisy recenzji o starym kodzie. Brak wpisu może znaczyć, że takiej usterki nie było | Brak liczby sprzed zmiany. Takie usterki znikały bez śladu | częściowo: starsze usterki są na liście P3, w „Decyzjach operatora” żadnej |
+| #26 | Mniej zbędnych testów | Raporty recenzji: uwagi o powtórkach. Usunięte testy: dziennik w `<zadanie>-kontekst.md` i commity naprawy, z powodem „powtorka — zostaje …” (bywa bez polskich znaków) | Linie testów na 1000 linii kodu: 1585–1802 → mniej. Uwagi o testach na fazę: 3,4–4,0 → mniej, ale na początku mogą wzrosnąć, bo recenzent zgłasza nowy rodzaj | działa, efekt mały: ok. 1520 linii na 1000, jedna powtórka usunięta z uzasadnieniem |
+| #30 | Kopie funkcji w fazie | Raport, 10h: „sprawdzone fazy” większe od zera, gdy zadanie zmieniało JavaScript albo TypeScript. Linie „kopia:” w dzienniku (`<zadanie>-kontekst.md`) | Vibersi, na jedną część zadania: 0–21 zgłoszeń, w kodzie aplikacji 0–7 → mniej z zadania na zadanie. Podział na kod i testy tylko z linii „kopia:” | działa: 5 faz sprawdzonych, zgłoszenia w 2, tylko w testach |
+| #31 | „Kontrole, które nie działały” | Sekcja w podsumowaniu. Dashboard bez `knip` i Strykera powinien ją mieć, gdy zadanie zmienia kod w `frontend/` | Braki były niewidoczne → każdy jest nazwany | działa: podsumowanie nazwało Strykera |
 | #31 | Kod używany tylko przez własny test | Raporty recenzji: uwaga o kodzie używanym tylko w testach. Potrzebny `knip` | Brak liczby sprzed zmiany. Dashboard i Exam Platform: po dwa takie miejsca w sprawdzonym pliku | niesprawdzone |
-| #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | niesprawdzone |
-| #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | działa |
-| #10 | Test przed poprawką | Sekcja „Test przed poprawką” w podsumowaniu | Uwagi P2 o poprawności i bezpieczeństwie: E3 2 z 2, faktury 1 z 1, E5 6 z 6. P1: 0 z 3, 1 z 1, 0 z 1. W fakturach liczba może nie obejmować faz sprzed zatrzymania | działa przy P2, przy P1 do obejrzenia |
+| #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | krok działa, efekt zerowy: 4 dobre commity cofnął losowy test niezwiązany z porządkami |
+| #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | częściowo: w Vibersi losowy test nie trafił do sekcji, bo walidacja uznała go za zwykłą porażkę |
+| #10 | Test przed poprawką | Sekcja „Test przed poprawką” w podsumowaniu | Uwagi P2 o poprawności i bezpieczeństwie: E3 2 z 2, faktury 1 z 1, E5 6 z 6. P1: 0 z 3, 1 z 1, 0 z 1. W fakturach liczba może nie obejmować faz sprzed zatrzymania | działa: Vibersi P1 1 z 1, P2 4 z 4 |
 
 ## D. `/dev-smoke` i `/dev-pr`
 
@@ -160,10 +166,21 @@ PR #27 poprawia tylko test samego szablonu na Windows, w projektach nie ma czego
 | Kiedy | Decyzja | Skąd dane |
 |---|---|---|
 | ok. 3.01.2027 | Czy testy na koniec odpowiedzi mają blokować | `node .claude/hooks/stop-testy.mjs --podsumowanie` |
-| po 2 zadaniach | Czy kontrola „kopie” ma blokować, osobno dla kodu i dla testów | linie „kopia:” i raport, 10h |
+| po 2 zadaniach (jest 1) | Czy kontrola „kopie” ma blokować, osobno dla kodu i dla testów | linie „kopia:” i raport, 10h. Vibersi: 2 zgłoszenia, oba w testach |
 | po kilku PR-ach z botem | Czy reguły z przeoczeń bota zostają | część D, `przeoczenia.mjs zbierz` |
 | po kilku zadaniach | Czy usunąć zdanie o funkcji wyłączającej indeks (w próbie bez efektu) | uwagi recenzenta wydajności |
 | po ok. 30 fazach | Które osie recenzji zostają (punkt 8 drugiej listy) | raport, sekcja 4 |
+
+## Do poprawy po zadaniu z 27.12.2026
+
+Propozycje, czekają na decyzję. Kolejność od najważniejszej.
+
+| Co się stało | Przyczyna | Propozycja |
+|---|---|---|
+| Raport pokazał „równolegle 6 z 6”, a było 4 z 6 | Godzina startu agenta brana z wpisu wspólnego dla całego przebiegu | Brać start z `startedAt` pliku przebiegu albo z pierwszego wpisu z zadaniem agenta, dodać test, podbić wersję rekordu i przeskanować |
+| Porządki cofnięte, ok. 11 min straty | Test padł w 1 z 2 pełnych biegów i 5 razy przeszedł w izolacji, a walidacja i tak zwróciła porażkę | Test, który przechodzi w powtórce, zapisać jako niestabilny, porządków nie cofać. Przy cofnięciu podać nazwę testu |
+| Stryker padł w fazach 3, 4 i 5, po ok. 5 min każdy | Pierwszy bieg testów ma domyślny limit 5 min, a wzór ustawień go nie zmienia | `dryRunTimeoutMinutes: 10` we wzorze i w projekcie |
+| Buildery nie użyły bazy tymczasowej | Brak paczki `@electric-sql/pglite` w projekcie | Doctor zgłasza jej brak, gdy projekt ma migracje Supabase |
 
 ## Wyniki
 
@@ -174,3 +191,4 @@ Po każdym sprawdzonym zadaniu dopisz jeden wiersz.
 | 22.12.2026 | Dashboard, E3 | autopilot PR #17, smoke i `/dev-pr` PR #20 | Zadziałały fale, notatki, kontrola naprawy i `/dev-pr` do merge'a z jedną turą poprawek. Bez Strykera (projekt go nie ma), bazy tymczasowej (SQLite) i testów akceptacyjnych. Na 1000 linii kodu i testów koszt i czas jak w starszym E2 (ok. 2,3–2,4 M jednostek według nowego cennika, ok. 20 min), więc oszczędności nie widać. Recenzja czekała na testera E2E 20 min w fazie 4 i 11 min w fazie 5; zawieszały się wtedy zrzuty ekranu, więc sprawdź, czy to wraca. |
 | 23.12.2026 | Dashboard, faktury | PR #20 | Jedno zatrzymanie przy naprawie w fazie 5, strata ok. 30 min, przyczyna niepotwierdzona. Mniej uwag P1/P2 na 1000 linii niż w E3 (2,0 wobec 2,7), czas bez zmian. Raportu telemetrii nie odczytano. |
 | 25.12.2026 | Dashboard, E5 | PR #20 | Policzone tylko liczby z tabeli odniesienia. Sekcja „Niestabilne testy” zadziałała. Raportu telemetrii nie odczytano. |
+| 27.12.2026 | Vibersi, poprawki po audytach | PR #34 | Autopilot bez zatrzymania: 6 faz, 24 jednostki, 5 h 37 min, 0 otwartych P1/P2, scenariusze E2E 12 z 12. Równolegle budowały się fazy 3–6 (10 z 24 jednostek, najwyżej 3 naraz): 129 min zamiast 158. Fazy 1 i 2 szły po kolei, w fazie 2 dlatego, że każda jednostka miała migrację. Recenzja nie czekała już na testera E2E. Koszt ok. 1,4 M jednostek na jednostkę planu. Nie dały efektu: porządki (cofnięte przez losowy test), baza tymczasowa (brak paczki), Stryker w 3 fazach. Raport telemetrii ma błędne godziny startu agentów. |
