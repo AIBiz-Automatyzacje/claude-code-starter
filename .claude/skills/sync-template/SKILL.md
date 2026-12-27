@@ -57,7 +57,7 @@ poświadczenia (`gh auth`/git credentials) i sprząta po sobie.
 Skrypt wypisuje ustrukturyzowany raport, który streszczasz userowi po polsku:
 
 - `STATUS: UP_TO_DATE` → szablon aktualny. Powiedz krótko „Szablon jest aktualny,
-  brak zmian do zaciągnięcia" i zakończ. Nie kombinuj dalej.
+  brak zmian do zaciągnięcia", obsłuż linie `RUNNER TESTÓW`, `HIGIENA` i `KONTROLA`, jeśli są, i zakończ.
 - `STATUS: CHANGES` + `COUNTS: nowe=… zmienione=… usuniete=… bez_zmian=…` →
   podsumuj liczby i wypisz **konkretne** pozycje z sekcji `NOWE`/`ZMIENIONE`/`USUNIETE`
   (to interesuje usera najbardziej — jakie skille/agenci przybyły albo się zmieniły).
@@ -79,6 +79,10 @@ Skrypt wypisuje ustrukturyzowany raport, który streszczasz userowi po polsku:
   agenta ponad próg (CLAUDE.md + reguły bez `paths:`), pozostałości starego zestawu w `.claude/`, hook wskazujący usunięty
   plik, `.claude/.backups/` albo `CLAUDE.md` w podkatalogach poza `.gitignore`, bajt sterujący w wiedzy, brak albo nieaktualny
   `.coderabbit.yaml`. Wypisz każdą linię z naprawą jako listę do decyzji usera — sam niczego nie naprawiasz. Sync i tak się udał.
+- `KONTROLA: <nazwa> — <szczegół> — naprawa: <komenda> — odmowa: <klucz>` (każdy sync, także `UP_TO_DATE`) → projekt nie ma
+  kontroli, którą szablon umie obsłużyć, ale której sync sam nie doda, bo wymaga zmian poza `.claude/`. Po raporcie przeczytaj
+  `references/dodanie-kontroli.md` i wykonaj go: jedno pytanie, a po zgodzie instalacja, dopasowanie do projektu, próba i wynik.
+  Przed odpowiedzią usera niczego nie instalujesz. Odrzucona kontrola nie wraca przy następnych syncach.
 - `--- DOCTOR (pierwsza instalacja) ---` + tabela + `DOCTOR_KOD: <n>` → pierwsza instalacja
   szablonu w projekcie. Pokaż userowi tabelę. `DOCTOR_KOD: 0` = wszystkie obowiązkowe narzędzia są;
   inny kod = wypisz wiersze `BRAK` z komendami z kolumny „Instalacja" i powiedz, że bez nich run

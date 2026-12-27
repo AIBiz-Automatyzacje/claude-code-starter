@@ -12,11 +12,10 @@ import { basename, join } from 'node:path'
 
 import { sciezkaPlanu } from '../dossier/dokumenty.mjs'
 import { plikZadania } from '../dossier/zadanie.mjs'
-import { kontrolaMartwegoKodu, kontrolaRozmiaru } from '../doctor/brakujace-kontrole.mjs'
+import { doZaproponowania, kontrolaMartwegoKodu, kontrolaRozmiaru } from '../doctor/brakujace-kontrole.mjs'
 import { kontekstStartowy, wiedzaProjektu } from '../doctor/higiena.mjs'
 import { sprawdzRunnerTestow } from '../doctor/runner-testow.mjs'
 import { otwarte } from '../smoke/otwarte.mjs'
-import { ustawieniaProjektu } from '../stack/ustawienia-projektu.mjs'
 import { uwagiPlanowania } from '../e2e/adapter.mjs'
 import { gotowoscAdvisors } from '../e2e/advisors.mjs'
 import { bledySrodowiska, envE2e, NARZEDZIA } from '../e2e/srodowisko.mjs'
@@ -77,23 +76,19 @@ function higienaZadania(projekt) {
   return { ok: true, uwagi }
 }
 
-// Odmowa operatora zapisana w `.claude/projekt.json`: pytanie o kontrole martwego kodu pada raz na projekt, a nie przy kazdym planie.
-const KLUCZ_ODMOWY = 'kontrolaMartwegoKodu'
-
 /**
  * Kontrole, ktorych bramki domkniecia nie uruchomia w tym zadaniu (paczka 4): dashboard i Exam Platform przeszly wiele zadan bez kontroli
  * martwego kodu, bo bramka bez narzedzia konczy sie po cichu. `martwyKod` = komenda do pytania w /dev-plan; null = kontrola jest albo
- * operator jej nie chce. Tylko kontrole z plikow projektu: ochrone galezi i CI pokazuje doctor, bo pyta GitHuba.
+ * operator jej nie chce (odmowa w `.claude/projekt.json`, wspolna z /sync-template). Tylko kontrole z plikow projektu: ochrone galezi i CI pokazuje doctor, bo pyta GitHuba.
  * @param {string} projekt @returns {Gotowosc['kontrole']}
  */
 function kontroleZadania(projekt) {
   const martwyKod = kontrolaMartwegoKodu(projekt)
   const braki = [martwyKod, kontrolaRozmiaru(projekt)].filter((k) => k?.stan === 'brak')
-  const odmowa = ustawieniaProjektu(projekt).dane[KLUCZ_ODMOWY] === 'nie'
   return {
     ok: true,
     uwagi: braki.flatMap((k) => (k ? [`${k.nazwa}: ${k.szczegol} → ${k.naprawa}`] : [])),
-    martwyKod: martwyKod?.stan === 'brak' && !odmowa ? martwyKod.naprawa : null,
+    martwyKod: martwyKod && doZaproponowania(projekt, martwyKod) ? martwyKod.naprawa : null,
   }
 }
 

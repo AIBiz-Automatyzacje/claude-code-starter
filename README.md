@@ -90,6 +90,9 @@ Wszystko instalujesz **w projekcie**, nie globalnie na koncie, więc inne Twoje 
 Aktualizacja szablonu w projekcie: `/sync-template` (zaciąga zmiany z tego repo, nadpisywane pliki trafiają do `.claude/.backups/`).
 Po niej zacznij nową sesję - skille i instrukcje wczytują się na starcie. Gdy aktualizacja zmienia sam skrypt synchronizacji
 (raport wymienia `sync-template.sh`), uruchom `/sync-template` drugi raz: pierwszy bieg idzie jeszcze starym skryptem z projektu.
+Gdy w projekcie brakuje kontroli (martwy kod, rozmiar strony, testy w CI, ochrona `main`), po aktualizacji dostaniesz jedno pytanie,
+czy je dodać. Po zgodzie Claude je instaluje, dopasowuje do projektu, uruchamia i pokazuje wynik, a przy CI i ochronie `main` podaje
+kroki do zrobienia przez Ciebie. „Nie dodawaj” zapisuje się w `.claude/projekt.json` i pytanie nie wraca.
 
 ### Windows
 
@@ -140,7 +143,7 @@ Każda faza kończy się skryptem bramek zamiast agenta, który „gra lintera�
 migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie, kopie funkcji i Stryker na zmienionych liniach.
 Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainstalujesz. Czego brakuje, mówi doctor (wiersze
 „brak kontroli” z komendą naprawy: martwy kod, rozmiar strony, ochrona `main`, testy i czas CI), a po zadaniu sekcja
-podsumowania „Kontrole, które nie działały”.
+podsumowania „Kontrole, które nie działały”. `/sync-template` proponuje ich dodanie przy każdej aktualizacji.
 
 Bramka `kopie` nie wymaga instalacji. Szuka funkcji, która ma w projekcie drugą o tej samej treści, i na razie tylko
 ostrzega: trafienia są w dzienniku zadania. Listę kopii w całym projekcie pokaże `node .claude/scripts/bramki/kopie.mjs`.
