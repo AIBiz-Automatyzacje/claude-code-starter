@@ -13,6 +13,12 @@ import { bladNarzedzia, uruchom } from './uruchom.mjs'
 const SUFIT_SEKUND = 900
 // Tryb buildera (--stryker-pliki): jedna jednostka, wiec krotszy sufit; builder nie czeka na wynik dluzej niz na wlasne testy.
 export const SUFIT_SEKUND_JEDNOSTKI = 420
+// Pierwszy bieg testow Strykera ma domyslnie 5 minut i w Vibersi (27.12, 5 tys. testow) 3 z 6 faz padly na tym limicie. Limit podaje bramka, bo
+// konfiguracji istniejacego projektu synchronizacja nie zmienia. Wlasna wartosc w stryker.config.json wygrywa, a konfiguracji w JS nie czytamy, wiec jej nie ruszamy.
+const MINUTY_PIERWSZEGO_BIEGU = 10
+// W trybie buildera 10 minut to wiecej niz caly sufit: Stryker ma skonczyc sam, z komunikatem i sprzatnietym katalogiem, zamiast zostac zabity.
+const MINUTY_PIERWSZEGO_BIEGU_JEDNOSTKI = 5
+const KATALOG_ROBOCZY = '.stryker-tmp'
 // Buildery jednej fali pracuja w jednym katalogu, a Stryker ma wspolny raport i na koniec sprzata caly .stryker-tmp,
 // wiec dwa przebiegi naraz niszcza sobie piaskownice. Blokada ustawia je w kolejce.
 const CZEKANIE_NA_BLOKADE_SEKUND = 600
@@ -117,26 +123,50 @@ function wiekSekund(sciezka) {
   }
 }
 
-/** @param {string} projekt @param {string | null} konfiguracja @returns {string} sciezka raportu JSON wzgledem projektu */
-function sciezkaRaportu(projekt, konfiguracja) {
-  if (!konfiguracja?.endsWith('.json')) return RAPORT_DOMYSLNY
-  const dane = JSON.parse(readFileSync(join(projekt, konfiguracja), 'utf8'))
-  return dane?.jsonReporter?.fileName ?? RAPORT_DOMYSLNY
+/**
+ * @param {string} projekt @param {string | null} konfiguracja
+ * @returns {{ jsonReporter?: { fileName?: string }, dryRunTimeoutMinutes?: number } | null} null = konfiguracja w JS, ktorej nie czytamy
+ */
+function ustawieniaStrykera(projekt, konfiguracja) {
+  return konfiguracja?.endsWith('.json') ? JSON.parse(readFileSync(join(projekt, konfiguracja), 'utf8')) ?? {} : null
+}
+
+/** @param {ReturnType<typeof ustawieniaStrykera>} ustawienia @param {number | undefined} minuty narzucone przez tryb @returns {string[]} */
+function limitPierwszegoBiegu(ustawienia, minuty) {
+  const limit = minuty ?? (ustawienia && ustawienia.dryRunTimeoutMinutes === undefined ? MINUTY_PIERWSZEGO_BIEGU : null)
+  return limit === null ? [] : ['--dryRunTimeoutMinutes', String(limit)]
+}
+
+/**
+ * Zabity Stryker nie sprzata po sobie: w Vibersi zostala kopia projektu, 554 MB. Jego procesy potomne moga jeszcze chwile pisac do katalogu,
+ * a nieudane sprzatanie nie moze zabrac fazie wynikow pozostalych bramek.
+ * @param {string} projekt @param {WynikBramki} wynik @returns {WynikBramki}
+ */
+function poZabiciu(projekt, wynik) {
+  try {
+    rmSync(join(projekt, KATALOG_ROBOCZY), { recursive: true, force: true, maxRetries: 3, retryDelay: 500 })
+    return wynik
+  } catch (e) {
+    if (!(e instanceof Error && 'code' in e)) throw e
+    return { ...wynik, powod: `${wynik.powod}; katalog ${KATALOG_ROBOCZY} zostal (${e.code}), mozna go usunac` }
+  }
 }
 
 /**
  * @param {string} projekt
  * @param {{ bin: string, konfiguracja: string | null }} narzedzie
  * @param {import('./diff.mjs').ZmianyFazy} zmiany
- * @param {{ sufitSekund?: number }} [o]
+ * @param {{ sufitSekund?: number, minutyPierwszegoBiegu?: number }} [o]
  * @returns {WynikBramki}
  */
 export function bramkaStryker(projekt, narzedzie, zmiany, o = {}) {
   const mutate = zakresyStrykera(zmiany)
   if (!mutate.length) return { status: 'pominieta', sekundy: null, trafienia: [], powod: 'faza nie zmienila pary test <-> plik produkcyjny z liniami dodanymi' }
-  const raport = join(projekt, sciezkaRaportu(projekt, narzedzie.konfiguracja))
+  const ustawienia = ustawieniaStrykera(projekt, narzedzie.konfiguracja)
+  const raport = join(projekt, ustawienia?.jsonReporter?.fileName ?? RAPORT_DOMYSLNY)
   rmSync(raport, { force: true })
-  const p = uruchom(narzedzie.bin, ['run', '--mutate', mutate.join(','), '--reporters', 'json'], { cwd: projekt, sufitSekund: o.sufitSekund ?? SUFIT_SEKUND })
+  const p = uruchom(narzedzie.bin, ['run', '--mutate', mutate.join(','), '--reporters', 'json', ...limitPierwszegoBiegu(ustawienia, o.minutyPierwszegoBiegu)], { cwd: projekt, sufitSekund: o.sufitSekund ?? SUFIT_SEKUND })
+  if (p.przekroczony) return poZabiciu(projekt, bladNarzedzia(p, 'Stryker'))
   if (p.kod !== 0 && BRAK_TESTOW.test(`${p.stdout}\n${p.stderr}`)) {
     return { status: 'pominieta', sekundy: p.sekundy, trafienia: [], powod: 'runner Strykera nie wykonal testow fazy (No tests were executed) — testy fazy biegna innym runnerem niz ten z konfiguracji Strykera' }
   }
@@ -164,6 +194,6 @@ export function bramkaStryker(projekt, narzedzie, zmiany, o = {}) {
 export function strykerJednostki(projekt, narzedzie, zmiany, pliki, o = {}) {
   const zawezone = zmianyPlikow(zmiany, pliki)
   if (!zakresyStrykera(zawezone).length) return bramkaStryker(projekt, narzedzie, zawezone)
-  const wynik = zBlokada(projekt, () => bramkaStryker(projekt, narzedzie, zawezone, { sufitSekund: SUFIT_SEKUND_JEDNOSTKI }), o)
+  const wynik = zBlokada(projekt, () => bramkaStryker(projekt, narzedzie, zawezone, { sufitSekund: SUFIT_SEKUND_JEDNOSTKI, minutyPierwszegoBiegu: MINUTY_PIERWSZEGO_BIEGU_JEDNOSTKI }), o)
   return wynik ?? { status: 'pominieta', sekundy: null, trafienia: [], powod: 'inny przebieg Strykera w tym projekcie nie skonczyl sie w czasie czekania' }
 }

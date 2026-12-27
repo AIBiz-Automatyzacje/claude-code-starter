@@ -241,7 +241,7 @@ export function rekordOgrodu(ogrod) {
 }
 
 /**
- * Pliki testow z flake'iem infrastruktury w runie (punkt 8): lista z wyniku autopilota, bez powtorzen; null, gdy wynik pola
+ * Pliki testow, ktore w runie padly i przeszly w powtorce (punkt 8; flake infrastruktury albo test losowy): lista z wyniku autopilota, bez powtorzen; null, gdy wynik pola
  * nie ma (run sprzed punktu 8 albo inny workflow). Czyta ja .claude/scripts/telemetria/niestabilne.mjs.
  * @param {unknown} lista
  * @returns {string[] | null}

@@ -872,8 +872,9 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
    UWAGA: jesli ktorykolwiek builder raportowal dodanie zaleznosci — pierwszy bieg testow jest ZIMNY (procedura tla z bloku).
 1a. BRAMKI MECHANICZNE (po punkcie 1, przed commitem — skrypt czyta drzewo robocze):
-   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
-   (Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`).
+   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} > ${plikBramek}\`, potem Read ${plikBramek}
+   (Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`). Bramki moga trwac ponad 10 minut (sam Stryker do 15), wiec ida w tle
+   wedlug reguly tla z bloku DLUGIE KOMENDY; plik czytasz dopiero po linii KONIEC KOD=<kod>.
    Kod 0 = bez porazek, 1 = sa porazki. Wynik (JSON w pliku): {bramka: {status, sekundy, trafienia: [{plik, linia, regula,
    opis}], powod?, ostrzezenia?, zastane?}}. Status: ok | porazka | brak | blad | pominieta.
    - porazka: napraw KAZDE trafienie w kodzie — regula i plik:linia mowia, co poprawic. Lista bramek jest kompletna:

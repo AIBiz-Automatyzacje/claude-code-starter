@@ -3,6 +3,7 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -68,7 +69,7 @@ test('test slaby -> przezyte mutanty z linia i mutatorem; test mocny -> pusta li
     zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(typeof suma(2, 3)).toBe('number'))\n" })
     const slaby = bramka(repo, baza)
     assert.equal(slaby.status, 'ok', 'Stryker jest informacyjny — score nie jest celem')
-    assert.equal(argumentyAtrapy(repo, 'stryker'), 'run --mutate src/suma.ts:1-6 --reporters json')
+    assert.equal(argumentyAtrapy(repo, 'stryker'), 'run --mutate src/suma.ts:1-6 --reporters json --dryRunTimeoutMinutes 10')
     assert.equal(slaby.trafienia.length, 6)
     assert.deepEqual(slaby.trafienia.find((t) => t.linia === 5), { plik: 'src/suma.ts', linia: 5, regula: 'stryker/ArithmeticOperator', opis: 'Survived: a - b' })
     assert.equal(existsSync(join(repo, RAPORT)), false)
@@ -140,9 +141,43 @@ test('strykerJednostki: mutuje tylko pliki jednostki, choc faza zmienila tez inn
     })
     const wynik = strykerJednostki(repo, narzedzie(repo), zmianyFazy(repo, baza), ['src/suma.ts'])
     assert.equal(wynik.status, 'ok')
-    assert.equal(argumentyAtrapy(repo, 'stryker'), 'run --mutate src/suma.ts:1-6 --reporters json')
+    assert.equal(argumentyAtrapy(repo, 'stryker'), 'run --mutate src/suma.ts:1-6 --reporters json --dryRunTimeoutMinutes 5', 'limit krotszy niz sufit jednostki')
     assert.equal(wynik.trafienia.length, 6)
     assert.equal(existsSync(katalogBlokady(repo)), false, 'blokada zwolniona po przebiegu')
+  } finally {
+    usun(repo)
+  }
+})
+
+// Vibersi 2026-12-27: 3 z 6 faz bez wyniku, bo pierwszy bieg testow nie miescil sie w domyslnych 5 minutach Strykera.
+test('pierwszy bieg testow: bramka fazy daje 10 minut, a limit wpisany w konfiguracji projektu wygrywa', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(suma(2, 3)).toBe(5))\n" })
+    bramka(repo, baza)
+    assert.match(argumentyAtrapy(repo, 'stryker'), / --dryRunTimeoutMinutes 10$/)
+    zapisz(repo, { 'stryker.config.json': '{ "testRunner": "vitest", "dryRunTimeoutMinutes": 20 }\n' })
+    bramka(repo, baza)
+    assert.doesNotMatch(argumentyAtrapy(repo, 'stryker'), /dryRun/)
+  } finally {
+    usun(repo)
+  }
+})
+
+test('zabity po sufit czasu: status blad, a katalog roboczy Strykera znika', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(suma(2, 3)).toBe(5))\n" })
+    const bin = join(repo, 'wolny-stryker')
+    writeFileSync(bin, '#!/bin/sh\nmkdir -p .stryker-tmp/sandbox-1\nexec sleep 5\n')
+    chmodSync(bin, 0o755)
+    const wynik = bramkaStryker(repo, { bin, konfiguracja: null }, zmianyFazy(repo, baza), { sufitSekund: 0.5 })
+    assert.equal(wynik.status, 'blad')
+    assert.equal(existsSync(join(repo, '.stryker-tmp')), false)
+    // Proces potomny, ktory przezyl zabicie Strykera i dalej pisze: wynik zamiast wyjatku, bo wyjatek zabralby wyniki wszystkich bramek.
+    writeFileSync(bin, '#!/bin/sh\n(i=0; while [ $i -lt 40000 ]; do mkdir -p .stryker-tmp/s$i; i=$((i+1)); done) >/dev/null 2>&1 &\nexec sleep 5\n')
+    assert.equal(bramkaStryker(repo, { bin, konfiguracja: null }, zmianyFazy(repo, baza), { sufitSekund: 0.5 }).status, 'blad')
+    spawnSync('pkill', ['-f', bin])
   } finally {
     usun(repo)
   }

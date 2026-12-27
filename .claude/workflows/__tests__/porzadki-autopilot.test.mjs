@@ -132,10 +132,48 @@ test('czerwona walidacja po porzadkach cofa je i biegnie drugi raz; zielona drug
   const r = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa': CZERWONA, 'walidacja-koncowa:retry': ZIELONA })
   assert.deepEqual(r.kroki.slice(-3), ['walidacja-koncowa', 'porzadki:cofniecie', 'walidacja-koncowa:retry'])
   assert.deepEqual([r.wynik.status, r.wynik.porzadki.status, r.wynik.porzadki.zrobione, r.wynik.porzadki.cofniete], ['OK', 'cofniete-po-walidacji', 0, 2])
-  assert.match(r.sekcja, /Cofnięte, kod został bez zmian:\n(?:.*pełne testy po porządkach były czerwone\n){2}/)
+  assert.match(r.sekcja, /Cofnięte, kod został bez zmian:\n(?:.*pełne testy po porządkach były czerwone \(typecheck\)\n){2}/)
   assert.match(r.prompt('walidacja-koncowa'), /niczego nie naprawiasz/, 'naprawa w pierwszym przebiegu zablokowalaby cofniecie konfliktem')
   assert.match(r.prompt('walidacja-koncowa:retry'), /DRUGI PRZEBIEG[\s\S]*sa juz cofniete/)
   assert.doesNotMatch(r.prompt('walidacja-koncowa:retry'), /niczego nie naprawiasz/)
+})
+
+const padniety = (/** @type {string} */ powtorka, plik = 'src/menu.test.tsx', nazwa = 'menu > otwiera sie') => ({ plik, test: nazwa, powtorka })
+
+test('losowy test nie cofa porzadkow i trafia do „Niestabilne testy”; test, ktory pada takze w powtorce, cofa je i ma nazwe w podsumowaniu', async () => {
+  const losowy = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa': { ...ZIELONA, testyPadniete: [padniety('przeszedl')] } })
+  assert.deepEqual([losowy.wynik.status, losowy.wynik.porzadki.status, losowy.wynik.niestabilneTesty], ['OK', 'ok', ['src/menu.test.tsx']])
+  assert.ok(!losowy.kroki.includes('porzadki:cofniecie'))
+  assert.match(losowy.sekcja, /Zrobione[\s\S]*## Niestabilne testy[\s\S]*`src\/menu\.test\.tsx` \(„menu > otwiera sie”\)/)
+
+  const trwaly = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa:retry': ZIELONA,
+    'walidacja-koncowa': { ...ZIELONA, wynik: 'FAIL', testy: 'FAIL 8/10', testyPadniete: [padniety('przeszedl', 'src/los.test.ts', 'los'), padniety('padl')] } })
+  assert.deepEqual([trwaly.wynik.porzadki.status, trwaly.wynik.niestabilneTesty], ['cofniete-po-walidacji', ['src/los.test.ts']])
+  assert.match(trwaly.sekcja, /były czerwone \(test „menu > otwiera sie” w src\/menu\.test\.tsx\)\n/, 'losowy test nie jest podany jako przyczyna')
+})
+
+test('wynik PASS obok testu, ktory padl takze w powtorce, to FAIL; losowy test obok nieodegranego [E2E] nie cofa porzadkow', async () => {
+  const sprzeczny = await autopilot({ 'porzadki:kandydaci': kandydaci({ pozycje: 0 }), 'walidacja-koncowa': { ...ZIELONA, testyPadniete: [padniety('padl')] } })
+  assert.equal(sprzeczny.wynik.status, 'STOP')
+  assert.match(sprzeczny.wynik.naprawa, /menu > otwiera sie/)
+  for (const zle of [{ testyPadniete: [padniety('nie-sprawdzono')] }, { testy: 'FAIL 9/10' }]) {
+    assert.equal((await autopilot({ 'porzadki:kandydaci': kandydaci({ pozycje: 0 }), 'walidacja-koncowa': { ...ZIELONA, ...zle } })).wynik.status, 'STOP')
+  }
+  const naprawiony = await autopilot({ 'porzadki:kandydaci': kandydaci({ pozycje: 0 }), 'walidacja-koncowa': { ...ZIELONA, testyPadniete: [padniety('naprawiony')] } })
+  assert.deepEqual([naprawiony.wynik.status, naprawiony.wynik.niestabilneTesty], ['OK', []], 'udana naprawa z kroku 4 nie zatrzymuje zadania i nie jest losowa')
+  const e2e = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa': { ...ZIELONA, wynik: 'FAIL', testy: '9/10', testyPadniete: [padniety('przeszedl')], e2eNieuruchomione: ['- [ ] Test: [E2E] `a`'], e2eFazy: [1] } })
+  assert.deepEqual([e2e.wynik.status, e2e.kroki.includes('porzadki:cofniecie')], ['STOP', false])
+})
+
+test('wynik FAIL, a padly tylko testy losowe: JS zostawia porzadki; inny blad obok losowego testu dalej je cofa', async () => {
+  const czerwona = { ...ZIELONA, wynik: 'FAIL', testy: 'FAIL 9/10', testyPadniete: [padniety('przeszedl')] }
+  const losowy = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa': czerwona })
+  assert.deepEqual([losowy.wynik.status, losowy.wynik.porzadki.status], ['OK', 'ok'])
+  const E2E = { e2eNieuruchomione: ['- [ ] Test: [E2E] `a`'], e2eFazy: [1] }
+  for (const pola of [{}, E2E]) {
+    const inny = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa': { ...czerwona, ...pola, bledy: ['1 scenariuszy [E2E] nieuruchomionych', 'src/b.test.ts: brak eksportu suma'] }, 'walidacja-koncowa:retry': ZIELONA })
+    assert.equal(inny.wynik.porzadki.status, 'cofniete-po-walidacji')
+  }
 })
 
 test('czerwona walidacja, a cofniecie sie nie udaje: druga walidacja naprawia, a commity ida do decyzji z prawdziwym powodem', async () => {
@@ -143,7 +181,7 @@ test('czerwona walidacja, a cofniecie sie nie udaje: druga walidacja naprawia, a
     'porzadki:cofniecie': domkniete({ status: 'konflikt', powod: 'git revert: konflikt', commity: [COMMIT_B, COMMIT_A], niecofniete: [COMMIT_B, COMMIT_A] }) })
   assert.equal(r.wynik.status, 'OK')
   assert.match(r.prompt('walidacja-koncowa:retry'), /nie udalo sie cofnac/)
-  assert.match(r.decyzje, /commit bbbbbbbbb[^\n]*pelne testy byly czerwone/)
+  assert.match(r.decyzje, /commit bbbbbbbbb[^\n]*pelne testy byly czerwone \(typecheck\)/)
   assert.doesNotMatch(r.sekcja, /Zrobione/)
 })
 

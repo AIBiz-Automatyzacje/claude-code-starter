@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Testy niestabilne (punkt 8 pakietu testow): pliki testow, ktore w runach autopilota padly na bledzie infrastruktury
-// workera i przeszly w izolacji (adnotacja „flake-infra: <plik>”). Jeden flake to szum; ten sam plik w PROG_RUNOW roznych
+// workera i przeszly w izolacji (adnotacja „flake-infra: <plik>”) albo padly w walidacji koncowej i przeszly w powtorce. Jeden flake to szum; ten sam plik w PROG_RUNOW roznych
 // runach projektu to test do naprawy. Tylko odczyt telemetrii — pole `niestabilne_testy` rekordu `run` (run.mjs).
 //
 // Uzycie:

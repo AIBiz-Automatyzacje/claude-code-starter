@@ -43,11 +43,9 @@ a nie że wersja jest starsza.
   gdy jest co pokazać.
 - Gdy autopilot się zatrzymał i ruszył nowym przebiegiem, sekcje „Test przed poprawką”, „Kontrole, które nie działały”
   i „Niestabilne testy” obejmują tylko fazy z ostatniego przebiegu. Pełne liczby są wtedy w raporcie telemetrii.
-- **Czasy agentów w telemetrii są dziś błędne.** Każdy agent dostaje godzinę startu całego przebiegu, bo skrypt
-  (`.claude/scripts/telemetria/transkrypt.mjs`) bierze znacznik z pierwszego wpisu, a nowsze wersje Claude Code wpisują tam
-  prośbę operatora. Do czasu naprawy nie używaj z raportu: 10a („równolegle”, „budowanie p50”), 10c („doręczone”), 10i („czas”)
-  i sekund agentów. Prawdziwe czasy ma plik przebiegu Claude Code, pola `startedAt` i `durationMs`. Liczby E3 (22.12) są
-  poprawne. Błąd dotyczy zadań Vibersi z 19–20.12, E5 z 25.12 i częściowo faktur z 23.12.
+- **Czasy agentów w telemetrii są poprawne od wersji 15 rekordu** (PR #37). Starsze rekordy miały błędną godzinę startu agentów: dotyczy
+  to zadań Vibersi z 19–20.12 i 27.12, E5 z 25.12 i częściowo faktur z 23.12. Po `/sync-template` przelicza je `raport.mjs`; zrób to przed
+  18.01.2027. Przed przeliczeniem nie używaj z raportu: 10a („równolegle”, „budowanie p50”), 10c („doręczone”), 10i („czas”) i sekund agentów.
 - Liczby z sekcji „przepuszczone do bota” mają sens dopiero po `/dev-pr` z botem.
 
 ## Punkt odniesienia: trzy zadania sprzed paczek i pierwsze po nich
@@ -113,11 +111,11 @@ Podsumowanie zadania to `docs/completed/<zadanie>/<zadanie>-podsumowanie.md`. �
 
 | PR | Poprawka | Czy działa: gdzie to widać | Czy daje efekt: było → oczekiwane | Stan |
 |---|---|---|---|---|
-| #14 | Fale budowania | Raport, 10a: „równolegle N z M faz” | 4 z 99 faz wielojednostkowych → większość. E3: 4 z 5, zysk ok. 14 min z 91 | działa: Vibersi 4 z 6 faz, najwyżej 3 jednostki naraz, zysk ok. 30 min ze 158 (z pliku przebiegu, nie z raportu) |
+| #14 | Fale budowania | Raport, 10a: „równolegle N z M faz” | 4 z 99 faz wielojednostkowych → większość. E3: 4 z 5, zysk ok. 14 min z 91 | działa: Vibersi 4 z 6 faz, najwyżej 3 jednostki naraz, zysk ok. 30 min ze 158 (z pliku przebiegu; raport przed PR #37 podawał 6 z 6) |
 | #19 | Kolizja pliku w fali | Raport, 10a: „jednostki ponowione po kolizji plików” | Kolizja zatrzymywała zadanie → faza idzie dalej. Zero znaczy tylko, że kolizji nie było | 0 kolizji w Vibersi, więc samo ponowienie nadal niesprawdzone |
 | #16 | Testy dopisuje builder | Raport, 10b: „testy dopisane przez builderów” | Uwagi P1/P2 o testach na fazę: 4,1 → mniej. E3: 3,4, faktury 4,0, E5 3,7 | działa: Vibersi 81 testów od builderów, uwagi o testach 1,2 na fazę. Stryker padł w domknięciu 3 z 6 faz |
-| #16 | Notatki między jednostkami | Raport, 10c: „notatki doręczone N z M”. Niedoręczona wraca do recenzenta, więc nie ginie | 63 uwagi szły do recenzenta zamiast do kolejnej jednostki → prawie wszystkie doręczone. E3: 34 z 34 | działa: Vibersi 24 z 24 według logu (raport podaje błędnie 0) |
-| #16 | Baza tymczasowa | Raport, 10d: jednostki z bazą lokalną, tymczasową i bez bazy. Potrzebny lokalny Supabase albo paczka PGlite | 24 uwagi o braku bazy na 11 faz → „bez bazy 0”. Samej liczby uwag nie porównuj, bo teraz powstaje najwyżej jedna na fazę | nie działa w Vibersi: 5 jednostek bez bazy, bo projekt nie ma paczki `@electric-sql/pglite`, a doctor o tym nie mówi |
+| #16 | Notatki między jednostkami | Raport, 10c: „notatki doręczone N z M”. Niedoręczona wraca do recenzenta, więc nie ginie | 63 uwagi szły do recenzenta zamiast do kolejnej jednostki → prawie wszystkie doręczone. E3: 34 z 34 | działa: Vibersi 24 z 24 według logu (raport przed PR #37 podawał błędnie 0) |
+| #16 | Baza tymczasowa | Raport, 10d: jednostki z bazą lokalną, tymczasową i bez bazy. Potrzebny lokalny Supabase albo paczka PGlite | 24 uwagi o braku bazy na 11 faz → „bez bazy 0”. Samej liczby uwag nie porównuj, bo teraz powstaje najwyżej jedna na fazę | nie działało w Vibersi: 5 jednostek bez bazy, bo projekt nie miał paczki `@electric-sql/pglite`. Doctor już o tym mówi, patrz „Poprawione” |
 | #16 | Testy akceptacyjne | Raport, 10e. Potrzebny zestaw zatwierdzony przez Ciebie w terminalu | Brak liczby sprzed zmiany, to nowa kontrola | nieużyte w 4 zadaniach |
 | #17 | Naprawiacz poprawia też opisy i stare nazwy | Raport, 10g | Pozycje K-4 i K-5 na fazę: 1,9 → mniej. E3: 1,0 | działa: Vibersi 0,8 na fazę |
 | #20 | Długie komendy jednym wywołaniem | Osobnego śladu nie ma. Pośrednio: raport, sekcja 5, zatrzymania z powodu braku odpowiedzi | Brak liczby sprzed zmiany | słabo mierzalne |
@@ -130,8 +128,8 @@ Podsumowanie zadania to `docs/completed/<zadanie>/<zadanie>-podsumowanie.md`. �
 | #30 | Kopie funkcji w fazie | Raport, 10h: „sprawdzone fazy” większe od zera, gdy zadanie zmieniało JavaScript albo TypeScript. Linie „kopia:” w dzienniku (`<zadanie>-kontekst.md`) | Vibersi, na jedną część zadania: 0–21 zgłoszeń, w kodzie aplikacji 0–7 → mniej z zadania na zadanie. Podział na kod i testy tylko z linii „kopia:” | działa: 5 faz sprawdzonych, zgłoszenia w 2, tylko w testach |
 | #31 | „Kontrole, które nie działały” | Sekcja w podsumowaniu. Dashboard bez `knip` i Strykera powinien ją mieć, gdy zadanie zmienia kod w `frontend/` | Braki były niewidoczne → każdy jest nazwany | działa: podsumowanie nazwało Strykera |
 | #31 | Kod używany tylko przez własny test | Raporty recenzji: uwaga o kodzie używanym tylko w testach. Potrzebny `knip` | Brak liczby sprzed zmiany. Dashboard i Exam Platform: po dwa takie miejsca w sprawdzonym pliku | niesprawdzone |
-| #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | krok działa, efekt zerowy: 4 dobre commity cofnął losowy test niezwiązany z porządkami |
-| #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | częściowo: w Vibersi losowy test nie trafił do sekcji, bo walidacja uznała go za zwykłą porażkę |
+| #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | krok działa, efekt zerowy: 4 dobre commity cofnął losowy test niezwiązany z porządkami. Poprawione, do sprawdzenia |
+| #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | częściowo: w Vibersi losowy test nie trafił do sekcji, bo walidacja uznała go za zwykłą porażkę. Poprawione, do sprawdzenia |
 | #10 | Test przed poprawką | Sekcja „Test przed poprawką” w podsumowaniu | Uwagi P2 o poprawności i bezpieczeństwie: E3 2 z 2, faktury 1 z 1, E5 6 z 6. P1: 0 z 3, 1 z 1, 0 z 1. W fakturach liczba może nie obejmować faz sprzed zatrzymania | działa: Vibersi P1 1 z 1, P2 4 z 4 |
 
 ## D. `/dev-smoke` i `/dev-pr`
@@ -171,16 +169,16 @@ PR #27 poprawia tylko test samego szablonu na Windows, w projektach nie ma czego
 | po kilku zadaniach | Czy usunąć zdanie o funkcji wyłączającej indeks (w próbie bez efektu) | uwagi recenzenta wydajności |
 | po ok. 30 fazach | Które osie recenzji zostają (punkt 8 drugiej listy) | raport, sekcja 4 |
 
-## Do poprawy po zadaniu z 27.12.2026
+## Poprawione po zadaniu z 27.12.2026
 
-Propozycje, czekają na decyzję. Kolejność od najważniejszej.
+Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie.
 
-| Co się stało | Przyczyna | Propozycja |
-|---|---|---|
-| Raport pokazał „równolegle 6 z 6”, a było 4 z 6 | Godzina startu agenta brana z wpisu wspólnego dla całego przebiegu | Brać start z `startedAt` pliku przebiegu albo z pierwszego wpisu z zadaniem agenta, dodać test, podbić wersję rekordu i przeskanować |
-| Porządki cofnięte, ok. 11 min straty | Test padł w 1 z 2 pełnych biegów i 5 razy przeszedł w izolacji, a walidacja i tak zwróciła porażkę | Test, który przechodzi w powtórce, zapisać jako niestabilny, porządków nie cofać. Przy cofnięciu podać nazwę testu |
-| Stryker padł w fazach 3, 4 i 5, po ok. 5 min każdy | Pierwszy bieg testów ma domyślny limit 5 min, a wzór ustawień go nie zmienia | `dryRunTimeoutMinutes: 10` we wzorze i w projekcie |
-| Buildery nie użyły bazy tymczasowej | Brak paczki `@electric-sql/pglite` w projekcie | Doctor zgłasza jej brak, gdy projekt ma migracje Supabase |
+| Co się stało | Przyczyna | Co zmienione | Jak sprawdzić |
+|---|---|---|---|
+| Raport pokazał „równolegle 6 z 6”, a było 4 z 6 | Godzina startu agenta brana z wpisu wspólnego dla całego przebiegu | PR #37: start z wpisu agenta, rekord w wersji 15 | Raport, 10a, po przeliczeniu: Vibersi 27.12 ma 4 z 6 |
+| Porządki cofnięte, ok. 11 min straty | Test padł w 1 z 2 pełnych biegów i 5 razy przeszedł w izolacji, a walidacja i tak zwróciła porażkę | Padnięty test biegnie jeszcze raz sam i w drugim pełnym biegu. Przeszedł: lista niestabilnych, porządki zostają. Padł: porządki cofnięte, a podsumowanie podaje nazwę testu | Sekcje „Porządki” i „Niestabilne testy” w podsumowaniu. W logu „Test losowy: …” |
+| Stryker padł w fazach 3, 4 i 5, po ok. 5 min każdy | Pierwszy bieg testów ma domyślny limit 5 min, a wzór ustawień go nie zmieniał | Limit 10 min podaje sama bramka, więc plik ustawień projektu zostaje bez zmian. U buildera nadal 5 min, bo cały jego bieg ma limit 7 | W „Kontrole, które nie działały” nie ma Strykera z „initial test run”. Bieg dłuższy niż 15 min dalej da błąd, z informacją o limicie |
+| Buildery nie użyły bazy tymczasowej | Brak paczki `@electric-sql/pglite` w projekcie | Doctor i `/sync-template` zgłaszają brak („próba migracji”) i podają komendę. Na kopii migracji Vibersi baza ruszyła: 85 z 85 w 2 s | Doctor: „działają: … próba migracji”. Raport, 10d: „bez bazy 0” |
 
 ## Wyniki
 

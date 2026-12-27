@@ -632,7 +632,21 @@ const VALIDATION_RESULT = {
     wykryteKomendy: { type: 'array', items: { type: 'string' } },
     typecheck: { type: 'string', enum: ['PASS', 'FAIL', 'SKIPPED'] },
     lint: { type: 'string', enum: ['PASS', 'FAIL', 'SKIPPED'] },
-    testy: { type: 'string', description: 'PASS/FAIL z liczbami X/Y (+ adnotacje flake-infra)' },
+    testy: { type: 'string', description: 'zaczyna sie od PASS albo FAIL, potem liczby X/Y (+ adnotacje flake-infra); gdy padly tylko testy losowe (krok 2a): PASS' },
+    testyPadniete: {
+      type: 'array',
+      description: 'kazdy test, ktory padl w pelnym biegu, z wynikiem powtorki z kroku 2a, takze przy wynik=PASS; flake infrastruktury tylko, gdy padl tez w izolacji; pusta = nic nie padlo',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          plik: { type: 'string', description: 'sama sciezka pliku testu wzgledem korzenia repo' },
+          test: { type: 'string', description: 'pelna nazwa testu z wyjscia runnera' },
+          powtorka: { type: 'string', enum: ['przeszedl', 'padl', 'nie-sprawdzono', 'naprawiony'], description: 'wedlug kroku 2a; przeszedl = test losowy; naprawiony = padl takze w powtorce, a po naprawie z kroku 4 przechodzi' },
+        },
+        required: ['plik', 'test', 'powtorka'],
+      },
+    },
     build: { type: 'string', enum: ['PASS', 'FAIL', 'n/a'], description: 'krok build wg .claude/stack/walidacja.md' },
     testyZmodyfikowane: { type: 'array', items: { type: 'string' }, description: 'pliki *.test.* ze ZMIENIONYMI istniejacymi asercjami w commitach fixa (poprawki po review / kontrola diffu naprawczego) — sygnal test-weakeningu' },
     e2eNieuruchomione: { type: 'array', items: { type: 'string' }, description: 'tresci checkboxow [E2E] wciaz NIEZAZNACZONYCH w planie zadania, ktore NIGDY nie przebiegly (bez suffixu "(FAIL:") — wymusza wynik=FAIL (completion-gate). Nie zalezy od istnienia .env.e2e: zrodlem prawdy o wymaganiu E2E jest plan, nie repo' },
@@ -1298,8 +1312,9 @@ Pomin plik wymieniony w \`poprawione\` bloku TEN SAM DEFEKT, gdy defekt w nim by
 (fix robi to sam wg list K-4 i K-5). Kazda inna zmiana w takim pliku zostaje pozycja.
 
 Bramki mechaniczne na plikach fixa (drzewo robocze = stan po fixie):
-\`node .claude/scripts/bramki/bramki.mjs --baza <najstarszy>^ --faza ${Number(numerFazy) || 0} > ${plikBramek}; echo "kod: $?"\`, potem Read ${plikBramek}
-(Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`).
+\`node .claude/scripts/bramki/bramki.mjs --baza <najstarszy>^ --faza ${Number(numerFazy) || 0} > ${plikBramek}\`, potem Read ${plikBramek}
+(Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`). Bramki moga trwac ponad 10 minut (sam Stryker do 15), wiec ida w tle
+wedlug reguly tla z bloku DLUGIE KOMENDY; plik czytasz dopiero po linii KONIEC KOD=<kod>.
 Kazde trafienie bramki ze statusem porazka to pozycja w bramki.pozycje, opis "<bramka>: <regula> — <opis>" (migracje
 i migracjeSuma = edycja wypchnietej migracji; akceptacja = fix zmienil zatwierdzony test akceptacyjny albo plan, albo test
 akceptacyjny fazy przestal przechodzic). Status blad, brak i pominieta wpisz w bramki.sprawdzono; ostrzezenia
@@ -1410,10 +1425,21 @@ Brak skryptu typecheck -> sprobuj tsc --noEmit jesli jest tsconfig.json. Build: 
 sekcja „Runner testów i build”. Brak kroku build wg tej sekcji -> ustaw build="n/a".
 
 KROK 2 — uruchom w kolejnosci: typecheck -> lint (jesli jest) -> test (pelny suite, wg BLOKU
-DLUGICH KOMEND: timeout 600000; flake infra obsluz wg procedury z bloku i DOKONCZ lancuch) -> build.
+DLUGICH KOMEND: timeout 600000; flake infra obsluz wg procedury z bloku, inny padniety test wg KROKU 2a, i DOKONCZ lancuch) -> build.
 Test = skrypt \`test\` ORAZ kazdy skrypt \`test:*\` bez \`e2e\` w nazwie (np. \`test:scripts\`, runnery shell) — kazdy osobno,
 wynik kazdego w detalu testu (kopia zasady w BLOK_KOMEND_PROJEKTU dev-pr-wf.js).
-Zatrzymaj sie dopiero na REALNYM FAIL (flake infra PASS-w-izolacji nie jest FAIL).
+Zatrzymaj sie dopiero na REALNYM FAIL (flake infra PASS-w-izolacji i test losowy z KROKU 2a nie sa FAIL).
+
+KROK 2a — PADNIETY TEST: ZAWSZE CZY LOSOWO (kazdy test, ktory padl w pelnym biegu na czyms innym niz flake infra):
+1. Uruchom sam plik tego testu, kazdy padniety plik osobna komenda. Test pada takze sam: powtorka = "padl", REALNY FAIL, dalszych powtorek
+   nie robisz (testy, do ktorych nie doszedles: "nie-sprawdzono").
+2. Wszystkie pliki przeszly same: uruchom jeszcze raz caly zestaw, w ktorym padly. Test, ktory pada i w tym biegu: powtorka = "padl", REALNY FAIL,
+   takze gdy sam przechodzi, bo psuje go cos innego w zestawie. Test, ktory tym razem przeszedl: powtorka = "przeszedl". Test, ktory padl dopiero w drugim
+   biegu, sprawdzasz tylko wedlug punktu 1 (przeszedl sam: "przeszedl"). Trzeciego pelnego biegu nie ma.
+3. Test z powtorka "przeszedl" jest losowy: nie jest FAIL, nie trafia do bledy[], a kodu ani testu przez niego nie zmieniasz. Orkiestrator
+   wpisuje go na liste testow niestabilnych.
+Kazdy padniety test wpisz do testyPadniete[], takze gdy wynik=PASS. Plik, ktory w ogole sie nie laduje (brak nazwy testu), wpisz z test = "(plik sie nie laduje)";
+flake infra, ktory pada tez w izolacji, z powtorka = "padl".
 
 KROK 3 — AUDYT TESTOW PO FIXACH: commity fixa tego zadania wylacznie z \`${komendaCommitowFixa(sciezka)}\`
 (tematy fixa i kontroli diffu naprawczego; prefiks \`fix(\` maja tez commity implementacji — te nie sa fixem). Pogrupuj je po fazie (koncowka tematu „fazy N”).
@@ -1423,7 +1449,7 @@ Kazda zmiane wpisz do testyZmodyfikowane[] jako "<plik> — asercja: <co oslabio
 Usuniecia zielonego testu, ktore dopuszczaja reguly kodu (sekcja Testowanie), z powodem w commicie, a przy powtorce z testem, ktory zostaje, nie wpisujesz.
 
 KROK 4 — jesli REALNY FAIL i potrafisz naprawic prosty problem (import, typ) — napraw, commituj (${BLOK_STEMPLA}),
-uruchom ponownie. Jak nie potrafisz — zapisz liste bledow z lokalizacjami i ustaw wynik=FAIL,
+uruchom ponownie; test, ktory po Twojej naprawie przechodzi, dostaje w testyPadniete[] powtorka = "naprawiony". Jak nie potrafisz — zapisz liste bledow z lokalizacjami i ustaw wynik=FAIL,
 ale NIE KONCZ pracy: kroki 5 i 6 wykonaj ZAWSZE, takze na sciezce FAIL. Krok 5 tylko raportuje,
 a krok 6 jest higiena, ktorej pominiecie zostawia operatorowi nieaktualny obraz stanu projektu
 dokladnie wtedy, gdy najbardziej go potrzebuje (przy zatrzymanym runie).
@@ -1863,9 +1889,11 @@ const raporty = []
 // Weryfikacja partii, punkt 48 (pokrewne): decyzje, ktorych zapis do known-issues sie nie udal. Log mowil „zostaja w raporcie”,
 // a nie wchodzily nigdzie; teraz ida do nastepneKroki i do wyniku runu, takze przy STOP-ie.
 const decyzjeNiezapisane = []
-// Punkt 8: pliki z adnotacja flake-infra w wynikach agentow tego runu (blok „Testy niestabilne”); wynik runu niesie je
+// Punkt 8: pliki testow, ktore w tym runie padly i przeszly w powtorce: flake-infra z wynikow agentow i testy losowe z walidacji (blok „Testy niestabilne”); wynik runu niesie je
 // takze przy STOP-ie, bo flake w runie zatrzymanym liczy sie do historii pliku tak samo.
 const flakiRunu = new Set()
+// Testy losowe z walidacji koncowej: plik → nazwy testow (sekcja „Niestabilne testy” podaje je operatorowi).
+const losoweRunu = new Map()
 let kolejka
 let stan = null
 // Stan fazy do zapisu (P7): tresc czekajaca na nastepnego agenta i tresc doklejona do jego polecenia.
@@ -2743,7 +2771,8 @@ if (nierozliczone.length) {
 // Drobne uwagi review (P3) trafialy na liste znanych problemow i tam zostawaly: w Vibersi cztery kopie tej samej funkcji byly
 // zapisane, a kod sie nie zmienil. Przed walidacja koncowa agent usuwa wiec martwy kod i kopie, ktore dolozylo to zadanie. To jedyny
 // krok, w ktorym autopilot sam usuwa kod na koncu, dlatego: jeden commit na pozycje, osobna kontrola kazdego commita, a commit
-// niepotwierdzony cofa skrypt (domyslnie cofniecie, nie zostawienie). Czerwona walidacja koncowa cofa wszystkie i biegnie drugi raz.
+// niepotwierdzony cofa skrypt (domyslnie cofniecie, nie zostawienie). Czerwona walidacja koncowa cofa wszystkie i biegnie drugi raz;
+// test, ktory pada tylko losowo (krok 2a walidacji), niczego nie cofa.
 // Krok nigdy nie zatrzymuje runu: przy kazdej awarii kod wraca do stanu sprzed porzadkow.
 // Punkt powrotu trzyma skrypt w katalogu gita (.claude/scripts/porzadki), wiec wznowienie nie potrzebuje pola w stanie zadania.
 const PORZADKI_STDOUT = {
@@ -2803,6 +2832,7 @@ const PORZADKI_KONTROLA = {
 }
 
 const ZRODLO_PORZADKOW = 'porządki'
+const LIMIT_NAZW_TESTOW = 3
 const porzadkiPolecenie = (polecenie, opcje = '') => `node .claude/scripts/porzadki/porzadki.mjs ${polecenie} --zadanie ${sciezka}${opcje}`
 
 function porzadkiSkryptPrompt(polecenie) {
@@ -2983,23 +3013,36 @@ async function porzadki(numerFazy) {
   return koniec(rekord, { commity: po.commity, pozycje, cofniete, niecofniete, kopie })
 }
 
-/** Walidacja padla na kodzie (nie tylko na niezaznaczonych scenariuszach [E2E], na ktore porzadki nie maja wplywu). */
+/** Walidacja padla na kodzie (nie tylko na niezaznaczonych scenariuszach [E2E] i losowych testach, na ktore porzadki nie maja wplywu). */
 function padlKod(walidacja) {
   if (!walidacja || walidacja.wynik !== 'FAIL') return false
-  if ([walidacja.typecheck, walidacja.lint, walidacja.build].includes('FAIL') || !/^\s*PASS/i.test(walidacja.testy || '')) return true
+  if ([walidacja.typecheck, walidacja.lint, walidacja.build].includes('FAIL') || trwalePorazki(walidacja).length) return true
+  if (!tylkoTestyLosowe(walidacja) && !/^\s*PASS/i.test(walidacja.testy || '')) return true
   return !(walidacja.e2eNieuruchomione || []).length && !(walidacja.e2eFail || []).length
 }
 
+/** Co dokladnie bylo czerwone, dla operatora: kroki i nazwy testow. Vibersi 27.12: po cofnieciu nikt nie wiedzial, ktory test zawinil. */
+function opisPorazki(walidacja) {
+  const kroki = ['typecheck', 'lint', 'build'].filter((k) => walidacja[k] === 'FAIL')
+  const trwale = trwalePorazki(walidacja)
+  const pewne = trwale.filter((t) => t.powtorka === 'padl')
+  const testy = pewne.length ? pewne : trwale
+  const nazwy = testy.slice(0, LIMIT_NAZW_TESTOW).map((t) => `test „${jednaLinia(t.test)}” w ${jednaLinia(t.plik)}`)
+  const reszta = testy.length > LIMIT_NAZW_TESTOW ? [`i ${testy.length - LIMIT_NAZW_TESTOW} kolejnych`] : []
+  const opis = [...kroki, ...nazwy, ...reszta]
+  return (opis.length ? opis : (walidacja.bledy || []).slice(0, LIMIT_NAZW_TESTOW).map(jednaLinia)).join(', ') || 'bez szczegółów'
+}
+
 /** Czerwona walidacja przy commitach porzadkow: cofniecie wszystkich, a przyczyne rozstrzyga druga walidacja. @returns czy cofniete */
-async function cofnijPorzadki(wynik, numerFazy) {
+async function cofnijPorzadki(wynik, numerFazy, przyczyna) {
   const po = await domknijPorzadki(' --powod "czerwona walidacja koncowa"', 'cofniecie')
   if (!po || po.status !== 'ok') {
     if (po) wynik.niecofniete = po.niecofniete || []
-    await decyzjeNiecofnietych(numerFazy, 'po porzadkach pelne testy byly czerwone', po ? po.powod : 'skrypt bez wyniku', po ? wynik.niecofniete : wynik.commity)
+    await decyzjeNiecofnietych(numerFazy, `po porzadkach pelne testy byly czerwone (${przyczyna})`, po ? po.powod : 'skrypt bez wyniku', po ? wynik.niecofniete : wynik.commity)
     return false
   }
-  wynik.rekord = { ...wynik.rekord, status: 'cofniete-po-walidacji', zrobione: 0, cofniete: wynik.rekord.cofniete + po.cofniete.length, linie: null }
-  wynik.cofniete = [...wynik.cofniete, ...po.cofniete.map((c) => ({ ...c, dowod: 'pełne testy po porządkach były czerwone' }))]
+  wynik.rekord = { ...wynik.rekord, status: 'cofniete-po-walidacji', zrobione: 0, cofniete: wynik.rekord.cofniete + po.cofniete.length, linie: null, powod: przyczyna }
+  wynik.cofniete = [...wynik.cofniete, ...po.cofniete.map((c) => ({ ...c, dowod: `pełne testy po porządkach były czerwone (${przyczyna})` }))]
   wynik.commity = []
   wynik.niecofniete = []
   wynik.niepewne = false
@@ -3058,12 +3101,15 @@ if (stan.zakonczenie.walidacja === 'pending') {
   const poPorzadkach = Boolean(wynikPorzadkow && (wynikPorzadkow.commity.length || wynikPorzadkow.niepewne))
   let walidacja = await agent(zeStanem(poPorzadkach ? walidacjaPoPorzadkachPrompt(sciezka) : finalValidationPrompt(sciezka)), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa' })
   odnotujFlaki(flakiRunu, walidacja, 'walidacja koncowa')
+  odnotujLosowe(losoweRunu, flakiRunu, walidacja)
   await potwierdzStan(walidacja)
   if (poPorzadkach && padlKod(walidacja)) {
-    const cofniete = await cofnijPorzadki(wynikPorzadkow, numerOstatniejFazy)
-    log(`Walidacja koncowa czerwona po porzadkach (${(walidacja.bledy || []).join(' | ') || 'bez szczegolow'}): porzadki ${cofniete ? 'cofniete' : 'nie daly sie cofnac'}, walidacja biegnie drugi raz`)
+    const przyczyna = opisPorazki(walidacja)
+    const cofniete = await cofnijPorzadki(wynikPorzadkow, numerOstatniejFazy, przyczyna)
+    log(`Walidacja koncowa czerwona po porzadkach (${przyczyna}): porzadki ${cofniete ? 'cofniete' : 'nie daly sie cofnac'}, walidacja biegnie drugi raz`)
     walidacja = await agent(walidacjaPonownaPrompt(sciezka, cofniete), { schema: VALIDATION_RESULT, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: 'walidacja-koncowa:retry' })
     odnotujFlaki(flakiRunu, walidacja, 'walidacja koncowa po cofnieciu porzadkow')
+    odnotujLosowe(losoweRunu, flakiRunu, walidacja)
     if (cofniete && padlKod(walidacja)) log('Druga walidacja tez czerwona, wiec przyczyna nie sa porzadki')
   }
   if (wynikPorzadkow && wynikPorzadkow.niepewne) {
@@ -3383,7 +3429,8 @@ async function ogrodnik(nazwaZadania) {
 // ── Testy niestabilne (punkt 8) ──────────────────────────────────────────
 // Flake infrastruktury (plik pada w pelnym suicie, przechodzi w izolacji) agenci odnotowuja w wyniku jako
 // „flake-infra: <plik> (PASS w izolacji)” (BLOK_DLUGIE_KOMENDY) i nie licza go jako FAIL. Orkiestrator zbiera te pliki
-// z wynikow execute, review, fixa i walidacji; wynik runu niesie liste (telemetria run.niestabilne_testy, takze przy STOP-ie).
+// z wynikow execute, review, fixa i walidacji. Walidacja koncowa dopisuje tez testy losowe: zwykla porazka, ktora w powtorce
+// znika (krok 2a jej polecenia, pole testyPadniete). Wynik runu niesie liste (telemetria run.niestabilne_testy, takze przy STOP-ie).
 // Na zamknieciu skrypt liczy rozne runy projektu z flake'iem na kazdym pliku: plik z dwoma i wiecej idzie do naprawy
 // (sekcja podsumowania i nastepne kroki). Tylko funkcje: deklaracje sa wyniesione, a orkiestracja woła je przed tym blokiem.
 
@@ -3400,6 +3447,48 @@ function odnotujFlaki(zbior, wynik, zrodlo) {
   for (const plik of plikiFlakeInfra(wynik)) {
     if (!zbior.has(plik)) log(`Flake infra: ${plik} (${zrodlo}) — PASS w izolacji, odnotowany do listy testow niestabilnych`)
     zbior.add(plik)
+  }
+}
+
+function jednaLinia(tekst) {
+  return String(tekst).replace(/\s+/g, ' ').trim()
+}
+
+/** Testy, ktorych nie wolno uznac za losowe: padly takze w powtorce albo nikt powtorki nie zrobil. */
+function trwalePorazki(walidacja) {
+  return (walidacja.testyPadniete || []).filter((t) => t.powtorka === 'padl' || t.powtorka === 'nie-sprawdzono')
+}
+
+/** Jedyna porazka to testy losowe: nic innego nie padlo, a w bledach nie ma nic poza scenariuszami [E2E] (te maja wlasna bramke). */
+function tylkoTestyLosowe(walidacja) {
+  const padniete = walidacja.testyPadniete || []
+  return padniete.some((t) => t.powtorka === 'przeszedl') && !trwalePorazki(walidacja).length
+    && ![walidacja.typecheck, walidacja.lint, walidacja.build].includes('FAIL') && (walidacja.bledy || []).every((b) => b.includes('[E2E]'))
+}
+
+/**
+ * Test, ktory padl w pelnym biegu i przeszedl w powtorce, idzie na te sama liste co flake infrastruktury. Vibersi 27.12: taki test cofnal cztery
+ * dobre commity porzadkow i nie trafil do podsumowania. Wynik niezgodny z lista testow poprawia JS (filar 3), a nie zaufanie do agenta.
+ */
+function odnotujLosowe(losowe, zbior, walidacja) {
+  if (!walidacja) return
+  for (const t of (walidacja.testyPadniete || []).filter((x) => x.powtorka === 'przeszedl')) {
+    const plik = t.plik.trim()
+    log(`Test losowy: „${jednaLinia(t.test)}” (${plik}) — padl w pelnym biegu, przeszedl w powtorce, nie jest porazka walidacji`)
+    // Sciezka idzie do polecenia skryptu w apostrofach, lista po przecinku.
+    if (!/^[\w./@+()[\] -]+\.[A-Za-z0-9]+$/.test(plik)) continue
+    zbior.add(plik)
+    losowe.set(plik, [...new Set([...(losowe.get(plik) || []), jednaLinia(t.test)])])
+  }
+  const trwale = trwalePorazki(walidacja)
+  const e2e = [...(walidacja.e2eNieuruchomione || []), ...(walidacja.e2eFail || [])]
+  if (walidacja.wynik !== 'FAIL' && (trwale.length || (/^\s*FAIL/i.test(walidacja.testy || '') && !tylkoTestyLosowe(walidacja)))) {
+    log(`NIESPOJNOSC walidacji: czerwone testy przy wynik=${walidacja.wynik} — wymuszam FAIL`)
+    walidacja.wynik = 'FAIL'
+    walidacja.bledy = [...(walidacja.bledy || []), ...(trwale.length ? trwale.map((t) => `test „${jednaLinia(t.test)}” (${t.plik}): powtorka ${t.powtorka}`) : [`testy: ${walidacja.testy}`])]
+  } else if (walidacja.wynik === 'FAIL' && !e2e.length && ['PASS', 'n/a'].includes(walidacja.build) && tylkoTestyLosowe(walidacja)) {
+    log('NIESPOJNOSC walidacji: wynik=FAIL, a padly tylko testy losowe — wymuszam PASS')
+    walidacja.wynik = 'PASS'
   }
 }
 
@@ -3437,22 +3526,23 @@ function runyOpis(n) {
 }
 
 /** @returns {string} sekcja markdown do podsumowania zadania (doslownie); '' gdy run nie mial flake'ow. */
-function sekcjaNiestabilnych(biezace, pliki, blad) {
+function sekcjaNiestabilnych(biezace, pliki, blad, losowe = new Map()) {
   if (!biezace.length) return ''
   const linie = ['## Niestabilne testy', '']
+  const nazwy = (plik) => (losowe.has(plik) ? ` (${losowe.get(plik).map((n) => `„${n}”`).join(', ')})` : '')
   if (!pliki) {
-    linie.push(`Pliki z flake'iem infrastruktury w tym runie (padły w pełnym zestawie, przeszły w izolacji): ${biezace.map((p) => `\`${p}\``).join(', ')}.`,
+    linie.push(`Pliki testów, które w tym runie padły w pełnym zestawie, a w powtórce przeszły: ${biezace.map((p) => `\`${p}\`${nazwy(p)}`).join(', ')}.`,
       `Liczby runów nie powstały: ${blad}. Ręcznie: \`node .claude/scripts/telemetria/niestabilne.mjs\`.`)
   } else {
-    linie.push('Pliki z flake\'iem infrastruktury w tym runie (padły w pełnym zestawie, przeszły w izolacji) i liczba runów projektu z takim zdarzeniem:',
-      ...pliki.map((p) => `- \`${p.plik}\`: ${runyOpis(p.runy)}${p.doNaprawy ? ' — do naprawy' : ''}`))
+    linie.push('Pliki testów, które w tym runie padły w pełnym zestawie, a w powtórce przeszły, i liczba runów projektu z takim zdarzeniem:',
+      ...pliki.map((p) => `- \`${p.plik}\`${nazwy(p.plik)}: ${runyOpis(p.runy)}${p.doNaprawy ? ' — do naprawy' : ''}`))
   }
-  linie.push('', 'Do naprawy idzie plik z flake\'iem w co najmniej dwóch różnych runach. Naprawa: znajdź przyczynę (czekanie na upływ czasu, stan wspólny między testami, za ciężki plik) i ją usuń albo usuń test z zapisanym powodem. Bez sleepów, ponawiania do skutku i cichego pomijania testu; zmianę konfiguracji runnera zatwierdza operator.')
+  linie.push('', 'Do naprawy idzie plik z takim zdarzeniem w co najmniej dwóch różnych runach. Naprawa: znajdź przyczynę (czekanie na upływ czasu, stan wspólny między testami, za ciężki plik) i ją usuń albo usuń test z zapisanym powodem. Bez sleepów, ponawiania do skutku i cichego pomijania testu; zmianę konfiguracji runnera zatwierdza operator.')
   return `${linie.join('\n')}\n`
 }
 
 /** Krok zamkniecia: agent pomiaru tylko, gdy run mial flake'i. @returns {Promise<{ sekcja: string, doNaprawy: Array<{ plik: string, runy: number }> }>} */
-async function testyNiestabilne(biezace) {
+async function testyNiestabilne(biezace, losowe) {
   if (!biezace.length) return { sekcja: '', doNaprawy: [] }
   const wynik = await agent(niestabilnePrompt(biezace), { schema: OGROD_POMIAR, agentType: 'klasa-mechaniczny-pomiar', label: 'niestabilne:pomiar' })
   const { pliki, blad } = niestabilneZWyniku(wynik)
@@ -3460,7 +3550,7 @@ async function testyNiestabilne(biezace) {
   log(pliki
     ? `Testy niestabilne: ${pliki.map((p) => `${p.plik}=${p.runy}`).join(', ')}${doNaprawy.length ? `; do naprawy: ${doNaprawy.length}` : ''}`
     : `UWAGA: testy niestabilne — liczby runow nie powstaly (${blad}); pliki z tego runu ida do podsumowania bez liczb`)
-  return { sekcja: sekcjaNiestabilnych(biezace, pliki, blad), doNaprawy }
+  return { sekcja: sekcjaNiestabilnych(biezace, pliki, blad, losowe), doNaprawy }
 }
 // ── Koniec testow niestabilnych ──────────────────────────────────────────
 
@@ -3530,7 +3620,7 @@ function sekcjaKontroli(kontrole) {
 let complete = null
 let ogrod = null
 // Punkt 8: przed archiwizacja, bo sekcja idzie do podsumowania razem z ogrodem; agent tylko przy flake'ach w tym runie.
-const niestabilne = await testyNiestabilne([...flakiRunu])
+const niestabilne = await testyNiestabilne([...flakiRunu], losoweRunu)
 const kontrole = kontroleNiedzialajace(raporty)
 if (kontrole.length) log(`UWAGA: kontrole, ktore nie dzialaly: ${kontrole.map((k) => `${k.nazwa} — ${k.opis}`).join('; ')}`)
 if (stan.zakonczenie.complete === 'pending') {

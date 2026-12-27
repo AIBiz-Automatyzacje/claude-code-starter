@@ -3,6 +3,7 @@
 // Drugi przebieg (`--production`) szuka kodu, ktorego uzywa tylko jego test. Takie trafienie idzie do `ostrzezenia`, a nie do porazki:
 // funkcje z fazy 1 bywa ze podlacza dopiero faza 3 i domkniecie skasowaloby zaplanowany kod. Rozstrzyga review, ktore zna plan.
 
+import { PACZKA as PACZKA_BAZY } from '../baza/baza-testowa.mjs'
 import { tylkoWTestach } from './knip-testy.mjs'
 import { bladNarzedzia, uruchom } from './uruchom.mjs'
 
@@ -33,7 +34,8 @@ function problemy(raport) {
           return { plik: problem.file, linia: grupa[0]?.line ?? null, typ, nazwa: grupa.map((e) => e.name).join(', ') }
         })
       }),
-  )
+    // Paczki bazy tymczasowej uzywa tylko skrypt w .claude/, ktorego knip nie sprawdza. Bez tego domkniecie fazy by ja odinstalowalo.
+  ).filter((k) => k.nazwa !== PACZKA_BAZY)
 }
 
 /**

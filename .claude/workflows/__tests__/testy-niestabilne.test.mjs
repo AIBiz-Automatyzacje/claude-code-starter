@@ -31,7 +31,7 @@ function zaladuj(agent = () => null) {
   const logi = []
   // eslint-disable-next-line no-new-func -- ekstrakcja bloku z pliku workflowu tego repo, nie z inputu
   const f = new Function('agent', 'log', 'OGROD_POMIAR', `${blok('// ── Testy niestabilne (punkt 8)', '// ── Koniec testow niestabilnych')}
-return { plikiFlakeInfra, odnotujFlaki, niestabilnePrompt, niestabilneZWyniku, sekcjaNiestabilnych, testyNiestabilne }`)
+return { plikiFlakeInfra, odnotujFlaki, niestabilnePrompt, niestabilneZWyniku, sekcjaNiestabilnych, testyNiestabilne, odnotujLosowe }`)
   return { ...f(agent, (/** @type {string} */ t) => logi.push(t), SCHEMAT), logi }
 }
 
@@ -68,6 +68,16 @@ test('niestabilneZWyniku: null, zly JSON, blad skryptu, niekomplet = blad; kompl
   assert.equal(niestabilneZWyniku(wynikAgenta({ pliki: [{ plik: 'a.test.ts', runy: '2', doNaprawy: true }] })).blad, 'wynik skryptu bez kompletu pol')
   const ok = niestabilneZWyniku(wynikAgenta({ projekt: 'p', prog: 2, pliki: [{ plik: 'a.test.ts', runy: 2, ostatni: null, doNaprawy: true }] }))
   assert.deepEqual([ok.blad, ok.pliki?.[0].plik], ['', 'a.test.ts'])
+})
+
+test('odnotujLosowe: nazwy zebrane na pliku; sciezka z nawiasami trasy przechodzi, znaki powloki nie trafiaja do polecenia', () => {
+  const { odnotujLosowe, logi } = zaladuj()
+  const [losowe, zbior] = [new Map(), new Set()]
+  const t = (/** @type {string} */ plik, /** @type {string} */ nazwa, powtorka = 'przeszedl') => ({ plik, test: nazwa, powtorka })
+  odnotujLosowe(losowe, zbior, { wynik: 'PASS', testyPadniete: [t('app/(a)/[id].test.tsx', 'jeden'), t('app/(a)/[id].test.tsx', 'dwa\n  linie'), t("x';rm -rf .;'.ts", 'zly')] })
+  odnotujLosowe(losowe, zbior, null)
+  assert.deepEqual([[...zbior], [...losowe]], [['app/(a)/[id].test.tsx'], [['app/(a)/[id].test.tsx', ['jeden', 'dwa linie']]]])
+  assert.equal(logi.length, 3, 'plik odrzucony z listy zostaje w logu')
 })
 
 test('sekcja: pusta bez flake\'ow; z liczbami i „do naprawy”; przy bledzie pliki bez liczb i polecenie reczne; procedura bez ponawiania', () => {

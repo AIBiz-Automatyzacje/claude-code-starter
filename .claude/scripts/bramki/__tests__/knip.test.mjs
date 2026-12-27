@@ -48,6 +48,19 @@ test('przejscie -> nieuzywany eksport w pliku fazy -> porazka knip/exports -> pr
   }
 })
 
+test('paczka bazy tymczasowej nie jest trafieniem: uzywa jej tylko skrypt w .claude/, a domkniecie odinstalowaloby ja', () => {
+  const { repo, baza } = projekt()
+  try {
+    const raport = JSON.stringify({ issues: [{ file: 'package.json', devDependencies: [{ name: '@electric-sql/pglite', line: 3 }, { name: 'zbedna', line: 4 }] }] })
+    writeFileSync(join(repo, 'node_modules', '.bin', 'knip'), `#!/bin/sh\necho '${raport}'\nexit 1\n`)
+    chmodSync(join(repo, 'node_modules', '.bin', 'knip'), 0o755)
+    zapisz(repo, { 'package.json': '{}' })
+    assert.deepEqual(bramka(repo, baza).trafienia.map((t) => t.opis), ['devDependencies: zbedna'])
+  } finally {
+    usun(repo)
+  }
+})
+
 test('knip bez raportu JSON = blad', () => {
   const { repo, baza } = projekt()
   try {

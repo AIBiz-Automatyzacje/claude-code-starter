@@ -26,6 +26,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 export const PACZKA = '@electric-sql/pglite'
+// Wersja do instalacji, ktora podaje doctor: na niej przeszly wszystkie 85 migracji Vibersi (2026-12-27).
+export const WERSJA_PACZKI = '0.6.4'
 export const KATALOG_MIGRACJI = 'supabase/migrations'
 const KOD_PORAZKI = 1
 const KOD_ZLYCH_ARGUMENTOW = 2
@@ -182,23 +184,29 @@ export async function uruchomNaBazie(db, o) {
   }
 }
 
+/** @param {string} projekt @param {string} [nazwa] @returns {string | null} plik modulu z node_modules projektu; null = nie ma go tam */
+function plikModulu(projekt, nazwa = PACZKA) {
+  try {
+    return createRequire(join(projekt, 'package.json')).resolve(nazwa)
+  } catch (e) {
+    if (!(e instanceof Error && 'code' in e && (e.code === 'MODULE_NOT_FOUND' || e.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED'))) throw e
+    return null
+  }
+}
+
+/** @param {string} projekt @returns {boolean} czy baza tymczasowa w tym projekcie wstanie (pyta o to doctor) */
+export const maPaczke = (projekt) => plikModulu(resolve(projekt)) !== null
+
 /**
  * @param {string} projekt
  * @param {string[]} potrzebne nazwy rozszerzen z SQL
  * @returns {Promise<{ db: Baza, dostepne: string[] } | null>} null = projekt bez paczki PGlite
  */
 export async function otworzBaze(projekt, potrzebne) {
-  const wymagaj = createRequire(join(projekt, 'package.json'))
   /** @param {string} nazwa @returns {Promise<Record<string, unknown> | null>} */
   const zaladuj = async (nazwa) => {
-    /** @type {string} */
-    let sciezka
-    try {
-      sciezka = wymagaj.resolve(nazwa)
-    } catch (e) {
-      if (!(e instanceof Error && 'code' in e && (e.code === 'MODULE_NOT_FOUND' || e.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED'))) throw e
-      return null
-    }
+    const sciezka = plikModulu(projekt, nazwa)
+    if (!sciezka) return null
     const modul = await import(pathToFileURL(sciezka).href)
     return { ...(modul.default && typeof modul.default === 'object' ? modul.default : {}), ...modul }
   }
@@ -249,7 +257,7 @@ export async function bazaTestowa(projekt, op) {
   if (!otwarta) {
     return {
       status: 'brak', tryb: 'tymczasowa', migracje: { zastosowane: 0, blad: null }, pliki: [], pominieteRozszerzenia: [], sekundy: null,
-      powod: `projekt nie ma paczki ${PACZKA} (devDependencies); dodanie zaleznosci to decyzja operatora`,
+      powod: `projekt nie ma paczki ${PACZKA} (devDependencies); dodanie zaleznosci to decyzja operatora, komende podaje doctor`,
     }
   }
   try {
