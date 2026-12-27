@@ -2,14 +2,19 @@
 // Przejscie -> paczka ponad budzet -> porazka z nazwa pozycji i rozmiarem -> przejscie; rozmiar 0 = sciezka bez plikow = blad.
 // Build przed pomiarem (decyzja operatora P6): skrypt `build` projektu odswieza dist, ktory mierzy @size-limit/file.
 
-import { chmodSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 
+import { srodowiskoBuildu } from '../build-lokalny.mjs'
 import { wykryjNarzedzia } from '../narzedzia.mjs'
 import { bramkaSizeLimit } from '../size-limit.mjs'
 import { argumentyAtrapy, atrapa, noweRepo, usun, zapisz } from './repo-testowe.mjs'
+
+const BUILD_LOKALNY = fileURLToPath(new URL('../build-lokalny.mjs', import.meta.url))
 
 /** @param {string} repo */
 function bramka(repo) {
@@ -104,6 +109,54 @@ test('nieudany build = blad z koncowka wyjscia builda, size-limit nie biegnie', 
     assert.equal(w.status, 'blad')
     assert.match(w.powod ?? '', /build.*vite: blad kompilacji/s)
     assert.throws(() => argumentyAtrapy(repo, 'size-limit'), /ENOENT/)
+  } finally {
+    usun(repo)
+  }
+})
+
+// AA Exam, 27.12.2026: kazdy pomiar zakladal w Sentry wydanie. Build czyta token tak jak wtyczka Sentry: `.env.sentry-build-plugin`
+// nadpisuje zmienne procesu, a zmienna procesu wygrywa z `.env`.
+const BUILD_Z_TOKENEM = `
+import * as fs from 'node:fs'
+import { parseEnv } from 'node:util'
+process.env.SENTRY_AUTH_TOKEN ??= parseEnv(fs.readFileSync('.env', 'utf8')).SENTRY_AUTH_TOKEN
+Object.assign(process.env, parseEnv(fs.readFileSync('.env.sentry-build-plugin', 'utf8')))
+fs.writeFileSync('token.txt', process.env.SENTRY_AUTH_TOKEN)
+`
+
+test('build przed pomiarem i build-lokalny.mjs nie widza tokenu Sentry, zwykly build widzi', () => {
+  const repo = noweRepo()
+  try {
+    zapisz(repo, {
+      '.size-limit.json': '[]\n',
+      'package.json': JSON.stringify({ scripts: { build: 'node build.mjs' } }),
+      'build.mjs': BUILD_Z_TOKENEM,
+      '.env': 'SENTRY_AUTH_TOKEN=z-env\n',
+      '.env.sentry-build-plugin': 'SENTRY_AUTH_TOKEN=z-pliku-wtyczki\n',
+      'dist/app.js': 'maly\n',
+    })
+    atrapa(repo, { nazwa: 'size-limit', znacznik: 'dist/app.js', wzorzec: 'duzy', naruszenie: 'size-limit-naruszenie.json', czyste: 'size-limit-czyste.json' })
+    const token = () => readFileSync(join(repo, 'token.txt'), 'utf8')
+
+    execFileSync(process.execPath, ['build.mjs'], { cwd: repo })
+    assert.equal(token(), 'z-pliku-wtyczki')
+    assert.equal(bramka(repo).status, 'ok')
+    assert.equal(token(), '')
+
+    zapisz(repo, { 'token.txt': 'sprzed builda' })
+    execFileSync(process.execPath, [BUILD_LOKALNY], { cwd: repo, stdio: 'pipe' })
+    assert.equal(token(), '')
+  } finally {
+    usun(repo)
+  }
+})
+
+test('build-lokalny.mjs zachowuje NODE_OPTIONS projektu i kod bledu builda', () => {
+  assert.match(srodowiskoBuildu({ NODE_OPTIONS: '--max-old-space-size=4096' }).NODE_OPTIONS ?? '', /^--max-old-space-size=4096 --import=file:/)
+  const repo = noweRepo()
+  try {
+    zapisz(repo, { 'package.json': JSON.stringify({ scripts: { build: 'node -e "process.exit(3)"' } }) })
+    assert.equal(spawnSync(process.execPath, [BUILD_LOKALNY], { cwd: repo, stdio: 'pipe' }).status, 3)
   } finally {
     usun(repo)
   }

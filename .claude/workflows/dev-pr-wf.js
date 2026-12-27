@@ -34,11 +34,11 @@ Wpisujesz tylko to, co naprawde uruchomiles w tej pracy, z liczbami z wyjscia ko
 
 const BLOK_KOMEND_PROJEKTU = `
 === KOMENDY WALIDACYJNE (czytaj z projektu, nie zgaduj) ===
-Komendy typecheck / test / build bierz z pola "scripts" w package.json TEGO repo. Nie zakladaj \`npm\`:
+Komendy typecheck / test bierz z pola "scripts" w package.json TEGO repo. Nie zakladaj \`npm\`:
 sprawdz, ktory menedzer jest uzywany (bun.lockb -> bun, pnpm-lock.yaml -> pnpm, yarn.lock -> yarn,
 package-lock.json -> npm) i uzyj jego skladni. Gdy skryptu nie ma — napisz to wprost w wyniku zamiast
 uruchamiac wymyslona komende. Monorepo: komendy odpalaj w tym samym miejscu, w ktorym robi to CI.
-Krok build tego stacku: .claude/stack/walidacja.md, sekcja „Runner testów i build”.
+Krok build uruchamiasz wg .claude/stack/walidacja.md, sekcja „Runner testów i build”.
 Testy = skrypt \`test\` ORAZ kazdy skrypt \`test:*\` bez \`e2e\` w nazwie (np. \`test:scripts\`, runnery shell) — vibersi: dwa
 testy spoza \`test\` padly po zmianie, ktorej walidacja ich nie uruchomila.
 === KONIEC BLOKU KOMEND ===`
