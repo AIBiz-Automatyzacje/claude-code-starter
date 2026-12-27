@@ -1,11 +1,14 @@
 # Testy i orkiestracja: lista 10 ulepszeń
 
 Źródło: raport z 20.12.2026 (porównanie szablonu z praktykami zespołu Claude Code o weryfikacji i orkiestracji pracy agentów).
-Stan na 21.12.2026: z tej listy zrobione są punkty 1–9, punkt 10 jest odłożony. Wszystko, co zrobione, jest w `main`,
+Stan na 26.12.2026: z tej listy zrobione są punkty 1–9, punkt 10 jest odłożony. Wszystko, co zrobione, jest w `main`,
 a do projektów trafia przez `/sync-template`.
 
-Niżej, w części „Druga lista”, jest stan zmian z 21.12.2026 (koszt i czas autopilota oraz kontrola naprawy).
-Ta druga lista ma własną numerację.
+Niżej są trzy kolejne listy: „Druga lista” (koszt i czas autopilota, kontrola naprawy, poprawki pod Opus 5.6), „Trzecia lista”
+(weryfikacja i recenzja) i „Czwarta lista” (osiem paczek po audytach projektów).
+
+**Jak sprawdzić, czy to wszystko działa i daje efekt:** `2026-12-26-SPRAWDZANIE-POPRAWEK.md`. Są tam miary, wartości sprzed zmian
+i wyniki z prawdziwych zadań.
 
 ## Zrobione (PR #8, w main od 20.12.2026)
 
@@ -45,7 +48,7 @@ Ta druga lista ma własną numerację.
 ## Druga lista: koszt i czas autopilota (21.12.2026)
 
 Źródła: analiza telemetrii z 9.10–20.12.2026 (7 projektów, 45 runów autopilota, 133 fazy) oraz notatka o zbędnych
-zabezpieczeniach w harnessach agentów. Stan na 21.12.2026: punkty 1–6 i kontrola naprawy są w `main`, punkty 7 i 8
+zabezpieczeniach w harnessach agentów. Stan na 22.12.2026: punkty 1–6 i kontrola naprawy są w `main`, punkty 7 i 8
 czekają na dane.
 
 ### Zrobione (w main od 21.12.2026)
@@ -61,6 +64,18 @@ czekają na dane.
 | — | #16 | Miary zmian | Raport telemetrii ma sekcję 10: te same liczby dla faz sprzed zmian i po zmianach, z punktami odniesienia z analizy. |
 | — | #17 | Kontrola naprawy | Naprawiacz od razu poprawia opisy zmienionego kodu i szuka starej nazwy w całym repo, razem z `docs/` i `CLAUDE.md`. Tura poprawek, w której zostały same opisy, biegnie na niskim wysiłku. |
 
+### Poprawki pod Opus 5.6 (w main od 22.12.2026)
+
+| PR | Co | Jak działa |
+|---|---|---|
+| #19 | Czekanie na bota i CI w `/dev-pr` | Polecenia podają limit 10 minut w wywołaniu Bash. Przy domyślnych 2 minutach komenda szła w tło i agent mógł wrócić bez wyniku. |
+| #19 | Stały wysiłek dwóch agentów | `spojnosc-planu` i `oceniacz-wizualny` mają wpisane `high`. Wcześniej brały poziom sesji, a Opus 5.6 startuje od `medium`. |
+| #19 | Kolizja pliku w fali | Builder, który potrzebuje pliku sąsiada, zgłasza to w polu `kolizjaPlikow`, a workflow po fali uruchamia tę jednostkę jeszcze raz, samą. Wcześniej run się zatrzymywał. |
+| #19 | Raport telemetrii per model | Sekcja 10 dzieli fazy „przed” i „po” także po modelu i ostrzega, gdy żaden model nie ma faz po obu stronach. |
+| #20 | Długie komendy | Testy, build i komendy bazy idą jednym wywołaniem z limitem 10 minut. W tło idzie tylko to, co może trwać dłużej. |
+| #20 | Cennik telemetrii | Koszt liczony według modelu odpowiedzi, odczyt cache po aktualnej cenie. Starsze rekordy przelicza raport. |
+| #20 | Wersja Claude Code w `doctor` | Wersja starsza niż 2.1.354 daje uwagę, ale nie blokuje pracy. |
+
 ### Czeka na dane
 
 | Nr | Co | Na co czeka |
@@ -72,43 +87,38 @@ czekają na dane.
 
 - **Niższy wysiłek builderów i naprawiacza.** Zostają na `high` (decyzja z 21.12.2026: tam pracują najlepiej).
 
-### Jak sprawdzić, czy zmiany coś dają
-
-Po `/sync-template` i kilku fazach w projekcie:
-
-```bash
-node .claude/scripts/telemetria/raport.mjs --od <data> --do <data> [--projekt nazwa]
-```
-
-Sekcja 10 pokazuje fazy „przed” i „po” (po = planner zwrócił fale budowania). Punkty odniesienia z analizy:
-
-| Punkt sekcji 10 | Co mierzy | Było |
-|---|---|---|
-| a | fale budowania | 95 z 99 faz wielojednostkowych szeregowo, budowanie 22 min z 48 min fazy |
-| b | testy dopisuje builder | oś testów: 4,1 uwagi P1/P2 na fazę |
-| c | notatki między jednostkami | 183 uwagi builderów w runie 11 faz, z tego 63 dla kolejnej jednostki |
-| d | baza testowa | 24 uwagi o braku bazy w runie 11 faz |
-| e | testy akceptacyjne | brak (nowa bramka) |
-| f | `/dev-pr` | 58 tur sesji (mediana), sesja 110 M jednostek w 3 miesiące |
-| g | kontrola naprawy | 1,9 pozycji K-4 i K-5 na fazę (227 z 424 pozycji) |
-
-Żaden punkt drugiej listy nie przeszedł jeszcze prawdziwego autopilota w projekcie. Pierwsze fazy po synchronizacji
-warto obejrzeć: kilku builderów naraz w jednym drzewie, Stryker builderów w falach, pełny `/dev-pr` z etapem `tury`
-i przebieg z zatwierdzonym zestawem akceptacyjnym.
-
 ## Trzecia lista: weryfikacja i recenzja (22.12.2026)
 
-Źródło: porównanie z dwoma artykułami zespołu Claude Code (weryfikacja, code review).
+Źródło: porównanie z dwoma artykułami zespołu Claude Code (weryfikacja, code review). Wszystko jest w `main` od 22.12.2026.
 
-| Co | Jak działa | Jak sprawdzić, czy coś daje |
+| PR | Co | Jak działa |
 |---|---|---|
-| Reguły z przeoczeń bota | 26 klas błędów z co najmniej 2 PR-ów (Vibersi, dashboard). Recenzent dostaje tylko pasujące do zmian fazy. | `grep -rhoE "\(regula [a-z-]+\)" docs/*/*/review-faza-*.md \| sort \| uniq -c` w projekcie i liczba nowych przeoczeń z tych klas w `przeoczenia.mjs zbierz` |
-| Ten sam błąd w innych miejscach | Naprawiacz szuka kopii błędu w plikach zadania, kontrola naprawy to sprawdza. Kolejna część PR jest sprawdzana pod kątem klas z poprzednich części. | Uwagi bota o klasie znanej z wcześniejszej części: było 24 z 55 |
-| Zestaw próbny | `proba-recenzji/`: faza z 20 błędami i faza czysta, porównanie szablonu przed zmianą i po niej. | Tabela wyników w `proba-recenzji/README.md` |
-| Ryzyko przed merge'em | Sekcja „Ryzyko i cofnięcie” w opisie PR i w pytaniu o merge, liczona skryptem z diffu. | Czytasz ją przy pytaniu o merge |
+| #21 | Reguły z przeoczeń bota | 26 klas błędów z co najmniej 2 PR-ów (Vibersi, dashboard). Recenzent dostaje tylko pasujące do zmian fazy. |
+| #21 | Ten sam błąd w innych miejscach | Naprawiacz szuka kopii błędu w plikach zadania, kontrola naprawy to sprawdza. Kolejna część PR jest sprawdzana pod kątem klas z poprzednich części. |
+| #21 | Zestaw próbny | `proba-recenzji/`: faza z 20 błędami i faza czysta, porównanie szablonu przed zmianą i po niej. |
+| #21 | Ryzyko przed merge'em | Sekcja „Ryzyko i cofnięcie” w opisie PR, liczona skryptem z diffu, i jej skrót w pytaniu o merge. |
+| #22 | Zapis sprawdzenia w `/dev-smoke` | Każdy commit z kodem w sesji smoke'u ma linię `Sprawdzono:`. Na koniec sesji, gdy kod się zmienił, skill uruchamia typecheck, wszystkie testy i build. |
 
 Reguły w próbie nie dały wyraźnej różnicy, bo recenzenci bez nich też znajdowali prawie wszystko. O tym, czy zostają,
 rozstrzygną PR-y w projektach.
+
+## Czwarta lista: osiem paczek po audytach projektów (26.12.2026)
+
+Źródło: pięć audytów trzech projektów zbudowanych na szablonie (CI, przyspieszenie pracy, testy, śmieci po AI, koszty).
+Wszystkie paczki są w `main` od 26.12.2026. Żadna nie przeszła jeszcze prawdziwego autopilota.
+
+| Paczka | PR | Co | Jak działa |
+|---|---|---|---|
+| 1 | #24 | Recenzenci łapią błędy z audytu | Pytają o utratę danych po zamknięciu karty, zapamiętaną awarię, indeksy i czekanie na sieć przy zablokowanych wierszach. Opis projektu czyta też `frontend/` i `backend/`. Potwierdzona usterka sprzed zadania trafia do operatora. |
+| 2 | #25 | Koszty i odkładanie | Płatna funkcja dostawcy wymaga zgody operatora. `/dev-prep` podaje kwotę w linii `Koszt:`. Sprawa odłożona z powodu małej liczby danych wraca po osiągnięciu progu. |
+| 3 | #26 | Mniej zbędnych testów | Builder rozszerza istniejący test zamiast pisać nowy. Recenzent zgłasza powtórki, a usunąć test wolno tylko ze wskazaniem tego, który zostaje. Limit 360 linii nie obejmuje testów. |
+| 4 | #31 | Widoczne kontrole | Doctor pokazuje brakujące kontrole z komendą naprawy, `/dev-plan` pyta o kontrolę martwego kodu, a podsumowanie ma sekcję „Kontrole, które nie działały”. |
+| 5 | #29 | Ustawienia startowe testów | Większy zapas czasu, bez prawdziwego `.env`, udawana przeglądarka tylko dla ekranów. Dotyczy nowych projektów. |
+| 6 | #28 | Wzór CI | Kontrole biegną naraz, testy w najwyżej 4 częściach. Sama dokumentacja i kod sprawdzony już w PR nie przechodzą pełnej kontroli. |
+| 7 | #30 | Kontrola „kopie” | Na końcu fazy szuka funkcji o tej samej treści co inna w projekcie. Na razie tylko ostrzega. |
+| 8 | #32 | Porządki na końcu zadania | Autopilot usuwa martwy kod i kopie z tego zadania, do 10 pozycji. Zmianę bez potwierdzenia cofa skrypt, a czerwone testy cofają całość. |
+
+PR #27 naprawia losowo padający test szablonu na Windows.
 
 ## Co musisz pamiętać jako operator
 
