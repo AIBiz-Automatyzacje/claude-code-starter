@@ -3,7 +3,7 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { setTimeout } from 'node:timers/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -164,20 +164,22 @@ test('pierwszy bieg testow: bramka fazy daje 10 minut, a limit wpisany w konfigu
   }
 })
 
-test('zabity po sufit czasu: status blad, a katalog roboczy Strykera znika', () => {
+test('zabity po sufit czasu: status blad, a katalog roboczy Strykera znika', async () => {
   const { repo, baza } = projekt()
   try {
     zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(suma(2, 3)).toBe(5))\n" })
     const bin = join(repo, 'wolny-stryker')
-    writeFileSync(bin, '#!/bin/sh\nmkdir -p .stryker-tmp/sandbox-1\nexec sleep 5\n')
+    writeFileSync(bin, '#!/bin/sh\nmkdir -p .stryker-tmp/sandbox-1\nexec sleep 2\n')
     chmodSync(bin, 0o755)
     const wynik = bramkaStryker(repo, { bin, konfiguracja: null }, zmianyFazy(repo, baza), { sufitSekund: 0.5 })
     assert.equal(wynik.status, 'blad')
     assert.equal(existsSync(join(repo, '.stryker-tmp')), false)
     // Proces potomny, ktory przezyl zabicie Strykera i dalej pisze: wynik zamiast wyjatku, bo wyjatek zabralby wyniki wszystkich bramek.
-    writeFileSync(bin, '#!/bin/sh\n(i=0; while [ $i -lt 40000 ]; do mkdir -p .stryker-tmp/s$i; i=$((i+1)); done) >/dev/null 2>&1 &\nexec sleep 5\n')
+    writeFileSync(bin, '#!/bin/sh\n(i=0; while [ ! -e stop ] && [ $i -lt 40000 ]; do mkdir -p .stryker-tmp/s$i; i=$((i+1)); done; : > koniec) >/dev/null 2>&1 &\nexec sleep 2\n')
     assert.equal(bramkaStryker(repo, { bin, konfiguracja: null }, zmianyFazy(repo, baza), { sufitSekund: 0.5 }).status, 'blad')
-    spawnSync('pkill', ['-f', bin])
+    // Zanim test usunie katalog, potomek musi przestac w nim pisac. Bez asercji: na wolnej maszynie zabicie moze wyprzedzic jego start.
+    writeFileSync(join(repo, 'stop'), '')
+    for (let i = 0; i < 100 && !existsSync(join(repo, 'koniec')); i++) await setTimeout(100)
   } finally {
     usun(repo)
   }
