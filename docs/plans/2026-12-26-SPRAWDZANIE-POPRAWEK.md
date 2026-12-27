@@ -131,7 +131,7 @@ Podsumowanie zadania to `docs/completed/<zadanie>/<zadanie>-podsumowanie.md`. �
 | #31 | „Kontrole, które nie działały” | Sekcja w podsumowaniu. Dashboard bez `knip` i Strykera powinien ją mieć, gdy zadanie zmienia kod w `frontend/` | Braki były niewidoczne → każdy jest nazwany | działa: podsumowanie nazwało Strykera. Exam: tak samo, brak Strykera |
 | #31 | Kod używany tylko przez własny test | Raporty recenzji: uwaga o kodzie używanym tylko w testach. Potrzebny `knip` | Brak liczby sprzed zmiany. Dashboard i Exam Platform: po dwa takie miejsca w sprawdzonym pliku | niesprawdzone |
 | #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | krok działa, efekt zerowy: 4 dobre commity cofnął losowy test niezwiązany z porządkami. Poprawione, do sprawdzenia. Exam: działa, z 10 pozycji 7 zrobionych, 3 zostawione z powodem, 0 cofniętych, linie −81 / +81, ok. 7 min; poprawki z PR #38 to nie sprawdza, bo zadanie szło na PR #34 |
-| #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | częściowo: w Vibersi losowy test nie trafił do sekcji, bo walidacja uznała go za zwykłą porażkę. Poprawione, do sprawdzenia. Exam: sekcja nazwała 1 plik, ale test ze znaną przyczyną nie został naprawiony |
+| #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | częściowo: w Vibersi losowy test nie trafił do sekcji, bo walidacja uznała go za zwykłą porażkę. Poprawione, do sprawdzenia. Exam: sekcja nazwała 1 plik, ale test ze znaną przyczyną nie został naprawiony. Poprawione w PR #41, do sprawdzenia |
 | #10 | Test przed poprawką | Sekcja „Test przed poprawką” w podsumowaniu | Uwagi P2 o poprawności i bezpieczeństwie: E3 2 z 2, faktury 1 z 1, E5 6 z 6. P1: 0 z 3, 1 z 1, 0 z 1. W fakturach liczba może nie obejmować faz sprzed zatrzymania | działa: Vibersi P1 1 z 1, P2 4 z 4. Exam: P2 7 z 7, P1 0 z 2 (obie uwagi to luki w testach) |
 
 ## D. `/dev-smoke` i `/dev-pr`
@@ -171,7 +171,7 @@ PR #27 poprawia tylko test samego szablonu na Windows, w projektach nie ma czego
 | po kilku zadaniach | Czy usunąć zdanie o funkcji wyłączającej indeks (w próbie bez efektu) | uwagi recenzenta wydajności |
 | po ok. 30 fazach | Które osie recenzji zostają (punkt 8 drugiej listy) | raport, sekcja 4 |
 
-## Poprawione po zadaniu z 27.12.2026
+## Poprawione po zadaniach z 27.12.2026
 
 Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie.
 
@@ -181,17 +181,10 @@ Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie.
 | Porządki cofnięte, ok. 11 min straty | Test padł w 1 z 2 pełnych biegów i 5 razy przeszedł w izolacji, a walidacja i tak zwróciła porażkę | Padnięty test biegnie jeszcze raz sam i w drugim pełnym biegu. Przeszedł: lista niestabilnych, porządki zostają. Padł: porządki cofnięte, a podsumowanie podaje nazwę testu | Sekcje „Porządki” i „Niestabilne testy” w podsumowaniu. W logu „Test losowy: …” |
 | Stryker padł w fazach 3, 4 i 5, po ok. 5 min każdy | Pierwszy bieg testów ma domyślny limit 5 min, a wzór ustawień go nie zmieniał | Limit 10 min podaje sama bramka, więc plik ustawień projektu zostaje bez zmian. U buildera nadal 5 min, bo cały jego bieg ma limit 7 | W „Kontrole, które nie działały” nie ma Strykera z „initial test run”. Bieg dłuższy niż 15 min dalej da błąd, z informacją o limicie |
 | Buildery nie użyły bazy tymczasowej | Brak paczki `@electric-sql/pglite` w projekcie | Doctor i `/sync-template` zgłaszają brak („próba migracji”) i podają komendę. Na kopii migracji Vibersi baza ruszyła: 85 z 85 w 2 s | Doctor: „działają: … próba migracji”. Raport, 10d: „bez bazy 0” |
-
-## Do poprawy po zadaniu Exam Platform z 27.12.2026
-
-Propozycje, czekają na decyzję.
-
-| Co się stało | Przyczyna | Propozycja |
-|---|---|---|
-| Losowy test z tego zadania został na liście P3, choć poprawka była znana | Test niestabilny trafia tylko na listę | Naprawić go przed końcem zadania, gdy przyczyna jest znana |
-| Niesformatowane dokumenty zauważył dopiero recenzent w fazie 5, przypadkiem | Żadna bramka nie uruchamia `format:check`, a CI projektu tak | Uruchamiać go, gdy projekt ma taki skrypt |
-| Uwagi P3 o utracie odpowiedzi użytkownika nie trafiły do smoke'u | Rzadki zbieg zdarzeń dostaje wagę P3, a smoke P3 pomija | P3 o utracie danych pokazywać w „Decyzjach przed PR” |
-| Agenci pisali własne skrypty do sprawdzania siły testów, łącznie ok. 45 min | Doctor i `/sync-template` nie zgłaszają braku Strykera | Zgłaszać go tak jak inne brakujące kontrole |
+| Losowy test z zadania został na liście P3 (Exam) | Autopilot tylko odnotowywał losowe testy | PR #41: po zielonej walidacji naprawia test z tego zadania; niepotwierdzona poprawka jest cofana | „Niestabilne testy” w podsumowaniu: „naprawiony w tym zadaniu” |
+| Niesformatowany `known-issues.md` zauważył przypadkiem recenzent, inaczej CI byłoby czerwone (Exam) | Żadna bramka nie uruchamiała `format:check` | PR #41: bramka na końcu fazy, po archiwizacji i na starcie `/dev-pr` skrypt formatuje pliki zadania | Commit `style(<zadanie>): formatowanie` albo brak uwagi o formacie; CI nie staje na formacie z powodu plików zadania |
+| P3 o utracie danych zniknął między drobiazgami (Exam) | Do pytań przed PR szły tylko sprawy spoza planu | PR #41: waga P3 zostaje, a pytanie trafia do „Decyzje przed PR” | Wiersz „[rzadka utrata danych: …]” w `known-issues.md` i pozycja D w smoke'u |
+| Agenci pisali własne skrypty mutacji, ok. 45 min (Exam) | Doctor nie zgłaszał braku Strykera, a bramka nie łączyła testów z `tests/unit/` z kodem | PR #41: doctor i `/sync-template` podają komendę dodania; bramka łączy testy z osobnego katalogu | `/sync-template` w Exam proponuje „siła testów”; potem bramka stryker ma wynik zamiast `pominieta` |
 
 ## Wyniki
 
