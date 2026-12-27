@@ -1,7 +1,9 @@
 // Bramka size-limit: budzet rozmiaru paczki z konfiguracji projektu. Pozycja ponad limit = porazka. Pozycja z rozmiarem 0
 // to sciezka, ktora nie wskazuje zadnego pliku (size-limit zwraca wtedy passed: true) — blad, bo budzet nie zostal sprawdzony.
 // Build przed pomiarem (decyzja operatora P6): @size-limit/file mierzy dist, ktory bez builda jest nieaktualny wzgledem fazy.
+// Ten build nie idzie na produkcje, wiec niczego nie wysyla do Sentry (build-lokalny.mjs).
 
+import { BUILD, srodowiskoBuildu } from './build-lokalny.mjs'
 import { packageJson } from './narzedzia.mjs'
 import { bladNarzedzia, uruchom } from './uruchom.mjs'
 
@@ -23,8 +25,7 @@ function maBuild(projekt) {
  */
 export function bramkaSizeLimit(projekt, narzedzie) {
   if (maBuild(projekt)) {
-    // npm jest zawsze obok node; `npm run` wola skrypt projektu niezaleznie od menedzera pakietow.
-    const build = uruchom('npm', ['run', 'build'], { cwd: projekt, sufitSekund: SUFIT_SEKUND })
+    const build = uruchom(BUILD[0], [...BUILD[1]], { cwd: projekt, sufitSekund: SUFIT_SEKUND, env: srodowiskoBuildu() })
     if (build.kod !== 0) return bladNarzedzia(build, 'size-limit (build przed pomiarem)')
   }
   const p = uruchom(narzedzie.bin, ['--json'], { cwd: projekt, sufitSekund: SUFIT_SEKUND })

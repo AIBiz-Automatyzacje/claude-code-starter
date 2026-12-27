@@ -1052,8 +1052,8 @@ zwroc walidacja "NIE-URUCHOMIONO" z walidacjaPrzyczyna (co zablokowalo, ktore ko
 
 ${blokZwinieciaDoPoprawy(sciezka, numerFazy)}
 
-Kolejnosc: KOD -> TEST -> E2E. Po naprawach: pelna walidacja (typecheck, test, build —
-komendy z package.json), commit \`fix(${sciezka.split('/').pop()}): poprawki po review fazy ${numerFazy}\` (temat dokladnie taki — walidacja koncowa po nim rozpoznaje commity fixa),
+Kolejnosc: KOD -> TEST -> E2E. Po naprawach: pelna walidacja (typecheck, test —
+komendy z package.json; build — krok build wg .claude/stack/walidacja.md), commit \`fix(${sciezka.split('/').pop()}): poprawki po review fazy ${numerFazy}\` (temat dokladnie taki — walidacja koncowa po nim rozpoznaje commity fixa),
 staguj tylko zmienione pliki.
 ${BLOK_STEMPLA}
 ${BLOK_DLUGIE_KOMENDY}
@@ -1349,7 +1349,7 @@ Opis takiej pozycji podaje, co podnosi rachunek, i rozwiazanie bez oplaty, jezel
 Komendy walidacji, ktorych nie da sie uruchomic przez srodowisko agenta (sandbox blokuje Dockera albo port, brak uslugi), to nie FAIL:
 zwroc walidacja "NIE-URUCHOMIONO" z walidacjaPrzyczyna (co zablokowalo, ktore komendy zostaly), zacommituj zmiany jak zwykle. FAIL oznacza, ze kod albo test padl.
 
-Po poprawkach: pelna walidacja (typecheck, test, build — komendy z package.json), commit
+Po poprawkach: pelna walidacja (typecheck, test — komendy z package.json; build — krok build wg .claude/stack/walidacja.md), commit
 \`fix(${sciezka.split('/').pop()}): kontrola diffu naprawczego fazy ${numerFazy}\` (temat dokladnie taki) z jawnym pathspec zmienionych plikow
 (ZAKAZ \`git add -A\` i \`git add .\`). ${BLOK_STEMPLA}
 Gdy ktorejs pozycji NIE da sie zamknac bez ruszania kodu spoza tej

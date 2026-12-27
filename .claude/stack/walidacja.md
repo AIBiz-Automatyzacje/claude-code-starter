@@ -8,7 +8,7 @@ są w rdzeniu i obowiązują niezależnie od tego pliku.
 
 - Runner testów: vitest. Komendy bierzesz z `scripts` w `package.json` (typecheck, lint, test, build).
 - Test jednego pliku (np. pozycja `Weryfikacja` w planie): `pnpm vitest run <ścieżka>`.
-- Krok build: skrypt `build` z `package.json` (zwykle `vite build`); brak skryptu build → build = `n/a`.
+- Krok build: w katalogu z `package.json` uruchom `node <korzeń repo>/.claude/scripts/bramki/build-lokalny.mjs`. Uruchamia skrypt `build` (zwykle `vite build`) bez wysyłania wydania i source map do Sentry. Skryptu `build` nie uruchamiasz wprost. Brak skryptu build → build = `n/a`.
 - Domknięcie fazy sprawdza, że build (`vite build`) przechodzi.
 
 ## Zimny runner

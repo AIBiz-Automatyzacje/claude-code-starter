@@ -160,6 +160,9 @@ echo '.stryker-tmp/' >> .gitignore
 Next.js: zamiast `.size-limit.json` skopiuj `cp .claude/templates/bramki/size-limit.next.mjs .size-limit.mjs`. Ten wzór mierzy każdą
 stronę osobno. Aplikacja w podkatalogu (np. `frontend/`): konfiguracje i paczki idą do katalogu z jej `package.json`.
 
+Limit rozmiaru wymaga builda, ale ten build niczego nie wysyła do Sentry, nawet gdy w projekcie jest `SENTRY_AUTH_TOKEN`. Zwykły
+`build` i wdrożenie działają bez zmian. Wyjątek: skrypt `build`, który sam woła `sentry-cli`.
+
 Kod, którego używa tylko jego własny test, też liczy się jako martwy. Kontrola nie zatrzymuje fazy, bo funkcja może czekać na
 następną; ocenia go recenzent, który zna plan. Eksport zrobiony celowo dla testu oznacz komentarzem `/** @internal */`.
 

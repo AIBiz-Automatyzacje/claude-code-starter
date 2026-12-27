@@ -38,7 +38,7 @@ Plik próbny: `knip-probny.json`, docelowy: `knip.json`.
 
 Plik próbny: `rozmiar-probny.json` (gdy cel w komendzie ma końcówkę `.mjs`: `rozmiar-probny.mjs`), docelowy: cel z komendy.
 
-1. Przeczytaj skrypt `build` w `package.json`. Zmienia bazę albo zewnętrzną usługę (np. migracje) → zapytaj operatora, zanim go uruchomisz: ta kontrola uruchamia build po każdej fazie. Potem uruchom `npm run build` w pakiecie. Błąd builda to zasada 7; gdy brakuje zmiennej środowiskowej, podaj operatorowi jej nazwę, nigdy wartość.
+1. Przeczytaj skrypt `build` w `package.json`. Zmienia bazę albo zewnętrzną usługę (np. migracje) → zapytaj operatora, zanim go uruchomisz: ta kontrola uruchamia build po każdej fazie. Skrypt sam woła `sentry-cli` → też zapytaj: tej wysyłki kontrola nie wyłącza. Potem uruchom w pakiecie `node <korzeń repo>/.claude/scripts/bramki/build-lokalny.mjs` (build bez wysyłki do Sentry). Błąd builda to zasada 7; gdy brakuje zmiennej środowiskowej, podaj operatorowi jej nazwę, nigdy wartość.
 2. Uruchom `node_modules/.bin/size-limit --json --config <plik próbny>`. Pole `size` to rozmiar w bajtach. `size: 0` znaczy, że ścieżka nie wskazuje plików builda: popraw `path` na katalog, do którego ten projekt buduje pliki JS (we wzorze `.mjs` także stałą `STRONY`), i zmierz ponownie.
 3. Ustaw limit na największy zmierzony rozmiar plus około 10%, zaokrąglony w górę do pełnych 10 kB. Wzór z końcówką `.mjs` ma dwa limity, na stronę i na całość: ustaw ten, którego używa pomiar.
 4. Uruchom pomiar jeszcze raz (kod 0, każda pozycja `passed: true`), przenieś plik pod docelową nazwę i uruchom bez `--config`.
