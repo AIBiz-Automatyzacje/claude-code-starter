@@ -121,6 +121,13 @@ export function promptAgenta(tresc) {
   return tresc.slice(start + KONIEC_NAGLOWKA_ZADANIA.length).split('\n').map((l) => (l.startsWith(WCIECIE_HARNESSU) ? l.slice(WCIECIE_HARNESSU.length) : l)).join('\n')
 }
 
+/**
+ * Przekazana prosba operatora jest wspolna dla wszystkich agentow i niesie godzine startu calego runu, nie agenta (vibersi
+ * 27.12: 151 agentow ze startem 15:31:58, raport „rownolegle 6 z 6 faz” zamiast 4) — nie liczy sie do czasu pracy agenta.
+ * @param {WpisTranskryptu} w
+ */
+const przekazanaProsba = (w) => w.type === 'user' && (tekstWiadomosci(w.message) ?? '').startsWith(NAGLOWEK_PROSBY)
+
 /** @param {unknown[]} tresc @param {Narzedzia} n */
 function policzNarzedzia(tresc, n) {
   for (const blok of tresc.map(obiekt)) {
@@ -217,7 +224,7 @@ export function analizujTranskrypt(wpisy) {
   let prompt = null, model = null, effort = null, ccWersja = null, start = null, koniec = null
   let poPierwszejOdpowiedzi = false
   for (const w of wpisy) {
-    if (w.timestamp) { start ??= w.timestamp; koniec = w.timestamp }
+    if (w.timestamp && !przekazanaProsba(w)) { start ??= w.timestamp; koniec = w.timestamp }
     if (w.type === 'user' && prompt === null) prompt = promptAgenta(tekstWiadomosci(w.message) ?? '')
     if (w.type === 'attachment' && !poPierwszejOdpowiedzi) dopiszZalacznik(obiekt(w.attachment), kontekst)
     if (w.type === 'api-request-shape' && !poPierwszejOdpowiedzi) dopiszKsztaltZapytania(obiekt(w.shape), kontekst)
