@@ -17,11 +17,11 @@ Operator kazał pracować bez pytań → niczego nie dodajesz i nie zapisujesz o
 
 ## Zasady dodawania
 
-1. Po syncu najpierw zacommituj sam sync. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json` albo plik blokady ma cudze niezacommitowane zmiany (`git status --short`) → pokaż je i poproś operatora o decyzję, zanim coś zainstalujesz.
+1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
 2. Kolejność: martwy kod, rozmiar strony, testy w CI, ochrona gałęzi. Następną zaczynasz po zamknięciu poprzedniej.
 3. Ustawienia dopasowujesz w pliku próbnym obok `package.json` pakietu i dopiero gotowe przenosisz pod docelową nazwę. Pliku o docelowej nazwie hook `blokady-bramek` nie pozwoli ci już zmienić ani usunąć.
 4. Komenda z pola `naprawa` kończy się na `cp <wzór> <cel>`: uruchom ją z plikiem próbnym zamiast `<cel>`. Komenda bez `cp` znaczy, że projekt ma już swoje ustawienia: instalujesz paczkę, uruchamiasz narzędzie bez opcji `--config` i ustawień nie zmieniasz.
-5. Kontrola działa, gdy narzędzie skończyło się na docelowym pliku i `brakujace-kontrole.mjs . --propozycje` nie wypisuje już tej kontroli dla tego pakietu. Kolejny pakiet z tym samym brakiem robisz tak samo.
+5. Kontrola działa, gdy są spełnione trzy warunki: narzędzie dało poprawny przebieg na docelowym pliku, `node_modules/.bin/<narzędzie>` istnieje w tym samym pakiecie co ustawienia (bez tego bramki autopilota go nie widzą; w workspaces instalacja bywa przeniesiona do korzenia, wtedy zasada 7) i `brakujace-kontrole.mjs . --propozycje` nie wypisuje już tej kontroli dla tego pakietu. Drugi warunek sprawdź zaraz po instalacji, przed utworzeniem docelowego pliku. Kolejny pakiet z tym samym brakiem robisz tak samo.
 6. Commit jawnymi ścieżkami: ustawienia, `package.json`, plik blokady. Tytuł: `chore: kontrola <nazwa>`.
 7. Kontroli nie da się uruchomić (instalacja, build albo narzędzie kończy się błędem) → cofnij `package.json` i plik blokady (`git restore`), usuń plik próbny i podaj operatorowi komunikat. Odmowy nie zapisujesz, chyba że operator tak zdecyduje.
 
@@ -30,7 +30,7 @@ Operator kazał pracować bez pytań → niczego nie dodajesz i nie zapisujesz o
 Plik próbny: `knip-probny.json`, docelowy: `knip.json`.
 
 1. Uruchom w pakiecie `node_modules/.bin/knip --no-progress --config knip-probny.json`. Kod 0 albo kod 1 z listą znalezisk to poprawny przebieg, inny kod albo stos błędu to zasada 7.
-2. Sprawdź listę nieużywanych plików (`Unused files`). Dla każdego poszukaj jego nazwy w skryptach `package.json`, w CI, w konfiguracjach i w dokumentacji uruchamiania. Plik uruchamiany inaczej niż przez import (skrypt, funkcja serwerowa, zadanie cykliczne) dopisz do `entry` w pliku próbnym, najlepiej wzorcem katalogu. Własne `entry` zastępuje wejścia domyślne, więc zawsze zaczyna się od nich: `"{index,cli,main}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}"` i `"src/{index,cli,main}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}"`. Bez nich narzędzie uzna całą aplikację za nieużywaną. Plik, którego nic nie uruchamia, zostaje na liście. `ignore` nie rozszerzasz, żeby lista była krótsza.
+2. Sprawdź listę nieużywanych plików (`Unused files`). Dla każdego poszukaj jego nazwy w skryptach `package.json`, w CI, w konfiguracjach i w dokumentacji uruchamiania. Plik uruchamiany inaczej niż przez import (skrypt, funkcja serwerowa, zadanie cykliczne) dopisz do `entry` w pliku próbnym; wzorca katalogu użyj tylko wtedy, gdy uruchamiane są wszystkie jego pliki. Własne `entry` zastępuje wejścia domyślne, więc zawsze zaczyna się od nich: `"{index,cli,main}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}!"` i `"src/{index,cli,main}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}!"`. Bez nich narzędzie uzna całą aplikację za nieużywaną, a bez końcowego `!` zrobi to bramka, która sprawdza sam kod produkcyjny. W workspaces `entry` wpisujesz w `workspaces["<pakiet>"]`, ze ścieżkami względem pakietu, bo `entry` z korzenia ich nie obejmuje. Plik, którego nic nie uruchamia, zostaje na liście. `ignore` nie rozszerzasz, żeby lista była krótsza.
 3. Uruchom ponownie i powtarzaj, aż na liście nie ma plików, które są w użyciu. Potem `mv knip-probny.json knip.json` i ostatni przebieg bez `--config`.
 4. Niczego z listy nie usuwasz. Podaj liczbę nieużywanych plików, eksportów i paczek oraz do pięciu przykładów. Powiedz, że autopilot posprząta tylko pliki, które sam zmienia, a resztę można zrobić osobnym zadaniem.
 
@@ -38,11 +38,11 @@ Plik próbny: `knip-probny.json`, docelowy: `knip.json`.
 
 Plik próbny: `rozmiar-probny.json` (gdy cel w komendzie ma końcówkę `.mjs`: `rozmiar-probny.mjs`), docelowy: cel z komendy.
 
-1. Uruchom `npm run build` w pakiecie. Błąd builda to zasada 7: tej kontroli nie da się dodać, dopóki aplikacja się nie buduje.
-2. Uruchom `node_modules/.bin/size-limit --json --config <plik próbny>`. Pole `size` to rozmiar w bajtach. `size: 0` znaczy, że ścieżka nie wskazuje plików builda: popraw `path` na katalog, do którego ten projekt buduje pliki JS, i zmierz ponownie.
+1. Przeczytaj skrypt `build` w `package.json`. Zmienia bazę albo zewnętrzną usługę (np. migracje) → zapytaj operatora, zanim go uruchomisz: ta kontrola uruchamia build po każdej fazie. Potem uruchom `npm run build` w pakiecie. Błąd builda to zasada 7; gdy brakuje zmiennej środowiskowej, podaj operatorowi jej nazwę, nigdy wartość.
+2. Uruchom `node_modules/.bin/size-limit --json --config <plik próbny>`. Pole `size` to rozmiar w bajtach. `size: 0` znaczy, że ścieżka nie wskazuje plików builda: popraw `path` na katalog, do którego ten projekt buduje pliki JS (we wzorze `.mjs` także stałą `STRONY`), i zmierz ponownie.
 3. Ustaw limit na największy zmierzony rozmiar plus około 10%, zaokrąglony w górę do pełnych 10 kB. Wzór z końcówką `.mjs` ma dwa limity, na stronę i na całość: ustaw ten, którego używa pomiar.
 4. Uruchom pomiar jeszcze raz (kod 0, każda pozycja `passed: true`), przenieś plik pod docelową nazwę i uruchom bez `--config`.
-5. Podaj dzisiejszy rozmiar i limit, np. „strona ma 226 kB, kontrola zatrzyma zmianę, po której przekroczy 250 kB”.
+5. Podaj dzisiejszy rozmiar i limit, np. „strona ma 226 kB, kontrola zatrzyma zmianę, po której przekroczy 250 kB”. Gdy pomiar jest jedną sumą, a nie listą stron, pisz „cały kod aplikacji” zamiast „strona”.
 
 ## Testy w CI
 
