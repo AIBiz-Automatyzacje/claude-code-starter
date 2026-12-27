@@ -158,7 +158,21 @@ test('transkrypt CC 2.1.296: prompt = zadanie skryptu bez naglowka i wciecia har
   const zadanie = 'Zadanie: docs/active/etap-2-katalog-publiczny — Faza 1 (Dane katalogu), jednostka IU-1.\nPlik zadań (checkboxy tej jednostki): docs/active/etap-2-katalog-publiczny/etap-2-katalog-publiczny-zadania.md, sekcja `### IU-1`.\n\n## IU-1: Funkcje katalogu, liczniki i bucket mediów\n  - wciecie wlasne zadania zostaje'
   assert.equal(a.prompt, zadanie)
   assert.equal(a.prompt_zn, zadanie.length)
-  assert.equal(a.start, '2026-10-11T14:00:00.000Z', 'czas startu od pierwszej wiadomosci, takze przekazanej prosby')
+  assert.equal(a.start, '2026-10-11T14:00:00.100Z', 'czas startu od zadania agenta, nie od przekazanej prosby operatora')
+})
+
+// Vibersi 27.12: przekazana prosba niosla godzine startu calego runu, wiec wszystkich 151 agentow dostalo ten sam start.
+test('start agenta: wpis przekazanej prosby operatora sie nie liczy; sama prosba = brak czasow', () => {
+  const prosba = { type: 'user', timestamp: '2026-12-27T15:31:58.000Z', message: { content: '[Workflow harness — user request] x:\n  Uruchom' } }
+  const a = analizujTranskrypt([
+    prosba,
+    { type: 'user', timestamp: '2026-12-27T17:32:00.000Z', message: { content: '[Workflow harness — computed task] y' } },
+    { type: 'assistant', timestamp: '2026-12-27T17:42:00.000Z', message: { id: 'm1', content: [], usage: {} } },
+  ])
+  assert.equal(a.start, '2026-12-27T17:32:00.000Z')
+  assert.equal(a.sekundy, 600)
+  const samaProsba = analizujTranskrypt([prosba])
+  assert.deepEqual([samaProsba.start, samaProsba.koniec, samaProsba.sekundy], [null, null, null])
 })
 
 test('promptAgenta: zwykla wiadomosc bez zmian; sama przekazana prosba = null; naglowek zadania bez znacznika konca = bez zmian', async () => {

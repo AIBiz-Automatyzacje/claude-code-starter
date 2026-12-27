@@ -22,7 +22,9 @@ import { czytajJsonl, katalogProjektu, katalogRepo, znajdzRuny } from './zrodla.
 // 11: skill.kod_zn i skill.kod_badaczy_zn (dev-plan 1.1, znalezisko 68). 12: skill.czysty_start (punkt odniesienia flagi
 // ctx_start) i epizod dev-plan:przeglad (przeglad planu w nowej sesji). 13: faza.budowanie (miary listy wdrozen 2026-12-21).
 // 14: koszt wg modelu i odczyt cache po cenie z cennika (WERSJA_CENNIKA w cennik.mjs, audyt pod Opus 5.6).
-export const WERSJA_REKORDU = 14
+// 15: start agenta od jego zadania, nie od przekazanej prosby operatora z godzina startu runu; zmienia tez czasy fazy,
+// faza.budowanie (rownolegle, sekundy) i doreczone notatki.
+export const WERSJA_REKORDU = 15
 // Zapas tylu minut przed znacznikiem ostatniego skanu: transkrypt bywa dopisywany chwile po hooku Stop.
 const ZAPAS_ZNACZNIKA_MS = 10 * 60 * 1000
 const SCRATCHPAD = /[\\/](?:tmp|Temp)[\\/]claude[^\\/]*[\\/].*[\\/]scratchpad(?:[\\/]|$)/
