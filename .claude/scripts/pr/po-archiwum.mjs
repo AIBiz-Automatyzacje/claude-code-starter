@@ -30,6 +30,7 @@ function tematyPipeline(zadanie) {
   const z = zadanie.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return [
     new RegExp(`^docs\\(${z}\\): (części PR w podsumowaniu|rozmiar PR w podsumowaniu|CLAUDE\\.md uzgodniony po merge'u)$`),
+    new RegExp(`^style\\(${z}\\): formatowanie$`),
     /^fix\(pr\): tura \d+ — poprawki po review bota$/,
   ]
 }

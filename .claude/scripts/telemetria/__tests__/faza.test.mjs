@@ -179,7 +179,7 @@ test('faza.sceptyk z przebiegu review: liczniki etykiet i degradacje; przebieg s
 // ── Bramki domkniecia (P6): producent z wyniku agenta domkniecie (EXECUTE_RESULT) ──
 
 // Zmiana kontraktu (P6 sesja 2): klucze = bramki skryptu .claude/scripts/bramki (doszly migracjeSuma, testyUsuniete, polskieZnaki, kopie).
-const BRAMKI = ['akceptacja', 'eslint', 'knip', 'kopie', 'migracje', 'migracjeSuma', 'polskieZnaki', 'sizeLimit', 'stack', 'stryker', 'testyTypow', 'testyUsuniete', 'typecheck']
+const BRAMKI = ['akceptacja', 'eslint', 'formatowanie', 'knip', 'kopie', 'migracje', 'migracjeSuma', 'polskieZnaki', 'sizeLimit', 'stack', 'stryker', 'testyTypow', 'testyUsuniete', 'typecheck']
 
 test('faza bez domkniecia: bramki z null na kazdej bramce, testy_usuniete null', () => {
   const f = fazy()[0]

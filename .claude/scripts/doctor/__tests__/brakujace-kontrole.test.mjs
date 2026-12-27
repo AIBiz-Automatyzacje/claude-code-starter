@@ -3,13 +3,13 @@
 
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
-import { delimiter, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { commit, FIXTURES, noweRepo, usun, zapisz } from '../../bramki/__tests__/repo-testowe.mjs'
-import { wariantMa } from '../../bramki/narzedzia.mjs'
-import { doZaproponowania, kontrolaMartwegoKodu, kontrolaMigracji, kontrolaRozmiaru, kontrolaTestowCi, typowyCzas, wierszeKontroli } from '../brakujace-kontrole.mjs'
+import { LISTA_WARIANTU, packageJson, wariantMa } from '../../bramki/narzedzia.mjs'
+import { doZaproponowania, kontrolaMartwegoKodu, kontrolaMigracji, kontrolaRozmiaru, kontrolaSilyTestow, kontrolaTestowCi, typowyCzas, wierszeKontroli } from '../brakujace-kontrole.mjs'
 
 const SKRYPT = resolve(FIXTURES, '..', '..', '..', 'doctor', 'brakujace-kontrole.mjs')
 const BEZ_BUDZETU = !wariantMa('sizeLimit') && 'wariant szablonu bez limitu rozmiaru strony'
@@ -69,6 +69,23 @@ test('proba migracji: brak paczki przy migracjach Supabase daje komende z wersja
   const paczka = 'node_modules/@electric-sql/pglite'
   assert.equal(wProjekcie({ ...migracja, [`${paczka}/package.json`]: '{"main":"i.js"}', [`${paczka}/i.js`]: '' }, kontrolaMigracji)?.stan, 'jest')
   wProjekcie({ ...migracja, '.claude/projekt.json': '{"kontrolaMigracji":"nie"}' }, (repo) => assert.equal(doZaproponowania(repo, kontrolaMigracji(repo)), false))
+})
+
+// Exam Platform 2026-12-27: agenci pisali wlasne skrypty mutacji, bo projekt nie mial Strykera, a doctor o tym nie mowil.
+test('sila testow: brak Strykera przy runnerze z wzoru daje gotowa komende; inny runner albo brak testow nie dotyczy; za nowy TypeScript = nie sprawdzono', () => {
+  const paczki = Object.keys(/** @type {Record<string, string>} */ (packageJson(dirname(LISTA_WARIANTU)).devDependencies))
+  const runner = paczki.flatMap((n) => /-mutator\/(\w+)-runner$/.exec(n)?.[1] ?? [])[0]
+  const projekt = { 'package.json': pakiet({ [runner]: '4.0.0' }), 'pnpm-lock.yaml': '' }
+  const brak = wProjekcie(projekt, kontrolaSilyTestow)
+  assert.equal(brak?.stan, 'brak')
+  assert.equal(brak?.naprawa.replaceAll(/@\d+\.\d+\.\d+/g, ''), `pnpm add -D -E @stryker-mutator/core @stryker-mutator/${runner}-runner && printf '\\n.stryker-tmp/\\n' >> .gitignore && cp .claude/templates/bramki/stryker.config.json stryker.config.json`)
+  const zPaczka = { ...projekt, '.gitignore': '.stryker-tmp/\n', 'package.json': pakiet({ [runner]: '4.0.0', '@stryker-mutator/core': '10.0.0' }) }
+  assert.doesNotMatch(wProjekcie(zPaczka, kontrolaSilyTestow)?.naprawa ?? '', /gitignore/)
+  assert.equal(wProjekcie({ ...zPaczka, 'stryker.config.mjs': '' }, kontrolaSilyTestow)?.stan, 'jest')
+  assert.equal(wProjekcie({ 'package.json': pakiet({ mocha: '1.0.0' }) }, kontrolaSilyTestow), null)
+  const nowyTs = (/** @type {string} */ ts) => wProjekcie({ 'package.json': pakiet({ [runner]: '4.0.0', typescript: ts }) }, kontrolaSilyTestow)
+  assert.deepEqual([nowyTs('^7.0.2')?.stan, nowyTs('~6.1.0')?.stan, nowyTs('^5.9.3')?.stan, nowyTs('workspace:*')?.stan], ['niesprawdzone', 'niesprawdzone', 'brak', 'brak'])
+  wProjekcie({ ...projekt, '.claude/projekt.json': '{"kontrolaSilyTestow":"nie"}' }, (repo) => assert.equal(doZaproponowania(repo, kontrolaSilyTestow(repo)), false))
 })
 
 test('do zaproponowania: kazdy brak z wlasnym kluczem odmowy; odmowa jednego nie wycisza innych; testy bez podzialu to nie propozycja', () => {

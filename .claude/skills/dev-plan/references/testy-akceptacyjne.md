@@ -15,7 +15,8 @@ Krok jest opcjonalny. Proponujesz go, gdy zadanie ma zachowanie, które da się 
 3. Test nowego zachowania dostaje w pierwszych 10 liniach komentarz `akceptacja-faza: N` (numer fazy, po której ma przechodzić). Test bez tej linii ma przechodzić zawsze, także przed fazą 1.
 4. Zestaw biegnie osobną komendą, bo testy przyszłych faz są czerwone do czasu ich zbudowania. W konfiguracji runnera testów projektu wyłączasz `tests/akceptacja/**` ze zwykłego przebiegu i przygotowujesz komendę, która uruchamia tylko pliki podane na jej końcu (osobny plik konfiguracji runnera z samym katalogiem `tests/akceptacja/`). Bramka dokleja do komendy listę plików, które po danej fazie mają już przechodzić.
 5. Uruchom zestaw raz: testy bez znacznika fazy przechodzą, testy ze znacznikiem padają z powodu braku zachowania, a nie z powodu błędu w samym teście.
-6. Zacommituj testy i konfigurację jawnymi ścieżkami.
+6. Uruchom `node .claude/scripts/bramki/formatowanie.mjs --pliki <testy i konfiguracja, po przecinku>`: po zatwierdzeniu nikt poza operatorem tych plików nie sformatuje, a CI projektu może sprawdzać format.
+7. Zacommituj testy i konfigurację jawnymi ścieżkami.
 
 ## Zatwierdzenie
 
