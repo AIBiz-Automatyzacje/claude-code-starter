@@ -3,7 +3,9 @@
 // i Exam Platform miesiacami dzialaly bez kontroli martwego kodu i rozmiaru strony, a zaden raport o tym nie mowil.
 // Kazdy brak to osobny wiersz UWAGA z komenda naprawy, zaden nie blokuje; komplet to jeden wiersz OK.
 //
-// Uzycie: node brakujace-kontrole.mjs <katalog-projektu>
+// Uzycie: node brakujace-kontrole.mjs <katalog-projektu> [--propozycje]
+//   --propozycje: tylko kontrole, ktore mozna dodac i ktorych operator nie odrzucil (wiersz: nazwa, szczegol, naprawa, klucz odmowy).
+//   Wola je /sync-template przy kazdej aktualizacji: AA Exam mial aktualny szablon i nikt nie powiedzial, ze brakuje mu dwoch kontroli.
 //   Ochrona galezi i czas CI ida przez `gh api`; bez logowania, sieci albo repo na GitHubie trafiaja do „nie sprawdzono”.
 
 import { execFile } from 'node:child_process'
@@ -16,10 +18,12 @@ import { PLIKOW_NA_CZESC } from '../bramki/ci.mjs'
 import { git } from '../bramki/diff.mjs'
 import { KONFIGURACJE, LISTA_WARIANTU, packageJson, PACZKI, wariantMa } from '../bramki/narzedzia.mjs'
 import { interfejsWebowy, pakietyProjektu, zaleznosciManifestu } from '../stack/projekt.mjs'
+import { ustawieniaProjektu } from '../stack/ustawienia-projektu.mjs'
 
 /** @typedef {[element: string, stan: 'OK' | 'UWAGA' | 'nie dotyczy', szczegol: string, naprawa: string]} Wiersz */
 /** `brak` = wiersz UWAGA; `jest` i `niesprawdzone` ida do zbiorczego wiersza; null = kontrola nie dotyczy projektu. */
-/** @typedef {{ nazwa: string, stan: 'jest' | 'brak' | 'niesprawdzone', szczegol: string, naprawa: string }} Kontrola */
+/** `klucz` = pole odmowy w `.claude/projekt.json`; bez klucza braku nie proponujemy (wolne CI to usprawnienie, a nie brak kontroli). */
+/** @typedef {{ nazwa: string, stan: 'jest' | 'brak' | 'niesprawdzone', szczegol: string, naprawa: string, klucz?: string }} Kontrola */
 
 const SZABLON = '.claude/templates/bramki'
 const INSTRUKCJA_CI = '.claude/templates/ci/README.md'
@@ -102,6 +106,7 @@ export function kontrolaMartwegoKodu(projekt) {
     stan: brak ? 'brak' : 'jest',
     szczegol: 'nikt nie wykrywa nieużywanych plików, funkcji i paczek (knip)',
     naprawa: brak ? instalacja(projekt, brak, 'knip', { wzor: 'knip.json', cel: 'knip.json' }) : '—',
+    klucz: 'kontrolaMartwegoKodu',
   }
 }
 
@@ -121,6 +126,7 @@ export function kontrolaRozmiaru(projekt) {
     stan: brak ? 'brak' : 'jest',
     szczegol: `nikt nie zatrzyma zmiany, po której strona ładuje się dłużej (${PACZKI.sizeLimit})`,
     naprawa: brak ? `${instalacja(projekt, brak, 'sizeLimit', wzor)}, potem ustaw limit tuż nad obecnym rozmiarem` : '—',
+    klucz: 'kontrolaRozmiaru',
   }
 }
 
@@ -170,7 +176,7 @@ export function kontrolaTestowCi(projekt) {
     if (!ile) return null
     // Testy moze wolac skrypt o innej nazwie (`npm run check`), wiec przy istniejacym CI nie twierdzimy, ze ich nie ma.
     if (ci) return niesprawdzona('testy w CI', 'nie rozpoznano ich uruchomienia w .github/workflows/')
-    return { nazwa: 'testy w CI', stan: 'brak', szczegol: 'projekt nie ma CI, więc GitHub nie uruchamia testów przy PR-ze', naprawa: `skopiuj wzór CI: ${INSTRUKCJA_CI}` }
+    return { nazwa: 'testy w CI', stan: 'brak', szczegol: 'projekt nie ma CI, więc GitHub nie uruchamia testów przy PR-ze', naprawa: `skopiuj wzór CI: ${INSTRUKCJA_CI}`, klucz: 'kontrolaTestowCi' }
   }
   const jednymCiagiem = ile > PLIKOW_NA_CZESC && !PODZIAL_TESTOW.test(ci)
   return {
@@ -205,7 +211,7 @@ async function kontrolaOchrony(projekt) {
     || (Array.isArray(reguly) && reguly.some((r) => r?.type === 'required_status_checks'))
   // Bez odpowiedzi o regulach nie wiemy, czy ich nie ma, czy plan GitHuba ich nie daje prywatnemu repo.
   if (!jest && !reguly) return niesprawdzona(nazwa, BEZ_GH)
-  return { nazwa, stan: jest ? 'jest' : 'brak', szczegol: `na ${galaz} można scalić PR z czerwonym CI`, naprawa: `ustaw wymagany zielony check, kroki: ${INSTRUKCJA_CI} („Ochrona gałęzi”)` }
+  return { nazwa, stan: jest ? 'jest' : 'brak', szczegol: `na ${galaz} można scalić PR z czerwonym CI`, naprawa: `ustaw wymagany zielony check, kroki: ${INSTRUKCJA_CI} („Ochrona gałęzi”)`, klucz: 'kontrolaOchronyGalezi' }
 }
 
 /**
@@ -257,12 +263,27 @@ export async function brakujaceKontrole(projekt) {
   return wierszeKontroli([kontrolaMartwegoKodu(projekt), kontrolaRozmiaru(projekt), kontrolaTestowCi(projekt), ochrona, czas])
 }
 
+/**
+ * Brak, o ktory pytamy operatora. Odmowa zapisana w pliku ustawien projektu obowiazuje w /sync-template i w /dev-plan.
+ * @param {string} projekt @param {Kontrola | null} kontrola
+ * @returns {boolean}
+ */
+export function doZaproponowania(projekt, kontrola) {
+  return kontrola?.stan === 'brak' && Boolean(kontrola.klucz) && ustawieniaProjektu(projekt).dane[kontrola.klucz ?? ''] !== 'nie'
+}
+
+/** @param {string} projekt @returns {Promise<string[][]>} */
+async function propozycje(projekt) {
+  const lista = [kontrolaMartwegoKodu(projekt), kontrolaRozmiaru(projekt), kontrolaTestowCi(projekt), await kontrolaOchrony(projekt)]
+  return lista.flatMap((k) => (k && doZaproponowania(projekt, k) ? [[k.nazwa, k.szczegol, k.naprawa, k.klucz ?? '']] : []))
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const projekt = process.argv[2]
-  if (!projekt) {
-    process.stderr.write('Użycie: node brakujace-kontrole.mjs <katalog-projektu>\n')
+  const [projekt, tryb] = process.argv.slice(2)
+  if (!projekt || (tryb && tryb !== '--propozycje')) {
+    process.stderr.write('Użycie: node brakujace-kontrole.mjs <katalog-projektu> [--propozycje]\n')
     process.exit(2)
   }
-  const wiersze = await brakujaceKontrole(projekt)
+  const wiersze = tryb ? await propozycje(projekt) : await brakujaceKontrole(projekt)
   if (wiersze.length) process.stdout.write(`${wiersze.map((w) => w.join('\t')).join('\n')}\n`)
 }

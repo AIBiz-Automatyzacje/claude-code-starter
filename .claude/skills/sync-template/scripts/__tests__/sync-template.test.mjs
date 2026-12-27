@@ -321,6 +321,36 @@ test('sync: stara baza wiedzy w projekcie → linia HIGIENA z naprawa przy kazdy
   }
 })
 
+// AA Exam 2026-12-27: szablon aktualny, a kontroli martwego kodu i rozmiaru strony brak — sync o tym nie powiedzial.
+test('sync: brakujaca kontrola → linia KONTROLA i wskazanie instrukcji przy kazdym syncu; po odmowie i w --dry-run — bez linii', () => {
+  const zrodlo = zrodloSzablonu()
+  const projekt = mkdtempSync(join(tmpdir(), 'sync-projekt-'))
+  const claude = resolve(dirname(SKRYPT), '..', '..', '..')
+  try {
+    // Dwa pliki, nie caly katalog: w repo szablonu bywa w nim zainstalowane node_modules.
+    mkdirSync(join(zrodlo, '.claude', 'templates', 'bramki'), { recursive: true })
+    execFileSync('cp', ['-R', join(claude, 'scripts'), join(zrodlo, '.claude', 'scripts')])
+    for (const plik of ['package.json', 'knip.json']) execFileSync('cp', [join(claude, 'templates', 'bramki', plik), join(zrodlo, '.claude', 'templates', 'bramki')])
+    git(zrodlo, ['add', '.'])
+    git(zrodlo, ['commit', '-q', '-m', 'kontrole'])
+    writeFileSync(join(projekt, 'package.json'), '{"dependencies":{"fastify":"5.0.0"}}')
+
+    assert.doesNotMatch(sync(zrodlo, projekt, ['--dry-run']), /KONTROL/)
+    const pierwszy = sync(zrodlo, projekt)
+    assert.match(pierwszy, /DOCTOR_KOD: \d+\nKONTROLA: martwy kod — .* — naprawa: npm install -D -E knip@\S+ && cp .* — odmowa: "kontrolaMartwegoKodu": "nie"\nPYTANIE O KONTROLE: /)
+    const instrukcja = /przeczytaj \.claude\/(\S+\.md)/.exec(pierwszy)?.[1] ?? 'brak'
+    assert.ok(existsSync(join(claude, instrukcja)), `sync wskazuje nieistniejacy plik: ${instrukcja}`)
+    assert.match(sync(zrodlo, projekt), /STATUS: UP_TO_DATE[\s\S]*KONTROLA: martwy kod/)
+    assert.ok(!existsSync(join(projekt, 'knip.json')), 'sync tylko pyta, niczego nie dodaje')
+
+    writeFileSync(join(projekt, '.claude', 'projekt.json'), '{"kontrolaMartwegoKodu":"nie"}')
+    assert.doesNotMatch(sync(zrodlo, projekt), /KONTROL/)
+  } finally {
+    rmSync(zrodlo, { recursive: true, force: true })
+    rmSync(projekt, { recursive: true, force: true })
+  }
+})
+
 // P22 A1: kazdy sync (nie tylko pierwszy) podpowiada wykluczenie .claude/** w configu runnera testow, gdy go brak —
 // linia z gotowa poprawka; projekt z configiem z include tests/ — bez linii. Sync nie wozi testow maszynerii, wiec linia
 // wychodzi dopiero przy pliku testu pod .claude/ (tu wlasny test projektu).

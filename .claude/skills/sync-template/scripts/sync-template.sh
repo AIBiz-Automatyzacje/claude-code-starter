@@ -127,6 +127,22 @@ higiena_projektu() {
   return 0
 }
 
+# Brakujące kontrole jakości — przy każdym syncu, także pierwszym i bez zmian w szablonie: sync przenosi tylko .claude/, a narzędzia
+# kontroli są w plikach projektu, więc AA Exam po syncu nadal ich nie miał i nikt o tym nie powiedział. Skrypt niczego nie dodaje:
+# linie są wejściem do pytania. Ostatnia linia wskazuje instrukcję, bo sesja, która pobrała nową wersję, ma w pamięci stary SKILL.md.
+brakujace_kontrole() {
+  local skrypt="$PROJECT_DIR/$MANAGED_ROOT/scripts/doctor/brakujace-kontrole.mjs" wynik nazwa szczegol naprawa klucz
+  [[ -f "$skrypt" ]] && command -v node >/dev/null 2>&1 || return 0
+  if ! wynik="$(node "$skrypt" "$PROJECT_DIR" --propozycje 2>/dev/null)"; then
+    echo "KONTROLE: nie sprawdzono, których brakuje — uruchom: node .claude/scripts/doctor/brakujace-kontrole.mjs . --propozycje"
+    return 0
+  fi
+  [[ -n "$wynik" ]] || return 0
+  while IFS=$'\t' read -r nazwa szczegol naprawa klucz; do
+    echo "KONTROLA: $nazwa — $szczegol — naprawa: $naprawa — odmowa: \"$klucz\": \"nie\""
+  done <<< "$wynik"
+  echo "PYTANIE O KONTROLE: po raporcie przeczytaj $MANAGED_ROOT/skills/sync-template/references/dodanie-kontroli.md i zapytaj operatora, czy dodać kontrole z linii KONTROLA."
+}
 
 # --- Przygotuj źródło (klon albo lokalna ścieżka) ---
 TMP_CLONE=""
@@ -178,6 +194,7 @@ if [[ "$FORCE" -eq 0 && "$STARE_TESTY" -eq 0 && -n "$LOCAL_SHA" && "$LOCAL_SHA" 
   echo "Szablon jest aktualny — brak zmian w workflow do zaciągnięcia."
   runner_testow
   higiena_projektu
+  brakujace_kontrole
   exit 0
 fi
 
@@ -278,6 +295,7 @@ if [[ "${#ADD[@]}" -eq 0 && "${#UPDATE[@]}" -eq 0 && "${#REMOVE[@]}" -eq 0 ]]; t
   runner_testow
   higiena_projektu
   doctor_pierwszej_instalacji
+  brakujace_kontrole
   exit 0
 fi
 
@@ -368,5 +386,6 @@ echo "NOWA SESJA: .claude/ się zmieniło — otwórz nową sesję Claude Code p
 runner_testow
 higiena_projektu
 doctor_pierwszej_instalacji
+brakujace_kontrole
 exit
 }

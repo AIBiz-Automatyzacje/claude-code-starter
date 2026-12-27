@@ -75,11 +75,10 @@ Wynik ma dziesięć pozycji, każdą wypisujesz w handoffie:
 **Pytanie o kontrolę martwego kodu.** Zadaj je, zanim wypiszesz handoff, przez `AskUserQuestion`: „Projekt nie ma kontroli martwego kodu: pliki i funkcje, których aplikacja już nie używa, zostają w nim na zawsze. Dodać ją przed autopilotem?”
 
 - **Dodaj (rekomendowane)** — „Po każdej fazie automat usunie nieużywany kod z plików, które faza zmieniła. Resztę projektu tylko policzy.” Po wyborze:
-  1. Uruchom komendę z pola `martwyKod`.
-  2. Uruchom w tym samym pakiecie `node_modules/.bin/knip --no-progress`. Kontrola działa, gdy kończy się kodem 0 albo kodem 1 z listą znalezisk. Niczego z listy teraz nie usuwasz, liczbę podaj w handoffie.
-  3. Zacommituj jawnymi ścieżkami konfigurację, `package.json` i plik blokady: `chore: kontrola martwego kodu`. Potem uruchom `gotowosc` ponownie.
-  4. Instalacja padła, knip skończył się innym kodem albo stosem błędu → kontrola nie działa w tym projekcie. Cofnij `package.json` i plik blokady (`git restore`), a gdy powstała nowa konfiguracja, poproś operatora o usunięcie jej w terminalu (`rm <ścieżka>`; hook nie pozwala tobie). Potem zapisz odmowę jak przy „Nie dodawaj” i podaj w handoffie komunikat narzędzia, żeby pytanie nie wracało bez końca.
-- **Nie dodawaj** — „Zadanie rusza bez tej kontroli, a pytanie nie wróci przy następnych planach.” Po wyborze dopisz `"kontrolaMartwegoKodu": "nie"` do `.claude/projekt.json` (brak pliku → utwórz go z samym tym kluczem), zacommituj ten plik i uruchom `gotowosc` ponownie.
+  1. Przeczytaj `.claude/skills/sync-template/references/dodanie-kontroli.md` i wykonaj sekcje „Zasady dodawania” i „Martwy kod” z komendą z pola `martwyKod`. Pytania z tamtego pliku nie zadajesz drugi raz.
+  2. Kontrola działa → liczbę znalezisk podaj w handoffie i uruchom `gotowosc` ponownie.
+  3. Kontrola nie działa w tym projekcie → po cofnięciu zapisz odmowę jak przy „Nie dodawaj” i podaj w handoffie komunikat narzędzia, żeby pytanie nie wracało bez końca.
+- **Nie dodawaj** — „Zadanie rusza bez tej kontroli, a pytanie nie wróci przy następnych planach ani przy `/sync-template`.” Po wyborze dopisz `"kontrolaMartwegoKodu": "nie"` do `.claude/projekt.json` (brak pliku → utwórz go z samym tym kluczem), zacommituj ten plik i uruchom `gotowosc` ponownie.
 
 Czerwona pozycja usuwana w tej sesji (odhaczenie checklisty, opt-out, `.gitignore` po setupie e2e) zmienia śledzone pliki: zacommituj je jawnymi ścieżkami (`git add <ścieżki> && git commit -m "docs(<zadanie>): przygotowanie operatora"`) i uruchom `gotowosc` ponownie. Autopilota nie uruchamiasz przy czerwonej bramce.
 

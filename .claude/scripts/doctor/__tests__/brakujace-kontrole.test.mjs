@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 import { commit, FIXTURES, noweRepo, usun, zapisz } from '../../bramki/__tests__/repo-testowe.mjs'
 import { wariantMa } from '../../bramki/narzedzia.mjs'
-import { kontrolaMartwegoKodu, kontrolaRozmiaru, kontrolaTestowCi, typowyCzas, wierszeKontroli } from '../brakujace-kontrole.mjs'
+import { doZaproponowania, kontrolaMartwegoKodu, kontrolaRozmiaru, kontrolaTestowCi, typowyCzas, wierszeKontroli } from '../brakujace-kontrole.mjs'
 
 const SKRYPT = resolve(FIXTURES, '..', '..', '..', 'doctor', 'brakujace-kontrole.mjs')
 const BEZ_BUDZETU = !wariantMa('sizeLimit') && 'wariant szablonu bez limitu rozmiaru strony'
@@ -57,6 +57,19 @@ test('rozmiar strony: tylko pakiet ze strona; Next.js dostaje wlasny wzor', { sk
   assert.match(naprawa({ 'react-dom': '19.0.0' }), / && cp \.claude\/templates\/bramki\/\.size-limit\.json \.size-limit\.json, /)
 })
 
+test('do zaproponowania: kazdy brak z wlasnym kluczem odmowy; odmowa jednego nie wycisza innych; testy bez podzialu to nie propozycja', () => {
+  const pliki = { 'package.json': pakiet({ 'react-dom': '19.0.0' }), 'src/a.test.ts': '', '.claude/projekt.json': '{"kontrolaTestowCi":"nie"}' }
+  wProjekcie(pliki, (repo) => {
+    const kontrole = [kontrolaMartwegoKodu(repo), kontrolaTestowCi(repo), ...(BEZ_BUDZETU ? [] : [kontrolaRozmiaru(repo)])]
+    assert.deepEqual(kontrole.map((k) => [k?.klucz, doZaproponowania(repo, k)]), [['kontrolaMartwegoKodu', true], ['kontrolaTestowCi', false],
+      ...(BEZ_BUDZETU ? [] : [['kontrolaRozmiaru', true]])])
+  })
+  const duzo = Object.fromEntries(Array.from({ length: 76 }, (_, i) => [`src/a${i}.test.ts`, '']))
+  wProjekcie({ ...duzo, '.github/workflows/ci.yml': 'jobs:\n  t:\n    steps:\n      - run: npm test\n' }, (repo) => {
+    assert.deepEqual([kontrolaTestowCi(repo)?.stan, doZaproponowania(repo, kontrolaTestowCi(repo))], ['brak', false])
+  })
+})
+
 test('testy w CI: brak uruchomienia, duzy zestaw jednym ciagiem, podzial i maly zestaw; komentarz w pliku CI sie nie liczy', () => {
   const testy = (/** @type {number} */ ile) => Object.fromEntries(Array.from({ length: ile }, (_, i) => [`src/a${i}.test.ts`, '']))
   const ci = (/** @type {string} */ krok) => ({ '.github/workflows/ci.yml': `jobs:\n  t:\n    steps:\n      # npm test --shard=1/2\n      - run: ${krok}\n` })
@@ -96,8 +109,8 @@ test('ochrona galezi i czas CI z gh: brak ochrony i wolne CI = UWAGA; wymagany c
   wProjekcie({ '.github/workflows/ci.yml': 'jobs: {}\n' }, (repo) => {
     const bin = join(repo, 'node_modules', '.bin')
     mkdirSync(bin, { recursive: true })
-    /** @param {{ checki: string[], minuty: number } | null} o */
-    const wynik = (o) => {
+    /** @param {{ checki: string[], minuty: number } | null} o @param {string[]} [opcje] */
+    const wynik = (o, opcje = []) => {
       const odpowiedzi = o && {
         galaz: { default_branch: 'glowna' },
         ochrona: { protected: true, protection: { required_status_checks: { contexts: o.checki } } },
@@ -108,7 +121,7 @@ test('ochrona galezi i czas CI z gh: brak ochrony i wolne CI = UWAGA; wymagany c
         : 'exit 1'
       writeFileSync(join(bin, 'gh'), `#!/bin/sh\n${tresc}\n`)
       chmodSync(join(bin, 'gh'), 0o755)
-      const p = spawnSync(process.execPath, [SKRYPT, repo], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } })
+      const p = spawnSync(process.execPath, [SKRYPT, repo, ...opcje], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } })
       assert.equal(p.status, 0, p.stderr)
       return p.stdout
     }
@@ -117,5 +130,11 @@ test('ochrona galezi i czas CI z gh: brak ochrony i wolne CI = UWAGA; wymagany c
     assert.match(zle, /^brak kontroli: czas CI\tUWAGA\tPR czeka na CI typowo 7 min 30 s, cel to 5 min \(\.github\/workflows\/ci\.yml\)\t/m)
     assert.equal(wynik({ checki: ['sprawdzenie'], minuty: 3 }), 'kontrole jakości\tOK\tdziałają: ochrona glowna, czas CI\t—\n')
     assert.equal(wynik(null), 'kontrole jakości\tnie dotyczy\tnie sprawdzono: ochrona main (gh nie podał danych), czas CI (gh nie podał danych)\t—\n')
+    // Propozycje dla /sync-template: brak ochrony tak, wolne CI nie (to usprawnienie), „nie sprawdzono” nie.
+    const PROPOZYCJE = ['--propozycje']
+    assert.match(wynik({ checki: [], minuty: 7.5 }, PROPOZYCJE), /^ochrona glowna\t[^\t\n]+\t[^\t\n]+\tkontrolaOchronyGalezi\n$/)
+    assert.equal(wynik(null, PROPOZYCJE), '')
+    zapisz(repo, { '.claude/projekt.json': '{"kontrolaOchronyGalezi":"nie"}' })
+    assert.equal(wynik({ checki: [], minuty: 7.5 }, PROPOZYCJE), '')
   })
 })

@@ -55,6 +55,7 @@
     { "plik": ".claude/skills/dev-plan/references/szablon-planu.md", "rodzaj": "podmiana", "iu": "IU-2.5", "powod": "przykładowy plan z komendami i ścieżkami web; mobile dostaje kopię z Maestro, jest i plikiem flow" },
     { "plik": ".claude/skills/dev-plan/references/przeglad-i-zadanie.md", "rodzaj": "staly", "slowa": ["vite"], "linie": ["(vitest, jest)"], "powod": "runner testów rozpoznawany w obu stackach" },
     { "plik": ".claude/skills/sync-template/SKILL.md", "rodzaj": "staly", "slowa": ["vite"], "linie": ["vitest albo jest"], "powod": "runner testów rozpoznawany w obu stackach" },
+    { "plik": ".claude/skills/sync-template/references/dodanie-kontroli.md", "rodzaj": "staly", "slowa": ["size-limit"], "powod": "kontrolę rozmiaru strony skrypt proponuje tylko w wariancie, który ją ma" },
     { "plik": ".claude/skills/sync-template/scripts/sync-template.sh", "rodzaj": "staly", "slowa": ["vite"], "linie": ["vitest/jest"], "powod": "runner testów rozpoznawany w obu stackach" },
     { "plik": ".claude/scripts/doctor/doctor.sh", "rodzaj": "staly", "slowa": ["vite"], "linie": ["vitest/jest"], "powod": "runner testów rozpoznawany w obu stackach" },
     { "plik": ".claude/scripts/doctor/doctor.sh", "rodzaj": "staly", "slowa": ["vite", "port-dev"], "linie": ["# Port serwera E2E (P19): 5173"], "powod": "komentarz z historią P19; port bierze adapter E2E" },
