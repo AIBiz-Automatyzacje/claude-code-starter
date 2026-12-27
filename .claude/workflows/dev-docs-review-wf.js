@@ -1246,6 +1246,8 @@ function zbedneDuplikaty(findingi, grupy) {
     if (poprawne.length < 2) continue
     const reprezentant = poprawne.reduce((a, b) => (waga(a) <= waga(b) ? a : b))
     const zostaje = (i) => i === reprezentant || zE2eTestera(findingi[i]) || (findingi[i].typ === 'DECYZJA' && zE2eTestera(findingi[reprezentant]))
+      // Rzadka utrata danych idzie do operatora, a reprezentant z brakiem testu, sprawa OPERATOR albo wynik testera tam nie trafia.
+      || (rzadkaUtrataDanych(findingi[i]) && (['TEST', 'OPERATOR'].includes(findingi[reprezentant].typ) || zE2eTestera(findingi[reprezentant])))
     for (const i of poprawne) if (!zostaje(i)) zbedne.add(i)
   }
   return zbedne

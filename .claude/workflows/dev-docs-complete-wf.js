@@ -278,7 +278,7 @@ Zbierz WYLACZNIE to, czego automat nie sprawdzil:
    Wiersz ze znacznikiem "losowy test" to blad w kodzie, przez ktory test pada losowo (opcje: poprawic albo zostawic), albo zmiana testu, ktorej automat
    nie sprawdzil lub nie umial cofnac (opcje: cofnac \`git revert\` albo zostawic).
    Wiersz z dopiskiem "[rzadka utrata danych: …]" opisuje blad, ktory zdarza sie rzadko, ale gubi albo cofa dane uzytkownika: pytanie mowi, co i kiedy
-   uzytkownik traci, a pierwsza opcja to „popraw przed PR (polecane)”.
+   uzytkownik traci, a opcja „popraw przed PR” ma dopisek „(polecane)”.
    Skutku, ktorego nie da sie ustalic z kodu, nie zgadujesz: piszesz „skutek do ustalenia” i co sprawdzic. Wiersza nie pomijasz,
    nie laczysz z innym i nie przenosisz do „Znanych problemow”; liczbe pozycji zwracasz w polu decyzje.
 

@@ -50,7 +50,7 @@ test('archiwizacja: skrypt formatowania biegnie po commicie archiwum, a uwaga tr
   assert.ok(!(await archiwizacja(OK)).wynik.uwagi.some((/** @type {string} */ u) => u.includes('ormatowani')))
 })
 
-test('start /dev-pr: formatowanie przed pushem przy jednym PR i ostatniej czesci; czesc nieostatnia bez dodatkowego commita', async () => {
+test('start /dev-pr: formatowanie przed pushem przy jednym PR i ostatniej czesci; czesc nieostatnia dostaje sama liste, bez dodatkowego commita', async () => {
   const [a, b, c] = ['a', 'b', 'c'].map((z) => z.repeat(12))
   const tabela = `| Część | Fazy | Od | Do | Plików do recenzji |\n|---|---|---|---|---|\n| 1 | 1–3 | ${a} | ${b} | 93 |\n| 2 | 4–6 | ${b} | czubek gałęzi | 121 |`
   const start = async (/** @type {number | undefined} */ czesc) => {
@@ -58,17 +58,15 @@ test('start /dev-pr: formatowanie przed pushem przy jednym PR i ostatniej czesci
       if (etykieta.startsWith('pr:czesci:')) return { tabela: czesc ? tabela : '', galazZadania: true }
       if (etykieta.startsWith('pr:rozmiar-czesci:')) return { wynik: JSON.stringify({ baza: a, czubek: c, doRecenzji: 93 }), kontraktBota: JSON.stringify({ plik: true, odstepstwa: [], ostrzezenia: [] }) }
       if (etykieta.startsWith('pr:czesc-')) return { status: 'OK', galaz: czesc === 1 ? 'feature/x-cz1' : 'feature/x', konflikty: [], rebase: czesc === 1 ? 'nie-dotyczy' : 'wykonany', walidacja: czesc === 1 ? 'nie-dotyczy' : 'PASS', push: true, pushDetal: 'OK' }
-      return { bramka: 'OK', branch: 'feature/x', prUtworzony: true, prNumer: 4, prUrl: 'u', headRefOid: c, formatowanie: czesc === 1 ? '' : ZASTANE }
+      return { bramka: 'OK', branch: 'feature/x', prUtworzony: true, prNumer: 4, prUrl: 'u', headRefOid: c, formatowanie: ZASTANE }
     })
     return { wynik, prompt: wywolania.at(-1)?.prompt ?? '' }
   }
-  for (const czesc of [undefined, 2]) {
+  for (const czesc of [undefined, 1, 2]) {
     const { wynik, prompt } = await start(czesc)
     assert.equal(wynik.status, 'OK')
     assert.ok(prompt.indexOf('formatowanie.mjs --zadanie x') !== -1 && prompt.indexOf('formatowanie.mjs --zadanie x') < prompt.indexOf('GALAZ NA GITHUBIE (po'))
+    assert.equal(prompt.includes('formatowanie.mjs --zadanie x --sprawdz'), czesc === 1)
     assert.match(wynik.uwagaFormatu, /spoza zadania: 3/)
   }
-  const pierwsza = await start(1)
-  assert.deepEqual([pierwsza.wynik.status, pierwsza.wynik.uwagaFormatu], ['OK', null])
-  assert.doesNotMatch(pierwsza.prompt, /formatowanie\.mjs/)
 })

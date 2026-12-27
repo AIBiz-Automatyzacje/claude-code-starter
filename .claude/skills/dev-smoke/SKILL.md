@@ -91,6 +91,8 @@ sprawdził lub nie umiał cofnąć commita z porządków. Zanim zapytasz, sprawd
 
 **Losowy test** (wiersz ze znacznikiem `[DECYZJA · faza N · losowy test]`): test pada czasem, bo błąd jest w kodzie aplikacji. W pytaniu podaj, co
 zobaczy użytkownik, gdy trafi na ten zbieg zdarzeń. „Popraw” = poprawka w kodzie, a nie w teście.
+Wiersz, który zaczyna się od commita, mówi o zmianie testu, której automat nie sprawdził albo nie umiał cofnąć: obejrzyj ją (`git show <sha>`) i podaj w pytaniu,
+czy test po niej sprawdza mniej niż przedtem. „Popraw” = `git revert <sha>`, „zostaw” = zmiana testu zostaje.
 
 **Rzadka utrata danych** (wiersz z dopiskiem `[rzadka utrata danych: …]`): błąd wymaga zbiegu zdarzeń, ale gubi albo cofa coś, co użytkownik zapisał
 lub dostał. W pytaniu podaj, co traci i kiedy, na przykładzie z aplikacji. Polecaj „Popraw”; w poprawce jest test, który odtwarza ten zbieg.

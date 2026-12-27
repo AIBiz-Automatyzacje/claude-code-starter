@@ -120,11 +120,15 @@ export function odtworzPunkt(projekt, zadanie, baza) {
   return { zadanie, baza, head, brudne: brudnePliki(projekt).map((b) => b.plik), pozycje: [], pozaLimitem: 0, knip: { status: 'pominieta', powod: null }, zostaly: null, niecofniete: [], odlozone: [] }
 }
 
+/** @param {string} projekt @param {string} od @param {string} zadanie @param {string} [co] jak w commityOd @returns {Commit[]} commity, ktore zmieniaja cos poza docs/ i .claude/ */
+export function commityKodu(projekt, od, zadanie, co) {
+  return commityOd(projekt, od, zadanie, co).filter((c) => git(projekt, ['show', '--format=', '--name-only', '--relative', c.sha]).split('\n').some((p) => p && !/^(?:docs|\.claude)\//.test(p)))
+}
+
 /** Commity kodu od punktu bez tematu porzadkow: nie wiadomo, czyje sa, wiec ich nie cofamy, tylko zglaszamy. @param {string} projekt @param {Punkt} punkt @returns {Commit[]} */
 export function obceCommity(projekt, punkt) {
   const nasze = new Set(commityPorzadkow(projekt, punkt).map((c) => c.sha))
-  return commityOd(projekt, punkt.head, punkt.zadanie).filter((c) => !nasze.has(c.sha)
-    && git(projekt, ['show', '--format=', '--name-only', '--relative', c.sha]).split('\n').some((p) => p && !/^(?:docs|\.claude)\//.test(p)))
+  return commityKodu(projekt, punkt.head, punkt.zadanie).filter((c) => !nasze.has(c.sha))
 }
 
 /** @param {string} projekt */

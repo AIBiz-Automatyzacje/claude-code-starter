@@ -14,13 +14,14 @@ const ZADANIE = 'etap-5-interakcje-i-profil'
 test('findingi z naglowkow review fazy i linii known-issues (stary [P3] bez osi, nowy [P3/<os>])', () => {
   const f = findingiRaportow([
     { nazwa: 'review-faza-4.md', tresc: '### P2 · KOD · `server/a.ts:82`\n\nopis\n### OPERATOR · `docs/x.md`\n### P3 · TEST · `server/a.test.ts:7`' },
-    { nazwa: 'known-issues.md', tresc: '- 🟡 [P3] src/b.ts:12 — stary\n- 🟡 [P3/correctness] src/c.ts:5 — nowy\n- zwykla linia' },
+    { nazwa: 'known-issues.md', tresc: '- 🟡 [P3] src/b.ts:12 — stary\n- 🟡 [P3/correctness] src/c.ts:5 — nowy\n- [DECYZJA · faza 2 · review] src/d.ts:7 — odpowiedz ginie\n- [DECYZJA · faza 2 · fix] src/e.ts:1 — poza planem\n- zwykla linia' },
   ])
   assert.deepEqual(f, [
     { zrodlo: 'review-faza-4.md', waga: 'P2', os: null, plik: 'server/a.ts', linia: 82 },
     { zrodlo: 'review-faza-4.md', waga: 'P3', os: null, plik: 'server/a.test.ts', linia: 7 },
     { zrodlo: 'known-issues.md', waga: 'P3', os: null, plik: 'src/b.ts', linia: 12 },
     { zrodlo: 'known-issues.md', waga: 'P3', os: 'correctness', plik: 'src/c.ts', linia: 5 },
+    { zrodlo: 'known-issues.md', waga: 'DECYZJA', os: null, plik: 'src/d.ts', linia: 7 },
   ])
 })
 

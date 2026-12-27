@@ -171,7 +171,7 @@ function liniaAgenta(etykieta) {
 
 const NASTEPCY = [
   ["'e2e:start'", 'E2E_START'], ['`fix:faza-${numerFazy}`', 'FIX_RESULT'], ["'porzadki:kandydaci'", 'PORZADKI_STDOUT'], ["'walidacja-koncowa'", 'VALIDATION_RESULT'],
-  ["'e2e:env-down'", 'E2E_DOWN_RESULT'], ["'compound-refresh'", 'REFRESH_RESULT'], ["'stop:commit-artefaktow'", 'COMMIT_ARTEFAKTOW'],
+  ["'e2e:env-down'", 'E2E_DOWN_RESULT'], ["'losowe:zmiany'", 'LOSOWE_ZMIANY'], ["'compound-refresh'", 'REFRESH_RESULT'], ["'stop:commit-artefaktow'", 'COMMIT_ARTEFAKTOW'],
 ]
 
 test('wiring: nastepcy dostaja zapis doklejony przez zeStanem, potwierdzaja go polem stanZapisany i potwierdzStan', () => {
@@ -205,7 +205,8 @@ test('wiring: zmiany stanu oznaczaja zapis (oznaczStan), gole zapiszStan() znika
   // Punkt 24 znalezisk: plus dwa STOP-y walidacji nieuruchomionej przez srodowisko agenta (fix, tura poprawkowa) = 15
   // Reviewerzy bez wyniku (brak-odpowiedzi.test.mjs): plus STOP, zeby „execute done” mialo jeszcze jedna probe zapisu = 17
   // Uwagi agentow budujacych (plan krotszego odbioru, IU-10): plus statusy po kontroli przed walidacja koncowa = 18
-  assert.equal(kod.match(/(?<!function )\boznaczStan\(\)/g)?.length, 18)
+  // Losowe testy zadania: plus lista do naprawy przed STOP-em i przed krokiem naprawy (oznaczLosowe) = 19
+  assert.equal(kod.match(/(?<!function )\boznaczStan\(\)/g)?.length, 19)
   assert.equal(zrodlo.match(/label: 'stan:zapis'/g)?.length, 1)
 })
 

@@ -2,7 +2,7 @@
 // uznaja plik ze srednikiem na koncu linii (wyjscie jak w Prettierze: `[warn] <plik>`).
 
 import { spawnSync } from 'node:child_process'
-import { chmodSync, readFileSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -45,7 +45,7 @@ test('bramka: porazka za plik fazy z gotowym poleceniem; plik sprzed fazy i doku
     zapisz(repo, { 'src/nowy.ts': 'const n = 1;\n', 'src/z nazwa.ts': 'const z = 1;\n' })
     const w = bramka(repo, baza)
     assert.deepEqual([w.status, w.trafienia.map((t) => t.plik)], ['porazka', ['src/nowy.ts', 'src/z nazwa.ts']])
-    assert.match(w.trafienia[0].opis, /node_modules\/\.bin\/prettier --write src\/nowy\.ts 'src\/z nazwa\.ts'$/)
+    assert.match(w.trafienia[0].opis, /formatowanie\.mjs --pliki 'src\/nowy\.ts,src\/z nazwa\.ts'$/)
   } finally {
     usun(repo)
   }
@@ -72,8 +72,7 @@ test('plikiZWyjscia: linie roznych formaterow i pakiety monorepo daja te same sc
     assert.deepEqual(plikiZWyjscia(repo, `src/a.ts format ━━━\n    1 │ - // src/index.ts\n`), ['src/a.ts'])
     assert.deepEqual(plikiZWyjscia(repo, `src/z nazwa.ts format ━━━\n${join(repo, 'src/index.ts')}:3:1\n`), ['src/index.ts', 'src/z nazwa.ts'])
     assert.deepEqual(plikiZWyjscia(repo, './src/a.ts\n[error] src/index.ts: SyntaxError: x (3:1)\n'), ['src/a.ts', 'src/index.ts'])
-    assert.deepEqual(plikiZWyjscia(repo, '@proba/web:format:check: [warn] src/index.ts\n'), ['apps/web/src/index.ts'])
-    assert.deepEqual(plikiZWyjscia(repo, 'apps/web format:check: [warn] src/index.ts\n'), ['apps/web/src/index.ts'])
+    assert.deepEqual(plikiZWyjscia(repo, '[warn] src/index.ts\n', 'apps/web'), ['apps/web/src/index.ts'])
   } finally {
     usun(repo)
   }
@@ -109,6 +108,72 @@ test('naprawa: plik, z ktorym formater sobie nie radzi, i test zatwierdzony prze
     assert.deepEqual([w.status, w.commit, w.sformatowane, w.zostalo.map((z) => z.plik)], ['zostalo', null, [], ['src/oporny.ts', akceptacja]])
     assert.match(w.zostalo[1].powod, /zatwierdzony przez operatora/)
     assert.equal(readFileSync(join(repo, akceptacja), 'utf8'), 'sprawdz();\n')
+  } finally {
+    usun(repo)
+  }
+})
+
+for (const [opis, skryptKorzenia, skryptPakietu] of [
+  ['tylko w pakiecie', undefined, 'prettier --check .'], ['przekazany filtrem', 'pnpm --filter @p/web format:check', 'prettier --check .'], ['przez cd', 'cd apps/web && prettier --check .', undefined],
+]) {
+  test(`monorepo: format:check ${opis} — bramka i naprawa trafiaja w plik pakietu, a nie w plik o tej samej nazwie w korzeniu`, () => {
+    const manifest = (/** @type {string} */ name, /** @type {string | undefined} */ skrypt) => `${JSON.stringify({ name, scripts: skrypt ? { 'format:check': skrypt } : {} })}\n`
+    const { repo } = projekt()
+    try {
+      zapisz(repo, { 'package.json': manifest('korzen', skryptKorzenia), 'apps/web/package.json': manifest('@p/web', skryptPakietu) })
+      const baza = commit(repo, 'monorepo')
+      zapisz(repo, { 'src/index.ts': 'const k = 1\n', 'apps/web/src/index.ts': 'const p = 1;\n' })
+      commit(repo, 'praca')
+      assert.deepEqual(bramka(repo, baza).trafienia.map((t) => t.plik), ['apps/web/src/index.ts'])
+      assert.deepEqual([naprawFormat(repo, { zadanie: 'x', baza }).sformatowane, sprawdzFormat(repo).stan], [['apps/web/src/index.ts'], 'ok'])
+    } finally {
+      usun(repo)
+    }
+  })
+}
+
+test('cudzy formater z node_modules nie zmienia plikow, a commit odrzucony przez hook zostawia czyste drzewo', () => {
+  const obcy = projekt({ 'node_modules/.bin/inny': FORMATER }, { 'format:check': 'inny --check' })
+  const zHookiem = projekt()
+  try {
+    chmodSync(join(obcy.repo, 'node_modules/.bin/inny'), 0o755)
+    zapisz(obcy.repo, { 'src/a.ts': 'const a = 1;\n' })
+    commit(obcy.repo, 'praca')
+    const w = naprawFormat(obcy.repo, { zadanie: 'x', baza: obcy.baza })
+    assert.deepEqual([w.status, w.commit, git(obcy.repo, ['status', '--porcelain'])], ['zostalo', null, ''])
+    assert.match(w.zostalo[0].powod, /nie rozpoznano formatera/)
+
+    zapisz(zHookiem.repo, { 'src/a.ts': 'const a = 1;\n' })
+    commit(zHookiem.repo, 'praca')
+    const hook = join(zHookiem.repo, '.git/hooks/pre-commit')
+    writeFileSync(hook, '#!/bin/sh\necho odrzucone-przez-hook >&2\nexit 1\n')
+    chmodSync(hook, 0o755)
+    const h = naprawFormat(zHookiem.repo, { zadanie: 'x', baza: zHookiem.baza })
+    assert.deepEqual([h.status, git(zHookiem.repo, ['status', '--porcelain'])], ['blad', ''])
+    assert.match(h.powod ?? '', /odrzucone-przez-hook/)
+  } finally {
+    usun(obcy.repo)
+    usun(zHookiem.repo)
+  }
+})
+
+test('zepsuta konfiguracja formatera to blad, a nie zielona bramka: sciezka z komunikatu nie jest niesformatowanym plikiem', () => {
+  const { repo, baza } = projekt({ 'prettier.config.mjs': 'x\n', 'node_modules/.bin/prettier': '#!/bin/sh\necho "[error] Cannot find package y imported from $PWD/prettier.config.mjs" >&2\nexit 2\n' })
+  try {
+    zapisz(repo, { 'src/nowy.ts': 'const n = 1;\n' })
+    assert.deepEqual([bramka(repo, baza).status, naprawFormat(repo, { pliki: ['src/nowy.ts'] }).status], ['blad', 'blad'])
+  } finally {
+    usun(repo)
+  }
+})
+
+test('--sprawdz podaje liste i niczego nie zmienia', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'docs/x.md': 'plan;\n' })
+    commit(repo, 'praca')
+    const w = naprawFormat(repo, { zadanie: 'x', baza, tylkoSprawdz: true })
+    assert.deepEqual([w.status, w.zostalo.map((z) => z.plik), w.commit, git(repo, ['status', '--porcelain'])], ['zostalo', ['docs/x.md'], null, ''])
   } finally {
     usun(repo)
   }

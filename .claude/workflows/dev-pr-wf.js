@@ -127,7 +127,7 @@ const START = {
     },
     // Punkt 7 (stempel sprawdzenia): commity PR ze zmiana kodu bez linii `Sprawdzono:` z wynikiem — ze skryptu niesprawdzone.mjs.
     niesprawdzone: { type: 'array', items: { type: 'string' }, description: '"<sha> <temat> — <powod>" z niesprawdzone.mjs; pusta = kazdy commit z kodem ma wynik' },
-    formatowanie: { type: 'string', description: 'ostatnia linia stdout `formatowanie.mjs --zadanie` 1:1 (JSON w jednej linii); "" gdy kroku FORMATOWANIE nie ma w poleceniu' },
+    formatowanie: { type: 'string', description: 'ostatnia linia stdout `formatowanie.mjs --zadanie` 1:1 (JSON w jednej linii)' },
   },
   required: ['bramka', 'branch', 'prUtworzony'],
 }
@@ -1149,8 +1149,8 @@ moze nie miec podsumowania): tytul PR "<tytul zadania> — cz. ${cz.czesc} z ${c
 fazy N" dla faz ${cz.fazy}), otwarte wpisy z \`${zrodloOpisu}/known-issues.md'\` (${otwartyWpis}; brak pliku = brak wpisow). Pierwsza linia opisu:
 "Część ${cz.czesc} z ${cz.czesci} — fazy ${cz.fazy}${cz.ostatnia ? '' : '; kolejne części po merge\'u tej'}."\n${cz.czesc > 1 ? watkiPoprzednich(cz, zadanie) : ''}`
     : ''
-  // Czesc nieostatnia bez formatowania: dodatkowy commit na dokumentach zadania dalby konflikt przy rebase'ie nastepnej czesci.
-  const formatuj = !cz || cz.ostatnia
+  // Czesc nieostatnia: sama lista, bo dodatkowy commit na dokumentach zadania dalby konflikt przy rebase'ie nastepnej czesci.
+  const formatowanie = `node .claude/scripts/bramki/formatowanie.mjs --zadanie ${zadanie}${cz && !cz.ostatnia ? ' --sprawdz' : ''}`
   const wynik = await agent(
     `Jestes bramka wejscia skilla /dev-pr dla zadania "${zadanie}". Sprawdzasz warunki i — gdy trzeba —
 tworzysz pull requesta. NIE naprawiasz kodu i NIE odpowiadasz na zadne komentarze.
@@ -1162,10 +1162,11 @@ BRAMKA (wszystkie trzy warunki musza byc spelnione; ktorykolwiek niespelniony =>
    nie wiesz, czy naleza do tego zadania).
 3. Zadanie istnieje: katalog \`docs/completed/${zadanie}\` ALBO \`docs/active/${zadanie}\`. Brak obu = STOP.
 
-${formatuj ? `FORMATOWANIE (po bramce, przed pushem; commity smoke'u powstaly po archiwizacji): \`node .claude/scripts/bramki/formatowanie.mjs --zadanie ${zadanie}\`.
-Skrypt sam poprawia pliki zadania i sam commituje. formatowanie = ostatnia linia stdout 1:1, takze przy kodzie 1. To nie warunek bramki.
+FORMATOWANIE (po bramce, przed pushem; commity smoke'u powstaly po archiwizacji): \`${formatowanie}\`.
+Skrypt sam poprawia pliki zadania i sam commituje, a z --sprawdz tylko podaje liste. formatowanie = ostatnia linia stdout 1:1, takze przy kodzie 1.
+To nie warunek bramki.
 
-` : ''}GALAZ NA GITHUBIE (po bramce; PR i recenzja bota dotycza czubka na origin, a po archiwizacji zostaja lokalne commity smoke'u
+GALAZ NA GITHUBIE (po bramce; PR i recenzja bota dotycza czubka na origin, a po archiwizacji zostaja lokalne commity smoke'u
 i poprawek): \`git fetch origin\`, potem porownaj biezaca galaz z \`origin/<galaz>\` (\`git rev-list --left-right --count\`).
 - brak galezi zdalnej albo lokalna przed zdalna (zdalna w historii lokalnej) => \`git push -u origin <galaz>\`, bez --force;
 - zdalna ma commity, ktorych lokalna nie ma (rozjazd albo lokalna za zdalna) => bramka STOP z oboma SHA, bez pushu;
@@ -1208,7 +1209,7 @@ Poza krokiem GALAZ NA GITHUBIE nie pushujesz; nie mergeujesz i sam nie zmieniasz
   }
   log(`/dev-pr: PR #${wynik.prNumer} ${wynik.prUtworzony ? 'UTWORZONY' : 'istnieje'} (${wynik.prUrl || 'brak url'}), head ${String(wynik.headRefOid || '').slice(0, 8)}`)
   if (wynik.niesprawdzone && wynik.niesprawdzone.length) log(`/dev-pr: commity bez sprawdzenia (${wynik.niesprawdzone.length}): ${wynik.niesprawdzone.join('; ')}`)
-  const uwagaFormatu = formatuj ? uwagaFormatowania(wynik.formatowanie) : null
+  const uwagaFormatu = uwagaFormatowania(wynik.formatowanie)
   if (uwagaFormatu) log(`/dev-pr: ${uwagaFormatu}`)
   return { status: 'OK', etap, ...wynik, uwagaFormatu, ...(cz ? { czesc: cz.czesc, czesci: cz.czesci, fazy: cz.fazy } : {}) }
 }

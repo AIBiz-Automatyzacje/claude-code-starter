@@ -68,6 +68,13 @@ test('scalanie duplikatow nie gubi znacznika: ten sam opis dwa razy i dwa rozne 
   assert.deepEqual(inaczej.findingi.map((f) => f.typ), ['DECYZJA'])
 })
 
+test('duplikat o utracie danych zostaje, gdy grupe reprezentuje brak testu albo sprawa operatora: tam pytanie by przepadlo', async () => {
+  for (const typ of ['TEST', 'OPERATOR']) {
+    const { findingi } = await review({ correctness: [finding('odpowiedz ginie', { plik: 'src/a.ts:9', utrataDanych: true })], 'test-coverage': [finding('brak testu', { typ, severity: 'P2' })] }, { duplikaty: [[0, 1]] })
+    assert.deepEqual(findingi.map((f) => f.typ).sort(), ['DECYZJA', typ], typ)
+  }
+})
+
 test('kazdy recenzent dostaje pole w schemacie i zasade w poleceniu', async () => {
   const { wywolania } = await review({})
   const recenzenci = wywolania.filter((w) => w.etykieta.startsWith('review:'))

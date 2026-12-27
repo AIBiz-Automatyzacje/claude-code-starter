@@ -17,12 +17,12 @@ const PLIK = 'tests/unit/app/obrazy.test.tsx'
 const COMMIT = { sha: A.slice(0, 12), temat: `test(x): losowy test — ${PLIK}` }
 const ZIELONA = { wynik: 'PASS', typecheck: 'PASS', testy: 'PASS 10/10', build: 'PASS', decyzjeOtwarte: ['[DECYZJA · faza 1 · fix] stara'], stanZapisany: true }
 const LOSOWA = { ...ZIELONA, testyPadniete: [{ plik: PLIK, test: 'obrazy > ustawia priorytet', powtorka: 'przeszedl' }] }
-const naprawa = (/** @type {Obiekt} */ pola = {}) => ({ testy: [{ plik: PLIK, wynik: 'naprawiony', opis: 'asercja nie czekala na efekt', commit: A, ...pola }] })
+const naprawa = (/** @type {Obiekt} */ pola = {}) => ({ testy: [{ plik: PLIK, wynik: 'naprawiony', opis: 'asercja nie czekala na efekt', commit: A, ...pola }], stanZapisany: true })
 const ocena = (werdykt = 'zostaje') => ({ commity: [{ sha: A, werdykt, dowod: 'asercja luzniejsza niz przed zmiana' }] })
-const domkniete = (/** @type {Obiekt} */ pola = {}) => ({ kod: 0, stdout: JSON.stringify({ status: 'ok', powod: null, commity: [], cofniete: [], niecofniete: [], kopie: [], ...pola }), stanZapisany: true })
+const domkniete = (/** @type {Obiekt} */ pola = {}) => ({ kod: 0, stdout: JSON.stringify({ status: 'ok', powod: null, commity: [], cofniete: [], niecofniete: [], obce: [], kopie: [], ...pola }), stanZapisany: true })
 
-/** @param {Obiekt} agenci etykieta → odpowiedz */
-async function autopilot(agenci) {
+/** @param {Obiekt} agenci etykieta → odpowiedz @param {Obiekt} [stan] dodatkowe pola pliku stanu */
+async function autopilot(agenci, stan = {}) {
   /** @type {Obiekt} */
   let complete = {}
   const { wynik, wywolania } = await uruchomWorkflow('dev-autopilot-wf', 'docs/active/x', (etykieta) => {
@@ -32,7 +32,7 @@ async function autopilot(agenci) {
         nazwaZadania: 'x', branch: { aktualny: 'a', wymagany: 'a', zgodny: true }, bazaZielona: { sha: 'abc1234', wynik: 'PASS' }, zrodloStanu: 'state-json', rozbieznosci: [],
         wejscie: { zmiany: [], doctorKod: 0, doctorWynik: '', kodJakPrzyTescie: true, decyzje: { glowna: null, katalog: false, linie: [] }, blokery: { checklista: null, blokery: [] } },
         fazy: [{ numer: 1, nazwa: 'Faza 1', execute: 'done', review: 'done', fix: 'none', otwarteFindingi: [], baza: A }],
-        zakonczenie: { walidacja: 'pending', complete: 'pending', compound: 'done' },
+        zakonczenie: { walidacja: 'pending', complete: 'pending', compound: 'done' }, ...stan,
       }
     }
     if (etykieta === 'e2e:start') return { status: 'pominieto', scenariusze: 0, figmaScreens: false, envE2e: false, bazaE2e: false, serwer: 'brak', url: null, log: null, bledy: [], detal: '', naprawa: '', stdout: null, stanZapisany: true }
@@ -41,6 +41,8 @@ async function autopilot(agenci) {
     if (etykieta.startsWith('decyzje:zapis')) return { zapisano: true, commit: 'abc1234' }
     if (etykieta === 'niestabilne:pomiar') return { kod: 0, stdout: JSON.stringify({ pliki: [{ plik: PLIK, runy: 2, doNaprawy: true }] }), stderr: '' }
     if (etykieta === 'walidacja-koncowa') return LOSOWA
+    if (etykieta === 'losowe:known-issues') return { zapisano: true, commit: null }
+    if (etykieta === 'stop:commit-artefaktow') return { zacommitowano: true, commit: 'abc1234', brudnePozaZadaniem: [], stanZapisany: true }
     return null
   }, (nazwa, args) => {
     if (nazwa !== 'dev-docs-complete-wf') return null
@@ -48,12 +50,14 @@ async function autopilot(agenci) {
     return { archiwum: 'docs/completed/x', commit: 'abc1234', smokeStatus: 'brak-pozycji' }
   })
   return { wynik, sekcja: complete.sekcjaOgrodu ?? '', kroki: wywolania.map((w) => w.etykieta).filter((e) => /^(losowe|walidacja|decyzje|niestabilne)/.test(e)),
+    ostatniZapis: wywolania.filter((w) => w.etykieta === 'stan:zapis').at(-1)?.prompt ?? '',
     prompt: (/** @type {string} */ e) => wywolania.find((w) => w.etykieta === e)?.prompt ?? '' }
 }
 
 test('losowy test z zadania: naprawa, kontrola, commit potwierdzony zostaje, a plik schodzi z listy do naprawy', async () => {
   const r = await autopilot({ 'losowe:zmiany': naprawa(), 'losowe:kontrola': ocena(), 'losowe:domkniecie': domkniete({ commity: [COMMIT] }) })
-  assert.deepEqual(r.kroki, ['walidacja-koncowa', 'losowe:zmiany', 'losowe:kontrola', 'losowe:domkniecie', 'niestabilne:pomiar'])
+  assert.deepEqual(r.kroki, ['walidacja-koncowa', 'losowe:zmiany', 'losowe:kontrola', 'losowe:domkniecie', 'losowe:known-issues', 'niestabilne:pomiar'])
+  assert.match(r.prompt('losowe:known-issues'), new RegExp(PLIK))
   assert.match(r.prompt('losowe:zmiany'), new RegExp(`- ${PLIK} \\(„obrazy > ustawia priorytet”\\)`))
   assert.match(r.prompt('losowe:zmiany'), new RegExp(`losowe\\.mjs lista --zadanie docs/active/x --pliki '${PLIK}'`))
   assert.match(r.prompt('losowe:domkniecie'), new RegExp(`losowe\\.mjs domknij --zadanie docs/active/x --zostaw ${A}\\n`))
@@ -97,4 +101,32 @@ test('awaria kroku nie zatrzymuje zadania: padniety agent poprawek, nieudane cof
   const bezSkryptu = await autopilot({ 'losowe:zmiany': naprawa(), 'losowe:kontrola': ocena() })
   assert.equal(bezSkryptu.wynik.status, 'OK')
   assert.match(bezSkryptu.prompt('decyzje:zapis:faza-1'), /nie wiadomo, czy te bez potwierdzenia/)
+})
+
+test('losowy test z zatrzymanego runu: STOP zapisuje go w stanie, a swiezy run naprawia go bez nowej porazki i bez podwojnego liczenia', async () => {
+  const stop = await autopilot({ 'walidacja-koncowa': { ...LOSOWA, wynik: 'FAIL', typecheck: 'FAIL', bledy: ['typ'] } })
+  const losoweTesty = [{ plik: PLIK, testy: ['obrazy > ustawia priorytet'] }]
+  const zapisany = /--- POCZATEK STANU ---\n([\s\S]*?)\n--- KONIEC STANU ---/.exec(stop.prompt('stop:commit-artefaktow'))?.[1] ?? '{}'
+  assert.deepEqual(JSON.parse(zapisany).losoweTesty, losoweTesty)
+
+  const r = await autopilot({ 'walidacja-koncowa': ZIELONA, 'losowe:zmiany': naprawa({ plik: `/repo/${PLIK}` }), 'losowe:kontrola': ocena(), 'losowe:domkniecie': domkniete({ commity: [COMMIT] }) }, { losoweTesty })
+  assert.deepEqual(r.kroki, ['walidacja-koncowa', 'losowe:zmiany', 'losowe:kontrola', 'losowe:domkniecie', 'losowe:known-issues'])
+  assert.match(r.prompt('losowe:zmiany'), /„obrazy > ustawia priorytet”/)
+  assert.match(r.sekcja, /Z wcześniejszego, zatrzymanego przebiegu tego zadania:\n- `tests\/unit\/app\/obrazy\.test\.tsx`: naprawiony w tym zadaniu/)
+  assert.deepEqual([r.wynik.status, r.wynik.niestabilneTesty], ['OK', []])
+})
+
+test('lista jest w stanie przed krokiem naprawy, wiec przerwany krok wraca w nastepnym runie; po kroku znika', async () => {
+  const r = await autopilot({ 'losowe:domkniecie': domkniete() })
+  assert.match(r.prompt('losowe:zmiany'), /POCZATEK STANU[\s\S]*"losoweTesty"/)
+  assert.match(r.ostatniZapis, /"walidacja": "done"/)
+  assert.doesNotMatch(r.ostatniZapis, /losoweTesty/)
+})
+
+test('commit bez wymaganego tematu to decyzja operatora, a nie „cofnieta”; poprawka bez commita to test bez zmian', async () => {
+  const obcy = await autopilot({ 'losowe:zmiany': naprawa(), 'losowe:kontrola': ocena('cofnij'), 'losowe:domkniecie': domkniete({ obce: [{ ...COMMIT, temat: 'fix: czekanie' }] }) })
+  assert.match(obcy.sekcja, /poprawka bez potwierdzenia, więc do Twojej decyzji/)
+  assert.match(obcy.prompt('decyzje:zapis:faza-1'), /commit aaaaaaaaa \(„fix: czekanie”\) powstal w czasie naprawy/)
+  const bez = await autopilot({ 'losowe:zmiany': naprawa({ commit: null }), 'losowe:kontrola': ocena(), 'losowe:domkniecie': domkniete() })
+  assert.match(bez.sekcja, /poprawka bez commita, więc test jest bez zmian/)
 })

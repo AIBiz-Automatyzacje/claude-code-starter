@@ -251,6 +251,11 @@ const PLAN_STATE = {
     },
     // Wynik testow z walidacji koncowej z pliku stanu (przepisany 1:1) — smoke operatora czyta go takze po wznowieniu runu.
     walidacjaTesty: { type: ['string', 'null'], description: 'pole walidacjaTesty z pliku stanu 1:1 ("PASS X/Y"); null = brak pola' },
+    losoweTesty: {
+      type: ['array', 'null'],
+      description: 'pole losoweTesty z pliku stanu 1:1; null = brak pola',
+      items: { type: 'object', additionalProperties: false, properties: { plik: { type: 'string' }, testy: { type: 'array', items: { type: 'string' } } }, required: ['plik', 'testy'] },
+    },
     zrodloStanu: { type: 'string', enum: ['state-json', 'pierwszy-parse-md'] },
     fazy: {
       type: 'array',
@@ -331,6 +336,8 @@ function trescStanu(stan) {
       bazaZielona: stan.bazaZielona || null,
       // Liczba testow z walidacji koncowej ("PASS X/Y") — smoke operatora (dev-docs-complete-wf) czyta ja z pliku do naglowka.
       walidacjaTesty: stan.walidacjaTesty || null,
+      // Losowe testy zadania czekajace na naprawe: STOP z innego powodu nie moze ich zgubic (blok „Losowe testy z tego zadania”).
+      losoweTesty: stan.losoweTesty && stan.losoweTesty.length ? stan.losoweTesty : undefined,
     },
     null,
     2
@@ -711,6 +718,7 @@ Folder zadania: ${sciezka}
       Pole "bazaZielona" (jesli obecne i nie null) przepisz 1:1 i ustaw wejscie.kodJakPrzyTescie:
       \`git diff --quiet <bazaZielona.sha> HEAD -- . ':(exclude)docs' && echo TAK || echo NIE\` -> TAK = true, NIE = false.
       Pole "walidacjaTesty" (jesli obecne i nie null) przepisz 1:1 — wynik testow walidacji koncowej dla smoke'u. Gdy pola nie ma, pomin je.
+      Pole "losoweTesty" (jesli obecne) przepisz 1:1 — testy, ktore ten autopilot ma jeszcze naprawic. Gdy pola nie ma, pomin je.
       zrodloStanu = "state-json". Dodatkowo porownaj informacyjnie z plikami (np. istnieje
       ${sciezka}/review-faza-N.md a stan mowi review=pending) i wpisz różnice do rozbieznosci[]
       (NIE koryguj stanu samodzielnie).
@@ -1894,6 +1902,8 @@ const decyzjeNiezapisane = []
 const flakiRunu = new Set()
 // Testy losowe z walidacji koncowej: plik → nazwy testow (sekcja „Niestabilne testy” podaje je operatorowi).
 const losoweRunu = new Map()
+// Kroku naprawy losowych testow juz nie trzeba: lista znika z pliku stanu.
+let losoweRozliczone = false
 let kolejka
 let stan = null
 // Stan fazy do zapisu (P7): tresc czekajaca na nastepnego agenta i tresc doklejona do jego polecenia.
@@ -2171,6 +2181,7 @@ async function stopRun(obj) {
   // try/catch, bo to wywolanie wola agenta, a najczestsza przyczyna STOP-u bywa przeciazenie API (529).
   // Rzucony wyjatek zabralby operatorowi komunikat bramki (`powod`, `naprawa`).
   let artefakty = null
+  if (stan) oznaczLosowe()
   try {
     artefakty = await zacommitujArtefaktyStop(obj.faza)
   } catch (e) {
@@ -2298,7 +2309,20 @@ async function zapiszStan(tresc) {
 // Stan fazy (P7): oznaczStan() liczy tresc w JS po kazdej zmianie stanu; zapisuje ja nastepny agent z doklejonym blokiem
 // (zeStanem + potwierdzStan). Przed pod-workflowem zalegly stan idzie do agenta stan:zapis; po complete-wf zapisu nie ma.
 function oznaczStan() {
+  stan.losoweTesty = losoweDoStanu()
   stanDoZapisu = trescStanu(stan)
+}
+
+/** Losowe testy zadania: z pliku stanu (runy zatrzymane wczesniej) i z tego runu. @returns {{ plik: string, testy: string[] }[]} */
+function losoweDoStanu() {
+  if (losoweRozliczone) return []
+  const zebrane = new Map((stan.losoweTesty || []).filter((t) => sciezkaTestu(t.plik)).map((t) => [t.plik, t.testy]))
+  for (const plik of flakiRunu) zebrane.set(plik, [...new Set([...(zebrane.get(plik) || []), ...(losoweRunu.get(plik) || [])])])
+  return [...zebrane].map(([plik, testy]) => ({ plik, testy }))
+}
+
+function oznaczLosowe() {
+  if (JSON.stringify(losoweDoStanu()) !== JSON.stringify(stan.losoweTesty || [])) oznaczStan()
 }
 
 // Punkt 40: decyzje operatora ida na dysk w chwili powstania. Nieudany zapis nie zatrzymuje runu (pozycja zostaje w raporcie
@@ -3101,7 +3125,8 @@ const wynikPorzadkow = stan.zakonczenie.walidacja === 'pending' ? await porzadki
 // ── Losowe testy z tego zadania (AA Exam, 27.12.2026) ─────────────────────
 // Test dodany w zadaniu padl w pelnym biegu, przeszedl w powtorce, przyczyna byla znana, a zostal na liscie znanych problemow.
 // Po zielonej walidacji agent naprawia taki test, osobna kontrola ocenia commit, a niepotwierdzony cofa skrypt: kod wraca wtedy do stanu
-// z walidacji. Krok rusza tylko, gdy w runie cos padlo losowo, i nigdy nie zatrzymuje runu. Test sprzed zadania zostaje na liscie.
+// z walidacji. Krok rusza tylko, gdy w zadaniu cos padlo losowo, i nigdy nie zatrzymuje runu. Test sprzed zadania zostaje na liscie.
+// Lista jest w pliku stanu az do domkniecia: swiezy run po STOP-ie albo po przerwanym kroku naprawia te same testy i sprawdza zostawione commity.
 const LOSOWE_ZMIANY = {
   type: 'object',
   additionalProperties: false,
@@ -3121,8 +3146,9 @@ const LOSOWE_ZMIANY = {
         required: ['plik', 'wynik', 'opis', 'commit'],
       },
     },
+    stanZapisany: POLE_STANU,
   },
-  required: ['testy'],
+  required: ['testy', 'stanZapisany'],
 }
 
 const ZRODLO_LOSOWYCH = 'losowy test'
@@ -3133,7 +3159,7 @@ function losoweZmianyPrompt(sciezka, pliki, nazwy) {
   const zadanie = sciezka.split('/').pop()
   return `Jestes czescia pipeline'u dev-autopilot. Walidacja koncowa jest zielona, ale te pliki testow padly w tym zadaniu w pelnym biegu
 i przeszly w powtorce, czyli padaja losowo:
-${pliki.map((p) => `- ${p}${nazwy.has(p) ? ` (${nazwy.get(p).map((n) => `„${n}”`).join(', ')})` : ''}`).join('\n')}
+${pliki.map((p) => `- ${p}${(nazwy.get(p) || []).length ? ` (${nazwy.get(p).map((n) => `„${n}”`).join(', ')})` : ''}`).join('\n')}
 Naprawiasz te, ktore dolozylo albo zmienilo to zadanie. Po Tobie osobna kontrola ocenia kazdy commit, a commit bez potwierdzenia zostaje cofniety.
 
 1. Uruchom \`${losoweLista(sciezka, pliki)}\`. Plik z listy „SPOZA ZADANIA” dostaje wynik "spoza-zadania": nie otwierasz go i nie zmieniasz.
@@ -3151,8 +3177,8 @@ Naprawiasz te, ktore dolozylo albo zmienilo to zadanie. Po Tobie osobna kontrola
    Gdy wszystkie pliki sa gotowe, raz caly zestaw, w ktorym te testy sa. Test czerwony przez Twoja zmiane: jedna poprawka, a gdy dalej pada, cofnij
    zmiany w tym pliku i wpisz "bez-przyczyny".
 5. Zielone: osobny commit na plik testu z tematem \`test(${zadanie}): losowy test — <plik>\`. Temat zaczyna sie dokladnie tak, bo po nim skrypt rozpoznaje
-   commity do cofniecia. Tresc podaje przyczyne. Wpis o tym tescie w ${sciezka}/known-issues.md (gdy jest) przenosisz w tym samym commicie do sekcji
-   "## Zamkniete" z dopiskiem, czym zostal zamkniety. Stagujesz tylko zmienione pliki.
+   commity do cofniecia. Tresc podaje przyczyne. Commit zawiera tylko testy i pomocniki testow: dokumentow zadania (known-issues, zadania) nie zmieniasz,
+   wpis o tescie zamyka osobny krok po kontroli. Stagujesz tylko zmienione pliki.
 ${BLOK_STEMPLA}
 Na koniec \`git status --short\`: nie zostaje zadna Twoja niezacommitowana zmiana. Zmian, ktore byly tam przed Toba, nie ruszasz.
 ${BLOK_DLUGIE_KOMENDY}
@@ -3168,15 +3194,25 @@ werdykt to "cofnij".
 Lista commitow: \`${losoweLista(sciezka, pliki)}\` (sekcja „COMMITY POPRAWEK”). Diff: \`git show <sha>\`.
 
 Jeden warunek niespelniony = "cofnij":
-L-1 (zakres): commit zmienia tylko testy, pomocnikow testow i ${sciezka}/known-issues.md. Kod aplikacji, konfiguracja runnera albo test
+L-1 (zakres): commit zmienia tylko testy i pomocnikow testow. Kod aplikacji, konfiguracja runnera, dokument albo test
   akceptacyjny z \`.claude/akceptacja.json\` w diffie = cofnij.
 L-2 (bez obejscia): dodana stala pauza, ponawianie, pominiecie testu albo podniesiony limit czasu = cofnij.
 L-3 (sila testu): po zmianie test pada przy tych samych bledach aplikacji co przed nia. Usunieta albo luzniejsza asercja, czekanie, ktore przechodzi tez
   wtedy, gdy skutku nie ma, albo atrapa zastepujaca sprawdzany kod = cofnij.
 L-4 (przyczyna): opis w commicie tlumaczy, dlaczego test padal losowo, a zmiana te przyczyne usuwa. Test nadal zalezy od kolejnosci, zegara
   albo skutku, na ktory nie czeka = cofnij.
+L-5 (zaleznosc): commit uzywa pomocnika albo zmiany z innego commita z listy, ktory dostaje "cofnij" = cofnij takze ten.
 
 Kazdy commit z listy ma jeden wpis z pelnym hashem; commit bez wpisu zostaje cofniety. Mozesz uruchomic pojedynczy plik testu. Plikow nie zmieniasz i nie commitujesz.`
+}
+
+function losoweZamkniecePrompt(sciezka, testy) {
+  return `Testy, ktore padaly losowo, sa naprawione i sprawdzone:
+${testy.map((t) => `- ${t.plik}${t.testy.length ? ` (${t.testy.map((n) => `„${n}”`).join(', ')})` : ''}`).join('\n')}
+1. W ${sciezka}/known-issues.md znajdz otwarte wpisy o tym, ze ktorys z tych testow pada losowo. Wpis o innej sprawie w tym samym pliku testu zostaje bez zmian.
+2. Przenies je do sekcji "## Zamkniete" na koncu pliku (gdy jej nie ma, dodaj ja) z dopiskiem "(naprawiony w tym zadaniu)".
+3. \`git add ${sciezka}/known-issues.md\` i ${instrukcjaCommita('docs(known-issues): naprawione losowe testy')}
+Brak pliku albo takich wpisow: nic nie zmieniasz i nie commitujesz, zapisano=true. Innych plikow nie zmieniasz.`
 }
 
 /**
@@ -3187,10 +3223,17 @@ Kazdy commit z listy ma jeden wpis z pelnym hashem; commit bez wpisu zostaje cof
 async function naprawLosowe(numerFazy) {
   const opisy = new Map()
   const naprawione = new Set()
-  const pliki = [...flakiRunu]
+  const nazwy = new Map(losoweDoStanu().map((t) => [t.plik, t.testy]))
+  const pliki = [...nazwy.keys()]
   if (!pliki.length) return { opisy, naprawione, decyzje: [] }
-  const zmiany = await agent(losoweZmianyPrompt(sciezka, pliki, losoweRunu), { schema: LOSOWE_ZMIANY, agentType: 'klasa-naprawiacz', effort: 'high', label: 'losowe:zmiany' })
-  const testy = (zmiany ? zmiany.testy : []).filter((t) => pliki.includes(t.plik))
+  oznaczLosowe()
+  const zmiany = await agent(zeStanem(losoweZmianyPrompt(sciezka, pliki, nazwy)), { schema: LOSOWE_ZMIANY, agentType: 'klasa-naprawiacz', effort: 'high', label: 'losowe:zmiany' })
+  await potwierdzStan(zmiany)
+  // W monorepo runner podaje sciezke od pakietu, a agent potrafi oddac pelna.
+  const testy = (zmiany ? zmiany.testy : []).flatMap((t) => {
+    const plik = pliki.includes(t.plik) ? t.plik : pliki.find((p) => t.plik.endsWith(`/${p}`))
+    return plik ? [{ ...t, plik }] : []
+  })
   const kontrolaPrompt = losoweKontrolaPrompt(sciezka, pliki)
   let kontrola = null
   if (testy.some((t) => t.wynik === 'naprawiony' || t.commit)) {
@@ -3219,14 +3262,23 @@ async function naprawLosowe(numerFazy) {
     else if (po && t.commit && po.commity.some((c) => ten(c.sha, t.commit))) {
       naprawione.add(plik)
       opisy.set(plik, `naprawiony w tym zadaniu: ${jednaLinia(t.opis)}`)
-    } else {
-      const ocena = kontrola && t.commit ? kontrola.commity.find((c) => ten(c.sha, t.commit)) : null
-      opisy.set(plik, `poprawka bez potwierdzenia, więc ${po && !po.niecofniete.length ? 'cofnięta' : 'do Twojej decyzji'}${ocena ? `: ${jednaLinia(ocena.dowod)}` : ''}`)
+    } else if (!t.commit) opisy.set(plik, 'poprawka bez commita, więc test jest bez zmian')
+    else {
+      const ocena = kontrola ? kontrola.commity.find((c) => ten(c.sha, t.commit)) : null
+      const cofnieta = po && (po.cofniete || []).some((c) => ten(c.sha, t.commit))
+      opisy.set(plik, `poprawka bez potwierdzenia, więc ${cofnieta ? 'cofnięta' : 'do Twojej decyzji'}${ocena ? `: ${jednaLinia(ocena.dowod)}` : ''}`)
     }
   }
   if (!po) pozycje.push(`commity „test(${stan.nazwaZadania}): losowy test” (git log) zmieniaja testy, a nie wiadomo, czy te bez potwierdzenia kontroli zostaly cofniete — zostawic czy cofnac (git revert)?`)
-  else pozycje.push(...po.niecofniete.map((c) => `commit ${c.sha.slice(0, 9)} („${c.temat}”) zmienia test, kontrola go nie potwierdzila, a automatyczne cofniecie sie nie udalo — cofnac recznie (git revert) czy zostawic?`))
+  else {
+    pozycje.push(...po.niecofniete.map((c) => `commit ${c.sha.slice(0, 9)} („${c.temat}”) zmienia test, kontrola go nie potwierdzila, a automatyczne cofniecie sie nie udalo — cofnac recznie (git revert) czy zostawic?`),
+      ...(po.obce || []).map((c) => `commit ${c.sha.slice(0, 9)} („${c.temat}”) powstal w czasie naprawy losowych testow bez wymaganego tematu, wiec kontrola go nie ocenila — cofnac (git revert) czy zostawic?`))
+  }
   log(`Losowe testy: ${[...opisy].map(([plik, opis]) => `${plik} — ${opis}`).join('; ')}`)
+  if (naprawione.size) {
+    const zamkniete = await agent(losoweZamkniecePrompt(sciezka, [...naprawione].map((p) => ({ plik: p, testy: nazwy.get(p) }))), { schema: P3_KNOWN_ISSUES, agentType: 'klasa-mechaniczny', label: 'losowe:known-issues' })
+    if (!zamkniete || !zamkniete.zapisano) log(`Losowe testy: wpisy naprawionych testow (${[...naprawione].join(', ')}) moga dalej byc otwarte w ${sciezka}/known-issues.md`)
+  }
   const zapisane = await zapiszDecyzje(numerFazy, ZRODLO_LOSOWYCH, pozycje)
   return { opisy, naprawione, decyzje: zapisane ? pozycje.map((p) => wierszDecyzji(numerFazy, ZRODLO_LOSOWYCH, p).replace(/^- /, '')) : [] }
 }
@@ -3294,6 +3346,7 @@ if (stan.zakonczenie.walidacja === 'pending') {
   poprawkiLosowych = await naprawLosowe(numerOstatniejFazy)
   // Walidacja czytala known-issues przed tym krokiem, a raport runu bierze decyzje z jej wyniku.
   if (poprawkiLosowych.decyzje.length) walidacja.decyzjeOtwarte = [...(walidacja.decyzjeOtwarte || []), ...poprawkiLosowych.decyzje]
+  losoweRozliczone = true
   stan.zakonczenie.walidacja = 'done'
   stan.walidacjaWynik = walidacja
   stan.walidacjaTesty = walidacja.testy || null
@@ -3590,6 +3643,11 @@ function odnotujFlaki(zbior, wynik, zrodlo) {
   }
 }
 
+/** Sciezka idzie do polecenia skryptu w apostrofach, lista po przecinku. */
+function sciezkaTestu(plik) {
+  return /^[\w./@+()[\] -]+\.[A-Za-z0-9]+$/.test(plik)
+}
+
 function jednaLinia(tekst) {
   return String(tekst).replace(/\s+/g, ' ').trim()
 }
@@ -3615,8 +3673,7 @@ function odnotujLosowe(losowe, zbior, walidacja) {
   for (const t of (walidacja.testyPadniete || []).filter((x) => x.powtorka === 'przeszedl')) {
     const plik = t.plik.trim()
     log(`Test losowy: „${jednaLinia(t.test)}” (${plik}) — padl w pelnym biegu, przeszedl w powtorce, nie jest porazka walidacji`)
-    // Sciezka idzie do polecenia skryptu w apostrofach, lista po przecinku.
-    if (!/^[\w./@+()[\] -]+\.[A-Za-z0-9]+$/.test(plik)) continue
+    if (!sciezkaTestu(plik)) continue
     zbior.add(plik)
     losowe.set(plik, [...new Set([...(losowe.get(plik) || []), jednaLinia(t.test)])])
   }
@@ -3667,24 +3724,27 @@ function runyOpis(n) {
 
 /** @returns {string} sekcja markdown do podsumowania zadania (doslownie); '' gdy run nie mial flake'ow. */
 function sekcjaNiestabilnych(biezace, pliki, blad, losowe = new Map(), opisy = new Map()) {
-  if (!biezace.length) return ''
+  const wczesniejsze = [...opisy.keys()].filter((p) => !biezace.includes(p))
+  if (!biezace.length && !wczesniejsze.length) return ''
   const linie = ['## Niestabilne testy', '']
   const nazwy = (plik) => (losowe.has(plik) ? ` (${losowe.get(plik).map((n) => `„${n}”`).join(', ')})` : '')
   const stanPliku = (plik) => (opisy.has(plik) ? `; ${opisy.get(plik)}` : '')
-  if (!pliki) {
+  if (!biezace.length) linie.push('W tym przebiegu żaden test nie padł losowo.')
+  else if (!pliki) {
     linie.push(`Pliki testów, które w tym runie padły w pełnym zestawie, a w powtórce przeszły: ${biezace.map((p) => `\`${p}\`${nazwy(p)}${stanPliku(p)}`).join(', ')}.`,
       `Liczby runów nie powstały: ${blad}. Ręcznie: \`node .claude/scripts/telemetria/niestabilne.mjs\`.`)
   } else {
     linie.push('Pliki testów, które w tym runie padły w pełnym zestawie, a w powtórce przeszły, i liczba runów projektu z takim zdarzeniem:',
       ...pliki.map((p) => `- \`${p.plik}\`${nazwy(p.plik)}: ${runyOpis(p.runy)}${p.doNaprawy ? ' — do naprawy' : ''}${stanPliku(p.plik)}`))
   }
+  if (wczesniejsze.length) linie.push('', 'Z wcześniejszego, zatrzymanego przebiegu tego zadania:', ...wczesniejsze.map((p) => `- \`${p}\`: ${opisy.get(p)}`))
   linie.push('', 'Test dodany albo zmieniony w tym zadaniu autopilot naprawia od razu, gdy ustali przyczynę. Poza tym do naprawy idzie plik z takim zdarzeniem w co najmniej dwóch różnych runach. Naprawa: znajdź przyczynę (czekanie na upływ czasu, stan wspólny między testami, za ciężki plik) i ją usuń albo usuń test z zapisanym powodem. Bez sleepów, ponawiania do skutku i cichego pomijania testu; zmianę konfiguracji runnera zatwierdza operator.')
   return `${linie.join('\n')}\n`
 }
 
 /** Krok zamkniecia: agent pomiaru tylko, gdy run mial flake'i. @returns {Promise<{ sekcja: string, doNaprawy: Array<{ plik: string, runy: number }> }>} */
 async function testyNiestabilne(biezace, losowe, poprawki = { opisy: new Map(), naprawione: new Set() }) {
-  if (!biezace.length) return { sekcja: '', doNaprawy: [] }
+  if (!biezace.length) return { sekcja: sekcjaNiestabilnych([], null, '', losowe, poprawki.opisy), doNaprawy: [] }
   const wynik = await agent(niestabilnePrompt(biezace), { schema: OGROD_POMIAR, agentType: 'klasa-mechaniczny-pomiar', label: 'niestabilne:pomiar' })
   const { pliki: zmierzone, blad } = niestabilneZWyniku(wynik)
   const pliki = zmierzone && zmierzone.map((p) => ({ ...p, doNaprawy: p.doNaprawy && !poprawki.naprawione.has(p.plik) }))

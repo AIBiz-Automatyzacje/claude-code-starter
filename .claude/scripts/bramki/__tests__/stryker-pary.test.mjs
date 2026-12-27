@@ -21,6 +21,13 @@ test('paryTestu: ta sama nazwa bez katalogu testow, inna nazwa i zwykly plik nie
   assert.deepEqual(paryTestu('tests/pomoc.ts', ['src/pomoc.ts']), [])
 })
 
+test('paryTestu: testy przez cala aplikacje i test z innego katalogu nie wskazuja przypadkowego pliku', () => {
+  assert.deepEqual(paryTestu('tests/e2e/login.spec.ts', ['src/lib/login.ts']), [])
+  assert.deepEqual(paryTestu('tests/akceptacja/login.test.ts', ['src/lib/login.ts']), [])
+  assert.deepEqual(paryTestu('tests/unit/billing/index.test.ts', ['src/auth/index.ts']), [])
+  assert.deepEqual(paryTestu('tests/unit/app/obraz.test.tsx', ['src/app/[slug]/obraz.tsx']), ['src/app/[slug]/obraz.tsx'])
+})
+
 test('zakresy i tryb buildera: linie kodu z src/ przy tescie z tests/, a lista z samym kodem dobiera test', () => {
   const zmiany = { pliki: ['src/lib/mail.ts', 'src/lib/sms.ts', 'tests/unit/lib/mail.test.ts'], dodaneLinie: { 'src/lib/mail.ts': [4, 5], 'src/lib/sms.ts': [1], 'tests/unit/lib/mail.test.ts': [1] }, diffU0: '' }
   assert.deepEqual(zakresyStrykera(zmiany), ['src/lib/mail.ts:4-5'])

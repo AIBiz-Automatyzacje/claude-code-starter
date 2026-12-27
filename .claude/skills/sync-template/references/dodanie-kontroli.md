@@ -17,13 +17,13 @@ Operator kazał pracować bez pytań → niczego nie dodajesz i nie zapisujesz o
 
 ## Zasady dodawania
 
-1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
+1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json`, `.gitignore` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
 2. Kolejność: martwy kod, rozmiar strony, próba migracji, siła testów, testy w CI, ochrona gałęzi. Następną zaczynasz po zamknięciu poprzedniej.
 3. Ustawienia dopasowujesz w pliku próbnym obok `package.json` pakietu i dopiero gotowe przenosisz pod docelową nazwę. Pliku o docelowej nazwie hook `blokady-bramek` nie pozwoli ci już zmienić ani usunąć.
 4. Komenda z pola `naprawa` kończy się na `cp <wzór> <cel>`: uruchom ją z plikiem próbnym zamiast `<cel>`. Komenda bez `cp` znaczy, że projekt ma już swoje ustawienia: instalujesz paczkę, uruchamiasz narzędzie bez opcji `--config` i ustawień nie zmieniasz.
 5. Kontrola działa, gdy są spełnione trzy warunki: narzędzie dało poprawny przebieg na docelowym pliku, `node_modules/.bin/<narzędzie>` istnieje w tym samym pakiecie co ustawienia (bez tego bramki autopilota go nie widzą; w workspaces instalacja bywa przeniesiona do korzenia, wtedy zasada 7) i `brakujace-kontrole.mjs . --propozycje` nie wypisuje już tej kontroli dla tego pakietu. Drugi warunek sprawdź zaraz po instalacji, przed utworzeniem docelowego pliku. Kolejny pakiet z tym samym brakiem robisz tak samo.
-6. Commit jawnymi ścieżkami: ustawienia, `package.json`, plik blokady. Tytuł: `chore: kontrola <nazwa>`.
-7. Kontroli nie da się uruchomić (instalacja, build albo narzędzie kończy się błędem) → cofnij `package.json` i plik blokady (`git restore`), usuń plik próbny i podaj operatorowi komunikat. Odmowy nie zapisujesz, chyba że operator tak zdecyduje.
+6. Commit jawnymi ścieżkami: ustawienia, `package.json`, plik blokady i `.gitignore`, jeśli komenda go zmieniła. Tytuł: `chore: kontrola <nazwa>`.
+7. Kontroli nie da się uruchomić (instalacja, build albo narzędzie kończy się błędem) → cofnij `package.json`, `.gitignore` i plik blokady (`git restore`), usuń plik próbny i podaj operatorowi komunikat. Odmowy nie zapisujesz, chyba że operator tak zdecyduje.
 
 ## Martwy kod
 

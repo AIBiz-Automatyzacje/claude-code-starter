@@ -28,6 +28,8 @@ const PARA_TESTU = /^(.+)\.(?:test|spec)\.([cm]?[jt]sx?)$/
 // Exam Platform trzyma testy w tests/unit/…, wiec sama regula „test obok kodu” dawalaby tam zawsze `pominieta`.
 const KATALOG_TESTOW = /^(?:tests?|__tests__|specs?)$/
 const RODZAJ_TESTOW = /^(?:unit|integration)$/
+// Te testy ida przez cala aplikacje i maja wlasna komende: Stryker ich nie uruchamia, wiec nazwa pliku nie wskazuje kodu.
+const POZA_STRYKEREM = /^(?:e2e|akceptacja)$/
 const RAPORT_DOMYSLNY = 'reports/mutation/mutation.json'
 const STATUSY_PRZEZYTE = new Set(['Survived', 'NoCoverage'])
 // Runner Strykera nie wykonal zadnego testu: testy fazy biegna innym runnerem (vibersi faza 1: `node --test` dla .mjs, Stryker
@@ -67,10 +69,10 @@ export function paryTestu(test, pliki) {
   const obok = kodTestu(test)
   const sasiad = obok.filter((kod) => pliki.includes(kod))
   const katalogi = posix.dirname(test).split('/')
-  if (sasiad.length || !katalogi.some((k) => KATALOG_TESTOW.test(k))) return sasiad
+  if (sasiad.length || !katalogi.some((k) => KATALOG_TESTOW.test(k)) || katalogi.some((k) => POZA_STRYKEREM.test(k))) return sasiad
   const nazwy = obok.map((kod) => posix.basename(kod))
   const sciezka = katalogi.filter((k) => !KATALOG_TESTOW.test(k) && !RODZAJ_TESTOW.test(k))
-  const kandydaci = pliki.filter((p) => nazwy.includes(posix.basename(p))).map((kod) => {
+  const kandydaci = pliki.filter((p) => nazwy.includes(posix.basename(p)) && (!sciezka.length || posix.dirname(p).split('/').some((k) => sciezka.includes(k)))).map((kod) => {
     const k = posix.dirname(kod).split('/')
     return { kod, podobienstwo: wspolnyPoczatek(sciezka, k) + wspolnyPoczatek(sciezka.toReversed(), k.toReversed()) }
   })

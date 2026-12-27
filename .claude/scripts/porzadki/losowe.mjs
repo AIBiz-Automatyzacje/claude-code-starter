@@ -9,7 +9,7 @@
 //   losowe.mjs domknij --zadanie docs/active/<zadanie> [--zostaw <sha,sha>]
 //     Cofa kazda poprawke spoza --zostaw (bez opcji: wszystkie) i odklada niezacommitowana reszte do kopii w katalogu gita.
 //
-// domknij: jedna linia JSON. status: ok | konflikt (cofniecie sie nie udalo, `niecofniete` zostaly w kodzie).
+// domknij: jedna linia JSON. `obce` = commity kodu od pierwszej `lista` bez tematu poprawki: nie wiadomo, czyje sa, wiec skrypt ich nie cofa. status: ok | konflikt (cofniecie sie nie udalo, `niecofniete` zostaly w kodzie).
 // Kod 0; 1 = blad ({ status: "blad", powod }); 2 = zle argumenty.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { git } from '../bramki/diff.mjs'
-import { bazaZadania, brudnePliki, cofnijCommity, commityZTematem, krotkie, odlozReszte } from './punkt.mjs'
+import { bazaZadania, brudnePliki, cofnijCommity, commityKodu, commityZTematem, krotkie, odlozReszte, przodek } from './punkt.mjs'
 
 const KOD_BLEDU = 1
 const KOD_ZLYCH_ARGUMENTOW = 2
@@ -30,7 +30,7 @@ const CO = 'poprawek losowych testow'
 /** @param {Opcje} o */
 const poprawki = ({ projekt, sciezka, zadanie }) => commityZTematem(projekt, bazaZadania({ projekt, sciezka }), zadanie, `test(${zadanie}): losowy test`, CO)
 
-/** Brudne pliki sprzed pracy agenta, zeby domkniecie nie odlozylo cudzej pracy. @param {Opcje} o */
+/** HEAD i brudne pliki sprzed pracy agenta, zeby domkniecie nie ruszylo cudzej pracy. @param {Opcje} o */
 const plikPunktu = ({ projekt, zadanie }) => resolve(projekt, git(projekt, ['rev-parse', '--git-path', `losowe-${zadanie}.json`]).trim())
 
 /** @param {Opcje} o @returns {string} */
@@ -38,7 +38,7 @@ function lista(o) {
   const { projekt } = o
   const punkt = plikPunktu(o)
   // Istniejacy punkt jest z przerwanej proby: teraz w drzewie moze lezec juz jej reszta, wiec stary stan jest wlasciwy.
-  if (!existsSync(punkt)) writeFileSync(punkt, JSON.stringify(brudnePliki(projekt).map((b) => b.plik)))
+  if (!existsSync(punkt)) writeFileSync(punkt, JSON.stringify({ head: git(projekt, ['rev-parse', 'HEAD']).trim(), brudne: brudnePliki(projekt).map((b) => b.plik) }))
   const baza = bazaZadania(o)
   const zmienione = git(projekt, ['diff', '--name-only', '--relative', '-z', baza, 'HEAD']).split('\0').filter(Boolean)
   // Runner w pakiecie monorepo podaje sciezke od pakietu.
@@ -58,16 +58,19 @@ function lista(o) {
 
 /** @param {Opcje} o */
 function domknij(o) {
-  const punkt = plikPunktu(o)
+  const plik = plikPunktu(o)
   // Bez punktu nie wiadomo, co bylo brudne przed agentem, wiec niczego nie odkladamy.
-  const reszta = existsSync(punkt) ? odlozReszte(o.projekt, { zadanie: o.zadanie, brudne: JSON.parse(readFileSync(punkt, 'utf8')) }) : null
+  /** @type {{ head: string, brudne: string[] } | null} */
+  const punkt = existsSync(plik) ? JSON.parse(readFileSync(plik, 'utf8')) : null
+  const reszta = punkt ? odlozReszte(o.projekt, { zadanie: o.zadanie, brudne: punkt.brudne }) : null
   const wszystkie = poprawki(o)
+  const obce = punkt && przodek(o.projekt, punkt.head) ? commityKodu(o.projekt, punkt.head, o.zadanie, CO).filter((c) => !wszystkie.some((w) => w.sha === c.sha)) : []
   const doCofniecia = wszystkie.filter((c) => !o.zostaw.some((z) => c.sha.startsWith(z)))
   const blad = cofnijCommity(o.projekt, o.zadanie, doCofniecia, 'kontrola nie potwierdzila', CO)
-  rmSync(punkt, { force: true })
+  rmSync(plik, { force: true })
   return {
     status: blad ? 'konflikt' : 'ok', powod: blad, commity: krotkie(wszystkie.filter((c) => !doCofniecia.includes(c))),
-    cofniete: krotkie(blad ? [] : doCofniecia), niecofniete: krotkie(blad ? doCofniecia : []), kopie: reszta ? [reszta.kopia] : [],
+    cofniete: krotkie(blad ? [] : doCofniecia), niecofniete: krotkie(blad ? doCofniecia : []), obce: krotkie(obce), kopie: reszta ? [reszta.kopia] : [],
   }
 }
 

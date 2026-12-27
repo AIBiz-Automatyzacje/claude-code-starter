@@ -62,6 +62,7 @@ test('domkniecie zostawia commit potwierdzony, cofa drugi, a commit operatora i 
 
   const w = domknij(repo, ['--zostaw', dobry])
   assert.deepEqual([w.status, tematy(w.commity), tematy(w.cofniete), w.niecofniete], ['ok', [`${TEMAT} — tests/zmieniany.test.ts`], [`${TEMAT} — tests/nowy.test.ts`], []])
+  assert.deepEqual(tematy(w.obce), ['fix: operator'], 'commit kodu bez tematu poprawki jest zgloszony, a nie cofniety')
   const tresc = (/** @type {string} */ p) => readFileSync(join(repo, p), 'utf8')
   assert.deepEqual([tresc('tests/zmieniany.test.ts'), tresc('app/web/tests/nowy.test.ts'), tresc('src/operator.ts'), tresc('notatki.txt')], ['poprawiony\n', 'nowy\n', 'operator\n', 'operatora\n'])
   assert.equal(readFileSync(join(w.kopie[0], 'tests/zmieniany.test.ts'), 'utf8'), 'proba agenta\n', 'praca bez commita jest w kopii')
