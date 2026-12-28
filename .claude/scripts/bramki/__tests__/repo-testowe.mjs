@@ -70,7 +70,10 @@ export function argumentyAtrapy(repo, nazwa) {
   return readFileSync(join(repo, 'node_modules', '.bin', `${nazwa}.argumenty`), 'utf8').trim()
 }
 
-/** @param {string} repo */
+/**
+ * Z ponawianiem (razem do ok. 9 s): Windows nie usunie katalogu, w ktorym dziala jeszcze proces potomny zabitej atrapy (EBUSY).
+ * @param {string} repo
+ */
 export function usun(repo) {
-  rmSync(repo, { recursive: true, force: true })
+  rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })
 }
