@@ -204,8 +204,9 @@ Wynik podajesz operatorowi jednym zdaniem w podsumowaniu (punkt 2). W trybie po 
    commicie), potem ile poprawek w sesji. Nie piszesz, że wszystko zamknięte, dopóki zdanie nie brzmi „Otwarte: brak …”.
    Pozycje z pola `smoke.poDeployuLista` wymień krótko jako „Czeka na wdrożenie”: nie blokują PR. Zdanie, które do podsumowania
    dopisuje slot `references/stack.md`, sekcja „Punkty wizualne”, stoi tutaj.
-3. Ostatnia linia: „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc 1”, gdy podsumowanie zadania
-   (`docs/completed/<zadanie>/<zadanie>-podsumowanie.md`) ma sekcję „Części PR”; bez niej „Następny krok: /clear, potem
+3. Ostatnia linia: „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc <numer>”, gdy podsumowanie zadania
+   (`docs/completed/<zadanie>/<zadanie>-podsumowanie.md`) ma sekcję „Części PR”. Numer bierzesz z linii „Wysyłka po smoke'u” pod
+   tabelą (część scalona w trakcie zadania nie jest już do wysłania; bez tej linii: 1). Bez sekcji „Następny krok: /clear, potem
    /dev-pr 3 --bez-merge”. `/dev-pr` w tej sesji nie uruchamiasz: smoke i PR w jednej sesji kosztują kilka razy więcej.
    Pod linią jedno zdanie po ludzku: `--bez-merge` znaczy, że PR i tury poprawek idą same, a zmiany wejdą do głównej wersji
    dopiero po „tak” operatora na jedno pytanie (vibersi: operator nie zrozumiał flagi i uruchomił wariant z automatycznym merge'em).

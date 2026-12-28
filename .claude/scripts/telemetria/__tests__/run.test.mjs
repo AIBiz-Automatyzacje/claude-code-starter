@@ -67,6 +67,12 @@ test('kategoria STOP-u z powodu — prawdziwe komunikaty autopilota', () => {
     kategoriaStopu('execute fazy 2 zwrocil "blocked": klucz. UWAGA: poza katalogiem zadania zostaly niezacommitowane zmiany (a.ts)'),
     'execute', 'dopisek stopRun o brudnym drzewie nie jest przyczyna STOP-u',
   )
+  // Dashboard E6: planowana pauza przed faza 3 (czesc na produkcje) trafila do „E2E-srodowisko” przez dopisek stopRun.
+  const pauza = 'Faza 3: nieodhaczony bloker operatora w checkliscie przygotowania — PR fazy 1–2 scalony, migracja na produkcji, .env.e2e bez zmian'
+  const serwerDziala = ' UWAGA: srodowisko E2E dziala dalej (serwer aplikacji uruchomiony przez pipeline, plik env klienta) — swiezy run je przejmie.'
+  assert.equal(kategoriaStopu(`${pauza}${serwerDziala}`), 'bloker-operatora')
+  assert.equal(kategoriaStopu(`cos nowego UWAGA: poza katalogiem zadania zostaly niezacommitowane zmiany (a.ts)${serwerDziala}`), 'inne', 'oba dopiski to skutek')
+  assert.equal(kategoriaStopu(`Srodowisko E2E nie gotowe, a .env.e2e istnieje${serwerDziala}`), 'E2E-srodowisko', 'prawdziwa awaria srodowiska zostaje')
   assert.equal(kategoriaStopu('start: doctor — WYNIK: BRAK obowiązkowych: gh'), 'start', 'bramka wejscia autopilota (P4)')
   assert.equal(kategoriaStopu('start: srodowisko E2E — zadanie ma 2 scenariuszy [E2E], a repo nie ma .env.e2e'), 'E2E-srodowisko', 'STOP srodowiska na starcie (P14)')
   assert.equal(kategoriaStopu('start: agent e2e:start zwrocil null 2x — wynik sprawdzenia srodowiska nieznany'), 'start', 'null agenta = infrastruktura')

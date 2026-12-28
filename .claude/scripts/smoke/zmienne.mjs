@@ -7,7 +7,7 @@
 // Testy, e2e/, .claude/ i `.env.e2e*` pomijamy: to zmienne pipeline'u i testow, nie deployu.
 //
 // Uzycie (z katalogu projektu albo z --projekt <katalog>):
-//   zmienne.mjs [--smoke <plik>] [--baza <ref>] [--glowa <ref>]   baza domyslnie merge-base glowy z main (brak main -> master)
+//   zmienne.mjs [--smoke <plik>] [--baza <ref>] [--glowa <ref>]   baza domyslnie najblizszy merge-base glowy z origin/main, main (albo master)
 // Wynik: JSON w jednej linii { baza, zmienne: [{ nazwa, zrodla: ["plik:linia"] }], braki: [nazwa] } — `braki` tylko z --smoke:
 // nowe zmienne, ktorych nazwy nie ma w pliku smoke'u. Kod wyjscia: 0 = ok, 1 = braki w smoke'u, 2 = zle argumenty, 3 = wyjatek.
 
@@ -17,6 +17,7 @@ import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
+import { bazaDomyslna } from '../pr/rozmiar.mjs'
 import { PROFIL } from '../stack/profil.mjs'
 
 const KOD_BRAKOW = 1
@@ -113,15 +114,6 @@ function zmienneNaBazie(projekt, baza) {
     for (const linia of git(projekt, ['show', `${baza}:${plik}`]).split('\n')) for (const n of nazwyWLinii(plik, linia)) nazwy.add(n)
   }
   return nazwy
-}
-
-/** @param {string} projekt @param {string} glowa @returns {string} */
-function bazaDomyslna(projekt, glowa) {
-  for (const glowna of ['main', 'master']) {
-    const w = spawnSync('git', ['merge-base', glowa, glowna], { cwd: projekt, encoding: 'utf8' })
-    if (w.status === 0) return w.stdout.trim()
-  }
-  throw new Error('brak galezi main i master — podaj --baza <ref>')
 }
 
 /**

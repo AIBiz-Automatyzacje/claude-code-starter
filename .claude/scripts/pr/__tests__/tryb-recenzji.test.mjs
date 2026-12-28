@@ -174,7 +174,7 @@ test('archiwizacja (complete-wf): wynik czesci.mjs z bezBota nie daje uwagi o pr
   const { czesciPr } = new Function(`${archiwum}\nreturn { czesciPr }`)()
   const jedna = { ok: true, zrodlo: 'jedna', uwaga: null, czesci: [{ czesc: 1, fazy: '1–4', od: 'a', do: 'b', doRecenzji: 210 }] }
   assert.match(czesciPr(jedna, 'z').uwaga, /^UWAGA: PR powyżej progu 150 plików do recenzji bota/)
-  assert.deepEqual(czesciPr({ ...jedna, bezBota: true }, 'z'), { uwaga: null, sekcja: null })
+  assert.deepEqual(czesciPr({ ...jedna, bezBota: true }, 'z'), { uwaga: null, sekcja: null, pierwsza: null })
   const dwie = { ok: true, zrodlo: 'plan', uwaga: null, bezBota: true, czesci: [{ czesc: 1, fazy: '1–2', od: 'a'.repeat(40), do: 'b'.repeat(40), doRecenzji: 180 }, { czesc: 2, fazy: '3–4', od: 'b'.repeat(40), do: 'c'.repeat(40), doRecenzji: 30 }] }
   const w = czesciPr(dwie, 'z')
   assert.match(w.sekcja, /^PR w 2 częściach \(cięcie: sekcja „Części PR” planu; projekt bez bota recenzji, liczba plików informacyjnie\)\./)

@@ -303,6 +303,8 @@ test('sync: stara baza wiedzy w projekcie → linia HIGIENA z naprawa przy kazdy
     execFileSync('cp', ['-R', join(skrypty, 'wiedza'), join(zrodlo, '.claude', 'scripts', 'wiedza')])
     // a kontrakt .coderabbit.yaml z pr/kontrakt-bota.mjs.
     execFileSync('cp', ['-R', join(skrypty, 'pr'), join(zrodlo, '.claude', 'scripts', 'pr')])
+    // Rozmiar PR bierze baze z dossier/zmiany.mjs (a ten git z bramki/diff.mjs).
+    for (const k of ['dossier', 'bramki']) execFileSync('cp', ['-R', join(skrypty, k), join(zrodlo, '.claude', 'scripts', k)])
     // i sciezki z system/platforma.mjs.
     execFileSync('cp', ['-R', join(skrypty, 'system'), join(zrodlo, '.claude', 'scripts', 'system')])
     // a plik ustawien projektu (tryb recenzji) ze stack/ustawienia-projektu.mjs.

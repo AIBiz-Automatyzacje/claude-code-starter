@@ -342,7 +342,7 @@ const B = '909f669f0efce8a340f5e541573fa3ea43259f11'
 const D = '7c9c87ce0e24043b274a12da67bef8eece1a998e'
 const E = '08e5584634418dfb79b302d6284666327bff3bdd'
 /** @param {[string, string, string, number][]} czesci fazy, od, do, pliki @returns {string} tabela tak, jak archiwizacja zapisuje ja w podsumowaniu */
-const tabela = (czesci) => C.czesciPr({ ok: true, zrodlo: 'pomiar', uwaga: null, czesci: czesci.map(([fazy, od, doSha, pliki], i) => ({ czesc: i + 1, fazy, od, do: doSha, doRecenzji: pliki })) }, 'z').sekcja
+const tabela = (czesci) => C.czesciPr({ ok: true, zrodlo: 'pomiar', uwaga: null, czesci: czesci.map(([fazy, od, doSha, pliki], i) => ({ czesc: i + 1, fazy, od, do: doSha, doRecenzji: pliki, scalona: pliki === 0 })) }, 'z').sekcja
 
 test('czesci: tabela z archiwizacji (complete-wf) czytana w dev-pr — commity ciecia pelne 12 znakow, ostatnia do czubka', () => {
   assert.deepEqual(P.czesciZTabeli(tabela([['1–3', A, B, 93], ['4–6', B, E, 101]])), [
@@ -367,10 +367,10 @@ test('czesci: jedna czesc, numeracja nie po kolei, od rozne od konca poprzedniej
 test('plan czesci: nieostatnia = galaz <feature>-czN na koncu czesci (od 2 rebase od poczatku), ostatnia = rebase galezi zadania od ciecia', () => {
   const dwie = P.czesciZTabeli(tabela([['1–3', A, B, 93], ['4–6', B, E, 101]]))
   assert.deepEqual(P.planCzesci(dwie, 1, 'etap-3'), {
-    blad: null, czesc: 1, czesci: 2, fazy: '1–3', pliki: 93, ostatnia: false, galaz: 'feature/etap-3-cz1', doSha: B.slice(0, 12), rebaseOd: null, poprzednia: null, od: A.slice(0, 12),
+    blad: null, czesc: 1, czesci: 2, fazy: '1–3', pliki: 93, ostatnia: false, galaz: 'feature/etap-3-cz1', doSha: B.slice(0, 12), rebaseOd: null, poprzednia: null, od: A.slice(0, 12), odPoprzedniej: null,
   })
   assert.deepEqual(P.planCzesci(dwie, 2, 'etap-3'), {
-    blad: null, czesc: 2, czesci: 2, fazy: '4–6', pliki: 101, ostatnia: true, galaz: 'feature/etap-3', doSha: null, rebaseOd: B.slice(0, 12), poprzednia: 'feature/etap-3-cz1', od: B.slice(0, 12),
+    blad: null, czesc: 2, czesci: 2, fazy: '4–6', pliki: 101, ostatnia: true, galaz: 'feature/etap-3', doSha: null, rebaseOd: B.slice(0, 12), poprzednia: 'feature/etap-3-cz1', od: B.slice(0, 12), odPoprzedniej: A.slice(0, 12),
   })
   const trzy = P.czesciZTabeli(tabela([['1–3', A, B, 93], ['4', B, D, 40], ['5–6', D, E, 70]]))
   assert.deepEqual([P.planCzesci(trzy, 2, 'z').galaz, P.planCzesci(trzy, 2, 'z').doSha, P.planCzesci(trzy, 2, 'z').rebaseOd, P.planCzesci(trzy, 2, 'z').poprzednia],
@@ -398,7 +398,7 @@ test('czesci: przygotowanie galezi — rebase --onto origin/main od ciecia, konf
   assert.ok(start.indexOf('5. WALIDACJA') < start.indexOf('6. PUSH'))
   assert.match(start, /git push --force-with-lease --force-if-includes -u origin \$\{cz\.galaz\}/)
   assert.match(start, /status: 'KONFLIKT', etap, czesc: cz\.czesc/)
-  assert.match(start, /gh pr list --state merged --head \$\{cz\.poprzednia\}/)
+  assert.match(start, /git diff --quiet \$\{cz\.odPoprzedniej\} \$\{cz\.od\}\\` kod 0 .*\n\s+albo \\`gh pr list --state merged --head \$\{cz\.poprzednia\}/)
   assert.match(start, /\.\.\.\(cz \? \{ czesc: cz\.czesc, czesci: cz\.czesci, fazy: cz\.fazy \} : \{\}\)/)
   assert.match(zrodlo, /prNumer: wynik\.prNumer \?\? null, czesc, uwagi/)
 })
@@ -479,6 +479,9 @@ test('start bez --czesc przy tabeli czesci = STOP z /dev-pr 3 --bez-merge --czes
   const z = await uruchom({ etap: 'start', zadanie: 'etap-3' }, [{ tabela: TABELA_ETAPU_3, galazZadania: true }])
   assert.deepEqual([z.wynik.status, z.prompty.length], ['STOP', 1])
   assert.match(z.wynik.powod, /zadanie ma 2 części PR .* — wysyłka \/dev-pr 3 --bez-merge --czesc 1, potem kolejne$/)
+  // Czesc 1 scalona w trakcie zadania (dashboard E6): numer z linii „Wysyłka po smoke'u” pod tabela.
+  const zeScalona = await uruchom({ etap: 'start', zadanie: 'etap-3' }, [{ tabela: tabela([['1–2', A, A, 0], ['3–5', A, B, 139], ['6–7', B, E, 128]]), galazZadania: true }])
+  assert.match(zeScalona.wynik.powod, /zadanie ma 3 części PR .* — wysyłka \/dev-pr 3 --bez-merge --czesc 2, potem kolejne$/)
   const jeden = await uruchom({ etap: 'start', zadanie: 'etap-3' }, [{ tabela: '', galazZadania: true }, POMIAR(140), START_OK])
   assert.deepEqual([jeden.wynik.status, jeden.prompty.length, jeden.wynik.czesc], ['OK', 3, undefined])
   assert.doesNotMatch(jeden.prompty[2], /CZESC \d/)
@@ -703,7 +706,7 @@ test('punkt 38: gotowe komendy /dev-pr w raportach i handoffach to `3 --bez-merg
   assert.match(skillPr, /poleceniem dla nowej sesji \(`\/dev-pr 3 --bez-merge --czesc N`, przy jednym PR `\/dev-pr 3 --bez-merge`; stan: `etap stan`\)/)
   assert.match(startStop, /znów krok 1 \(`\/dev-pr 3 --bez-merge --czesc N`, przy jednym PR `--czesc 1`\)/)
   assert.match(startStop, /„Rozwiążę sam” \(koniec; operator wraca `\/dev-pr 3 --bez-merge --czesc N`\)/)
-  assert.match(startStop, /→ `STOP` z poleceniem `\/dev-pr 3 --bez-merge --czesc 1`/)
+  assert.match(startStop, /→ `STOP` z poleceniem `\/dev-pr 3 --bez-merge --czesc <numer>` \(pierwsza część do wysłania\)/)
   assert.match(skillPr, /operator wraca `\/dev-pr 3 --bez-merge` \(z `--czesc N` przy części\) i przechodzi ją od początku/)
   for (const tekst of [skillPr, turyInteraktywne]) assert.match(tekst, /operator wraca po resecie limitu\s+\(`\/dev-pr 3 --bez-merge`, z `--czesc N` przy części, albo komentarz/)
   // Tryb interaktywny jako komenda czesci zostaje w jednym miejscu: przy watkach do-operatora.

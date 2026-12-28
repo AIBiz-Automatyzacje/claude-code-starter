@@ -104,6 +104,18 @@ test('plik roli: skill weryfikacji projektu i mapa funkcji jako zrodlo drogi do 
   assert.match(tester, /Evidence/)
 })
 
+// Dashboard E6 (27.12.2026): limit 60 zapytan/min i zly port w skillu weryfikacji testerzy odkrywali od nowa w trzech fazach.
+// Rola Expo przechodzi ten sam test w zbudowanym wariancie (stacks/testuj-wariant.mjs).
+test('plik roli: przeszkody z wczesniejszych faz od pierwszej komendy, nowa zapisana poleceniem, ktore skrypt rozumie', () => {
+  assert.match(tester, /niepuste pole `przeszkody`[^\n]*Zastosuj obejście z każdego wpisu od pierwszej komendy/)
+  assert.match(tester, /Wpis nie jest powodem SKIP ani PASS/)
+  assert.match(tester, /Wartości haseł i kluczy nie trafiają do wpisu/)
+  // Bez wciecia: heredoc konczy tylko linia rowna znacznikowi.
+  const blok = /^node \.claude\/scripts\/e2e\/e2e\.mjs przeszkoda --zadanie <folder> --faza <N> <<'PRZESZKODA'\n(\{.*\})\nPRZESZKODA$/m.exec(tester)
+  assert.ok(blok, 'polecenie zapisu z JSON-em na stdin')
+  assert.deepEqual(Object.keys(JSON.parse(blok[1])), ['problem', 'obejscie'])
+})
+
 test('plik roli: tester nie odznacza pliku zadan; wynik tylko w przebiegach i findingach', () => {
   assert.match(tester, /Plik zadań i kod zostają bez zmian/)
   assert.match(tester, /`\{findings, przebiegi\}`/)

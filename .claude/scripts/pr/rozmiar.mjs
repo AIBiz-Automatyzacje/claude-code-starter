@@ -8,7 +8,7 @@
 // (`git show`), bo czesc PR-a recenzuje bot z konfiguracja z jej galezi, nie z drzewa roboczego.
 //
 // Uzycie (z katalogu projektu albo z --projekt <katalog>):
-//   rozmiar.mjs [--baza <ref>] [--czubek <ref>]   baza domyslnie merge-base czubka z main (brak main -> master), czubek HEAD
+//   rozmiar.mjs [--baza <ref>] [--czubek <ref>]   baza domyslnie najblizszy merge-base czubka z origin/main, main (albo master), czubek HEAD
 // Wynik: JSON w jednej linii { baza, czubek, wszystkie, binarne, odfiltrowane, doRecenzji, pliki, filtry }.
 // Kod wyjscia: 0 = ok, 2 = zle argumenty, 3 = wyjatek (JSON z polem wyjatek).
 
@@ -17,6 +17,7 @@ import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
+import { najblizszaGlowna } from '../dossier/zmiany.mjs'
 import { projektBezBota } from './tryb-recenzji.mjs'
 
 const PLIK_KONFIGURACJI = '.coderabbit.yaml'
@@ -132,13 +133,11 @@ function git(projekt, argumenty) {
   return { ok: w.status === 0, stdout: w.stdout ?? '', stderr: w.stderr ?? '' }
 }
 
-/** @param {string} projekt @param {string} czubek @returns {string} merge-base czubka z main albo master */
+/** @param {string} projekt @param {string} czubek @returns {string} najblizszy merge-base czubka z galezia glowna (zdalna albo lokalna) */
 export function bazaDomyslna(projekt, czubek) {
-  for (const glowna of ['main', 'master']) {
-    const w = git(projekt, ['merge-base', czubek, glowna])
-    if (w.ok) return w.stdout.trim()
-  }
-  throw new Error('brak galezi main i master — podaj --baza <ref>')
+  const baza = najblizszaGlowna(projekt, czubek)
+  if (!baza) throw new Error('brak galezi main i master — podaj --baza <ref>')
+  return baza
 }
 
 /**
