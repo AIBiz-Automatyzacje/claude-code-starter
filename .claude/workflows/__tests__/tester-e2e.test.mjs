@@ -105,18 +105,16 @@ test('plik roli: skill weryfikacji projektu i mapa funkcji jako zrodlo drogi do 
 })
 
 // Dashboard E6 (27.12.2026): limit 60 zapytan/min i zly port w skillu weryfikacji testerzy odkrywali od nowa w trzech fazach.
-for (const [stack, plik] of [['web', '../../agents/feature-tester-e2e.md'], ['expo', '../../../stacks/expo/nakladka/.claude/agents/feature-tester-e2e.md']]) {
-  test(`plik roli (${stack}): przeszkody z wczesniejszych faz od pierwszej komendy, nowa zapisana poleceniem, ktore skrypt rozumie`, () => {
-    const rola = readFileSync(resolve(KATALOG, plik), 'utf8')
-    assert.match(rola, /niepuste pole `przeszkody`[^\n]*Zastosuj obejście z każdego wpisu od pierwszej komendy/)
-    assert.match(rola, /Wpis nie jest powodem SKIP ani PASS/)
-    assert.match(rola, /Wartości haseł i kluczy nie trafiają do wpisu/)
-    // Bez wciecia: heredoc konczy tylko linia rowna znacznikowi.
-    const blok = /^node \.claude\/scripts\/e2e\/e2e\.mjs przeszkoda --zadanie <folder> --faza <N> <<'PRZESZKODA'\n(\{.*\})\nPRZESZKODA$/m.exec(rola)
-    assert.ok(blok, 'polecenie zapisu z JSON-em na stdin')
-    assert.deepEqual(Object.keys(JSON.parse(blok[1])), ['problem', 'obejscie'])
-  })
-}
+// Rola Expo przechodzi ten sam test w zbudowanym wariancie (stacks/testuj-wariant.mjs).
+test('plik roli: przeszkody z wczesniejszych faz od pierwszej komendy, nowa zapisana poleceniem, ktore skrypt rozumie', () => {
+  assert.match(tester, /niepuste pole `przeszkody`[^\n]*Zastosuj obejście z każdego wpisu od pierwszej komendy/)
+  assert.match(tester, /Wpis nie jest powodem SKIP ani PASS/)
+  assert.match(tester, /Wartości haseł i kluczy nie trafiają do wpisu/)
+  // Bez wciecia: heredoc konczy tylko linia rowna znacznikowi.
+  const blok = /^node \.claude\/scripts\/e2e\/e2e\.mjs przeszkoda --zadanie <folder> --faza <N> <<'PRZESZKODA'\n(\{.*\})\nPRZESZKODA$/m.exec(tester)
+  assert.ok(blok, 'polecenie zapisu z JSON-em na stdin')
+  assert.deepEqual(Object.keys(JSON.parse(blok[1])), ['problem', 'obejscie'])
+})
 
 test('plik roli: tester nie odznacza pliku zadan; wynik tylko w przebiegach i findingach', () => {
   assert.match(tester, /Plik zadań i kod zostają bez zmian/)
