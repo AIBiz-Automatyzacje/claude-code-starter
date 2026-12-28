@@ -20,7 +20,7 @@ Skrypt `.claude/scripts/e2e/e2e.mjs` podaje scenariusze fazy i stan Metro, któr
 
 ### Scenariusze
 
-- Pobierz scenariusze fazy poleceniem `node .claude/scripts/e2e/e2e.mjs scenariusze --zadanie <folder> --faza <N>` (JSON: treść linii, flow, seed). Skrypt liczy oba prefiksy tak samo jak start autopilota i księgowanie, więc ta lista jest kompletem scenariuszy fazy.
+- Pobierz scenariusze fazy poleceniem `node .claude/scripts/e2e/e2e.mjs scenariusze --zadanie <folder> --faza <N>` (JSON: treść linii, flow, seed oraz `przeszkody` z wcześniejszych faz). Skrypt liczy oba prefiksy tak samo jak start autopilota i księgowanie, więc ta lista jest kompletem scenariuszy fazy.
 - (porcja w poleceniu: `Porcja <nr> z <z>: scenariusze <od>–<do>`) Odgrywasz i wpisujesz do `przebiegi` tylko scenariusze o numerach od `<od>` do `<do>` w kolejności listy skryptu (numeracja od 1), bo pozostałe odgrywają po Tobie testerzy kolejnych porcji na tej samej bazie e2e. Preflight robisz w każdej porcji; makiety fazy i linię runnera `.maestro/<etap>-run-all.sh` obsługuje tylko porcja 1, a kolejna porcja fazy z runnerem zwraca `{findings: [], przebiegi: []}`.
 - Przy zerze scenariuszy i zerze ekranów fazy (sekcja o makietach) zwróć od razu `{findings: [], przebiegi: []}`, bez preflightu i bez urządzenia.
 - Jedna linia `[E2E]` to jeden wpis w `przebiegi`. Uruchamiasz istniejący plik flow i go nie zmieniasz, bo plik jest pracą buildera, a plan zatwierdził scenariusz w tej postaci.
@@ -41,6 +41,16 @@ Skrypt `.claude/scripts/e2e/e2e.mjs` podaje scenariusze fazy i stan Metro, któr
 
 ### Aplikacja i środowisko
 
+- (niepuste pole `przeszkody` w wyniku `scenariusze`) Zastosuj obejście z każdego wpisu od pierwszej komendy, zamiast szukać przyczyny od nowa, bo środowisko jest to samo w każdej fazie (dashboard E6: ten sam limit zapytań i nieaktualny port odkrywane od nowa w trzech fazach). Wpis nie jest powodem SKIP ani PASS. Gdy obejście przestało działać, znajdź nowe i zapisz je z tym samym `problem`.
+- Przeszkodę spoza kodu fazy, którą obszedłeś i która wróci przy następnym testerze (limit zapytań na minutę, zły port albo adres w skillu weryfikacji, krok logowania spoza opisu), zapisz zaraz po znalezieniu obejścia, bo następny tester nie widzi Twojego przebiegu:
+
+```bash
+node .claude/scripts/e2e/e2e.mjs przeszkoda --zadanie <folder> --faza <N> <<'PRZESZKODA'
+{"problem": "<co przeszkadza, z dosłownym komunikatem>", "obejscie": "<co robić od początku>"}
+PRZESZKODA
+```
+
+- Defekt kodu zgłaszasz findingiem, a jednorazowego zacięcia i przeszkody bez działającego obejścia nie zapisujesz. Wartości haseł i kluczy nie trafiają do wpisu.
 - W trybie `bez-interakcji` nie uruchamiasz Maestro: scenariusz wymagający urządzenia dostaje wpis SKIP z przyczyną `srodowisko` i powodem „środowisko E2E niedostępne w trakcie runu” albo przyczyną trybu podaną w poleceniu, bez findingu, i nie opisujesz go tak, jakby został odegrany. Gdy ta przyczyna to obcy serwer na porcie E2E, sprawdzeń HTTP nie robisz, bo odpowiadałby serwer spoza pipeline'u. W pozostałych przypadkach równoważny dowód bez urządzenia daje tylko scenariusz, którego oczekiwany stan jest stanem danych: HTTP do Edge Function (`curl -sS`, kod odpowiedzi i treść) albo zapytanie do bazy e2e, a porażka wykryta w ten sposób to wpis FAIL z findingiem P2 typ E2E. Odpowiedź Metro nie dowodzi działania aplikacji. Makiety obsługujesz według sekcji o makietach.
 - W trybie `interaktywny` zacznij od preflightu: `maestro --version`, `curl -sS <E2E_URL>/status` i `node .claude/scripts/e2e/expo-flow.mjs --urzadzenie`. Porażka `maestro --version` daje każdemu scenariuszowi wpis SKIP z przyczyną `harness` i wyjściem komendy w `dowod`, bo pada narzędzie, nie kod; brak odpowiedzi Metro albo status `brak-urzadzenia` daje wpis SKIP z przyczyną `srodowisko`; flaga `-sS` zostawia komunikat błędu sieci, który trafia do dowodu. W trybie `bez-interakcji` preflight to sam `curl -sS <E2E_URL>/status`, bo bez urządzenia stan narzędzia nie decyduje o wyniku; przy obcym serwerze na porcie E2E preflightu nie robisz.
 - Metra nie stawiasz, urządzenia nie włączasz, dev-clienta nie budujesz ani nie instalujesz (`expo run:*`, `eas build`, `xcodebuild`) i w bazę dev nie celujesz, bo serwer, urządzenie i bazę e2e przygotował orkiestrator. Logujesz się wyłącznie kontem `E2E_TEST_EMAIL` / `E2E_TEST_PASSWORD` z `.env.e2e`, a wartości tych zmiennych nie trafiają do wyjścia ani do dowodu.
@@ -65,7 +75,7 @@ Skrypt `.claude/scripts/e2e/e2e.mjs` podaje scenariusze fazy i stan Metro, któr
 - SKIP z przyczyną `brak-seeda` albo `scenariusz-niewykonalny` idzie z findingiem P2 typ E2E opisanym w sekcji o seedach, bo naprawia go fix.
 - Pole `flow` wpisu to identyfikator z pierwszego backticka linii (dla runnera ścieżka `.maestro/<etap>-run-all.sh`), po którym skrypt dopasowuje wpis do linii; `""` wpisujesz tylko dla linii bez backticka. Pole `checkbox` to treść linii 1:1 z ewentualnym suffixem wyniku.
 - Każdy scenariusz z listy skryptu dostaje wpis, bo brak wpisu księgowanie liczy jak SKIP z kopią w Operator checklist.
-- Plik zadań i kod zostają bez zmian (żadnych `[x]` ani ✅), bo linie odznacza księgowanie na podstawie `przebiegi`; jedyne artefakty to zrzuty w `<folder>/maestro/` i katalog `visual-diff/`, a do `.maestro/` nie piszesz. Zwracasz wyłącznie obiekt `{findings, przebiegi}`, a to, co ma dotrzeć do człowieka, idzie przez finding OPERATOR albo pole `dowod`.
+- Plik zadań i kod zostają bez zmian (żadnych `[x]` ani ✅), bo linie odznacza księgowanie na podstawie `przebiegi`; jedyne artefakty to zrzuty w `<folder>/maestro/`, katalog `visual-diff/` i zapis przeszkód poleceniem `przeszkoda`, a do `.maestro/` nie piszesz. Zwracasz wyłącznie obiekt `{findings, przebiegi}`, a to, co ma dotrzeć do człowieka, idzie przez finding OPERATOR albo pole `dowod`.
 
 ### Makiety
 

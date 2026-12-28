@@ -88,8 +88,9 @@ test('scenariusze: niezaznaczone linie [E2E] fazy z obu prefiksow z flow i seede
       { tresc: 'Weryfikacja: [E2E] `e2e/f1-run-all.sh` — wszystkie zielone', flow: 'e2e/f1-run-all.sh', seed: null },
       { tresc: 'Weryfikacja: [E2E] stary format bez flow', flow: null, seed: null },
     ],
+    przeszkody: [],
   })
-  assert.deepEqual(uruchom(k, ['scenariusze', '--zadanie', 'docs/active/z', '--faza', '3']).json, { faza: 3, scenariusze: [] })
+  assert.deepEqual(uruchom(k, ['scenariusze', '--zadanie', 'docs/active/z', '--faza', '3']).json, { faza: 3, scenariusze: [], przeszkody: [] })
   assert.equal(uruchom(k, ['scenariusze', '--zadanie', 'docs/active/z']).kod, 2, 'bez --faza = zle argumenty')
   rmSync(k, { recursive: true })
 })
@@ -219,5 +220,40 @@ test('zrzuty: projekt poza repo git — blad bez wyjatku; stop z --zadanie i tak
   const stop = uruchom(k, ['stop', '--zadanie', 'docs/active/z'])
   assert.equal(stop.kod, 0)
   assert.match(stop.json.detal, /; projekt poza repo git — zrzutów nie sprzątano$/)
+  rmSync(k, { recursive: true })
+})
+
+test('przeszkoda: zapis testera widzi tester nastepnej fazy i smoke; ten sam problem podmienia obejscie; puste pola = kod 2 bez zapisu', () => {
+  const k = projekt(`${ZADANIA}\n## Faza 2 — B\n\n- [ ] Test: [E2E] \`c\` — /c → ok\n`)
+  const z = ['--zadanie', 'docs/active/z']
+  const zapisz = (/** @type {string} */ faza, /** @type {unknown} */ wpis) => uruchom(k, ['przeszkoda', ...z, '--faza', faza], JSON.stringify(wpis))
+  assert.deepEqual(uruchom(k, ['przeszkody', ...z]).json, { przeszkody: [] })
+  const limit = { problem: 'API zwraca 429 "Rate limit exceeded: 60 per 1 minute"', obejscie: 'przerwa 1 s między scenariuszami\ni jedno logowanie na całą fazę' }
+  assert.equal(zapisz('1', limit).kod, 0)
+  assert.equal(zapisz('1', { problem: 'skill weryfikacji podaje port 5174', obejscie: 'adres z E2E_URL: 5184' }).kod, 0)
+  const naFazie2 = uruchom(k, ['scenariusze', ...z, '--faza', '2']).json
+  assert.equal(naFazie2.scenariusze.length, 1)
+  assert.deepEqual(naFazie2.przeszkody, [
+    { faza: 1, problem: limit.problem, obejscie: 'przerwa 1 s między scenariuszami i jedno logowanie na całą fazę' },
+    { faza: 1, problem: 'skill weryfikacji podaje port 5174', obejscie: 'adres z E2E_URL: 5184' },
+  ])
+  zapisz('2', { ...limit, obejscie: 'start z RATE_LIMIT_DISABLED=true' })
+  const lista = uruchom(k, ['przeszkody', ...z]).json.przeszkody
+  assert.deepEqual(lista.map((/** @type {{ faza: number, obejscie: string }} */ p) => [p.faza, p.obejscie]), [[1, 'adres z E2E_URL: 5184'], [2, 'start z RATE_LIMIT_DISABLED=true']])
+  for (const zle of [{ problem: 'x' }, { problem: ' ', obejscie: 'y' }, null, []]) assert.equal(zapisz('2', zle).kod, 2)
+  assert.equal(uruchom(k, ['przeszkoda', ...z, '--faza', '2'], '').kod, 2, 'zgubiony heredoc')
+  assert.deepEqual(uruchom(k, ['przeszkody', ...z]).json.przeszkody, lista)
+  rmSync(k, { recursive: true })
+})
+
+test('przeszkoda: haslo z .env.e2e i z adresu bazy nie trafia do pliku, zwykle wartosci (adres aplikacji) zostaja', () => {
+  const k = projekt()
+  writeFileSync(join(k, '.env.e2e'), 'E2E_URL=http://localhost:5184\nE2E_TEST_PASSWORD=Haslo-Konta-3\n')
+  const z = ['--zadanie', 'docs/active/z']
+  const { przeszkody } = uruchom(k, ['przeszkoda', ...z, '--faza', '1'], JSON.stringify({
+    problem: 'connect postgresql://postgres:tajne-1@db.x.co:5432 i PGPASSWORD=tajne-2, konto Haslo-Konta-3', obejscie: 'adres http://localhost:5184',
+  })).json
+  assert.deepEqual(przeszkody, [{ faza: 1, problem: 'connect postgresql://postgres:***@db.x.co:5432 i PGPASSWORD=*** konto ***', obejscie: 'adres http://localhost:5184' }])
+  assert.doesNotMatch(readFileSync(join(k, 'docs/active/z/przeszkody-e2e.md'), 'utf8'), /tajne|Haslo-Konta/)
   rmSync(k, { recursive: true })
 })

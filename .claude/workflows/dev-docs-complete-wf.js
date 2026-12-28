@@ -165,16 +165,19 @@ function uwagaZmiennych(smoke) {
 // (piszemy_wirale 08.11), a liczba tur bez --bez-merge merguje bez pytania.
 function czesciPr(czesci, nazwaZadania) {
   const komenda = `node .claude/scripts/pr/czesci.mjs --zadanie docs/completed/${nazwaZadania}`
-  if (!czesci) return { uwaga: `UWAGA: części PR niezmierzone (wynik czesci.mjs nieczytelny) — sprawdz: \`${komenda}\``, sekcja: null }
+  if (!czesci) return { uwaga: `UWAGA: części PR niezmierzone (wynik czesci.mjs nieczytelny) — sprawdz: \`${komenda}\``, sekcja: null, pierwsza: null }
   const lista = czesci.czesci
-  const opis = lista.map((c) => `część ${c.czesc}: fazy ${c.fazy} (${c.doRecenzji})`).join(', ')
+  const opis = lista.map((c) => `część ${c.czesc}: fazy ${c.fazy} (${c.scalona ? 'już na głównej' : c.doRecenzji})`).join(', ')
+  // Czesc scalona w trakcie zadania (dashboard E6: fazy 1–2 na produkcji przed faza 3) zostaje w tabeli, a wysylka rusza od nastepnej.
+  const pierwsza = lista.find((c) => !c.scalona)?.czesc ?? 1
+  const scalone = lista.filter((c) => c.scalona).map((c) => c.czesc)
   // Jeden PR do progu wlacznie (P19), czesc PR wieloczesciowego ponizej progu (czesci.mjs).
   // Projekt bez bota recenzji (czesci.mjs: bezBota z .claude/projekt.json): prog to limit bota, rozmiar nie jest uwaga.
   const zaDuza = czesci.bezBota !== true && lista.some((c) => (lista.length === 1 ? c.doRecenzji > PROG_PLIKOW_PR : c.doRecenzji >= PROG_PLIKOW_PR))
   const uwaga = zaDuza || czesci.uwaga
     ? `UWAGA: ${czesci.uwaga || (lista.length === 1 ? `PR powyżej progu ${PROG_PLIKOW_PR} plików do recenzji bota` : `część z ${PROG_PLIKOW_PR} lub więcej plikami do recenzji bota (część ma mieć mniej)`)} — ${opis}`
-    : lista.length > 1 ? `PR w ${lista.length} częściach: ${opis} — commity cięcia w podsumowaniu, po smoke'u: \`/clear\`, potem \`/dev-pr 3 --bez-merge --czesc 1\`` : null
-  if (lista.length === 1) return { uwaga, sekcja: null }
+    : lista.length > 1 ? `PR w ${lista.length} częściach: ${opis} — commity cięcia w podsumowaniu, po smoke'u: \`/clear\`, potem \`/dev-pr 3 --bez-merge --czesc ${pierwsza}\`` : null
+  if (lista.length === 1) return { uwaga, sekcja: null, pierwsza: null }
   const skrot = (sha) => String(sha).slice(0, 12)
   const zrodlo = czesci.zrodlo === 'plan' ? 'sekcja „Części PR” planu' : 'pomiar na końcach faz'
   const sekcja = [
@@ -186,9 +189,12 @@ function czesciPr(czesci, nazwaZadania) {
     '|---|---|---|---|---|',
     ...lista.map((c, i) => `| ${c.czesc} | ${c.fazy} | ${skrot(c.od)} | ${i === lista.length - 1 ? 'czubek gałęzi' : skrot(c.do)} | ${c.doRecenzji} |`),
     '',
-    `Wysyłka po smoke'u: \`/clear\`, potem \`/dev-pr 3 --bez-merge --czesc 1\`; po merge'u każdej części \`/clear\` i następna, do \`/dev-pr 3 --bez-merge --czesc ${lista.length}\` (rebase na główną gałąź).`,
+    ...(scalone.length ? [`Zmiany ${scalone.length === 1 ? 'części' : 'z części'} ${scalone.join(', ')} są już na głównej gałęzi: tych części nie wysyłasz.`, ''] : []),
+    pierwsza === lista.length
+      ? `Wysyłka po smoke'u: \`/clear\`, potem \`/dev-pr 3 --bez-merge --czesc ${pierwsza}\` (rebase na główną gałąź).`
+      : `Wysyłka po smoke'u: \`/clear\`, potem \`/dev-pr 3 --bez-merge --czesc ${pierwsza}\`; po merge'u każdej części \`/clear\` i następna, do \`/dev-pr 3 --bez-merge --czesc ${lista.length}\` (rebase na główną gałąź).`,
   ].join('\n')
-  return { uwaga, sekcja }
+  return { uwaga, sekcja, pierwsza }
 }
 // Punkt 40, krok 6 (punkt 45): raport konczyl sie zdaniem modelu „zamkniete w calosci”, choc smoke mial otwarte pozycje.
 // Zdanie o otwartych sprawach bierzemy 1:1 z otwarte.mjs (liczy pliki); brak wyniku = null i uwaga, nie zgadywanie.
@@ -281,11 +287,16 @@ Zbierz WYLACZNIE to, czego automat nie sprawdzil:
    uzytkownik traci, a opcja „popraw przed PR” ma dopisek „(polecane)”.
    Skutku, ktorego nie da sie ustalic z kodu, nie zgadujesz: piszesz „skutek do ustalenia” i co sprawdzic. Wiersza nie pomijasz,
    nie laczysz z innym i nie przenosisz do „Znanych problemow”; liczbe pozycji zwracasz w polu decyzje.
+8. PRZESZKODY SRODOWISKA E2E: \`node .claude/scripts/e2e/e2e.mjs przeszkody --zadanie docs/active/${nazwaZadania}\` (JSON: przeszkody z faza, problem,
+   obejscie). To, co testerzy obchodzili w kazdej fazie. Kazda przeszkoda to jeden checkbox w sekcji "0. Przygotowanie" (przeszkody o tej samej przyczynie
+   lacz): "Usun przeszkode srodowiska testow: <problem> → <trwala poprawka w projekcie>. Do tego czasu: <obejscie>". Trwala poprawka wskazuje plik
+   i zmiane, np. port w .claude/skills/weryfikacja/SKILL.md albo wylaczony limit zapytan w skrypcie startu E2E, nigdy na produkcji; bez pewnosci
+   piszesz „poprawka do ustalenia”. Zakaz pozycji srodowiskowych z (3) i (4) tych wpisow nie dotyczy.
 
 DEDUP: kazdy temat raz — Test [Manual] z IU, jego kopia w Operator checklist i wzmianka w findingu OPERATOR
 to JEDEN checkbox w sekcji ekranu; kroki scal, nie powielaj.
 
-Jesli po zastosowaniu hierarchii (1)-(7) nie ma ANI JEDNEJ pozycji — nie tworz pliku, zwroc plik:"" i pozycje:0, a w zmienne
+Jesli po zastosowaniu hierarchii (1)-(8) nie ma ANI JEDNEJ pozycji — nie tworz pliku, zwroc plik:"" i pozycje:0, a w zmienne
 ostatnia linie stdout \`zmienne.mjs\` z kroku 6.
 
 DANE DO NAGLOWKA I SEKCJI 0 — NIE uruchamiaj testow ani scenariuszy E2E (wynik juz jest w artefaktach):
@@ -315,8 +326,8 @@ Przed pierwszym punktem wizualnym smoke'u stoi zdanie z .claude/skills/dev-docs-
 Na koncu sekcja "Jak kontynuowac w nowej sesji" w ukladzie ze skilla, bez ramki do wklejania: sesje smoke'u prowadzi skill /dev-smoke
 (decyzje, krotkie review poprawek, agent wykonuje pozycje sam poza wyjatkami dla czlowieka, commit pliku smoke'u). Sekcja ma zdania:
 "\`/clear\`, potem \`/dev-smoke ${nazwaZadania}\`. Sesja zaczyna od „Decyzji przed PR”, potem sama przechodzi listę i zatrzymuje
-się tylko przy pozycjach dla człowieka. Kończy się linią „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc 1”
-(zadanie bez części PR: „Następny krok: /clear, potem /dev-pr 3 --bez-merge”); /dev-pr w sesji smoke'u nie rusza." — smoke i PR w jednej
+się tylko przy pozycjach dla człowieka. Kończy się linią „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc <numer>”
+z numerem z linii „Wysyłka po smoke'u” podsumowania zadania (zadanie bez części PR: „Następny krok: /clear, potem /dev-pr 3 --bez-merge”); /dev-pr w sesji smoke'u nie rusza." — smoke i PR w jednej
 sesji kosztuja kilka razy wiecej (vibersi etap 4).
 Jesli w projekcie istnieje wczesniejszy docs/operator/*-smoke.md — trzymaj sie jego ukladu sekcji. Bierzesz z niego tylko uklad:
 markerow projektow, adresow, kont ani krokow srodowiska nie przepisujesz, bo opisuja srodowisko z dnia tamtego smoke'u.
@@ -330,7 +341,7 @@ ktorych nazwy nie ma w pliku — dopisz je wedlug kroku 6 i uruchom kontrole pon
 ostatnia linie stdout ostatniej kontroli zwracasz w polu zmienne.
 Kontrola makiet po zapisie pliku: wg .claude/skills/dev-docs-complete/references/stack.md, sekcja „Punkty wizualne”.
 
-Nie wymyslaj pozycji spoza zrodel (1)-(7). Nie modyfikuj *-zadania.md ani raportow review.
+Nie wymyslaj pozycji spoza zrodel (1)-(8). Nie modyfikuj *-zadania.md ani raportow review.
 Zwroc obiekt zgodny ze schematem.`
 
 phase('Smoke operatora')
@@ -461,4 +472,4 @@ commituje) -> formatowanie = ostatnia linia stdout 1:1, takze przy kodzie 1. Nic
 const uwagaFormatu = uwagaFormatowania(formatowanie)
 if (uwagaFormatu) uwagi.push(uwagaFormatu)
 for (const u of uwagi) log(u)
-return { ...wynik, otwarte, uwagi, czesciPr: pr.sekcja, smokeOperatora: smokePlik, smokeStatus }
+return { ...wynik, otwarte, uwagi, czesciPr: pr.sekcja, pierwszaCzesc: pr.pierwsza, smokeOperatora: smokePlik, smokeStatus }

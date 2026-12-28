@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { commit, git, noweRepo, usun, zapisz } from '../../bramki/__tests__/repo-testowe.mjs'
-import { ZNACZNIK_UCIECIA, bazaZastepcza, ponumerujDiff, zapiszDiff, zmianyDossier } from '../zmiany.mjs'
+import { ZNACZNIK_UCIECIA, bazaZastepcza, najblizszaGlowna, ponumerujDiff, zapiszDiff, zmianyDossier } from '../zmiany.mjs'
 
 test('zmianyDossier: dodane, zmienione, usuniete i niesledzone pliki fazy ze statusem i liczbami linii; diff z trescia', () => {
   const repo = noweRepo()
@@ -121,6 +121,30 @@ test('bazaZastepcza: lokalna glowna przed zdalna = merge-base z lokalna (najbliz
     commit(repo, 'faza')
     assert.notEqual(zdalna, naMain)
     assert.equal(bazaZastepcza(repo), naMain)
+  } finally {
+    usun(repo)
+  }
+})
+
+// Dashboard E6 i vibersi 27.12: PR scalony na GitHubie bez `git pull` — merge-base ze starym main obejmowal scalona czesc i cudze commity.
+test('najblizszaGlowna: lokalna glowna za zdalna = merge-base ze zdalna, dla HEAD i dla wskazanego commita; bez glownej = null', () => {
+  const repo = noweRepo()
+  try {
+    git(repo, ['branch', '-M', 'main'])
+    zapisz(repo, { 'a.ts': 'a\n' })
+    commit(repo, 'stary main')
+    git(repo, ['checkout', '-q', '-b', 'feature/x'])
+    zapisz(repo, { 'scalone.ts': 'x\n' })
+    const zdalna = commit(repo, 'czesc 1 scalona na GitHubie')
+    git(repo, ['update-ref', 'refs/remotes/origin/main', zdalna])
+    zapisz(repo, { 'b.ts': 'b\n' })
+    const faza3 = commit(repo, 'faza 3')
+    zapisz(repo, { 'c.ts': 'c\n' })
+    commit(repo, 'faza 4')
+    assert.deepEqual([najblizszaGlowna(repo), najblizszaGlowna(repo, faza3), bazaZastepcza(repo)], [zdalna, zdalna, zdalna])
+    git(repo, ['branch', '-q', '-m', 'main', 'inna'])
+    git(repo, ['update-ref', '-d', 'refs/remotes/origin/main'])
+    assert.equal(najblizszaGlowna(repo), null)
   } finally {
     usun(repo)
   }

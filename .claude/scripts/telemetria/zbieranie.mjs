@@ -24,7 +24,8 @@ import { czytajJsonl, katalogProjektu, katalogRepo, znajdzRuny } from './zrodla.
 // 14: koszt wg modelu i odczyt cache po cenie z cennika (WERSJA_CENNIKA w cennik.mjs, audyt pod Opus 5.6).
 // 15: start agenta od jego zadania, nie od przekazanej prosby operatora z godzina startu runu; zmienia tez czasy fazy,
 // faza.budowanie (rownolegle, sekundy) i doreczone notatki.
-export const WERSJA_REKORDU = 15
+// 16: stop_kategoria bez dopisku o dzialajacym srodowisku E2E i z kategoria bloker-operatora (dashboard E6).
+export const WERSJA_REKORDU = 16
 // Zapas tylu minut przed znacznikiem ostatniego skanu: transkrypt bywa dopisywany chwile po hooku Stop.
 const ZAPAS_ZNACZNIKA_MS = 10 * 60 * 1000
 const SCRATCHPAD = /[\\/](?:tmp|Temp)[\\/]claude[^\\/]*[\\/].*[\\/]scratchpad(?:[\\/]|$)/

@@ -40,7 +40,7 @@ function wytnij(zrodlo, kotwica, koniec) {
  *   pozycjeOperatora: (nienaprawione: unknown) => string[],
  *   wierszDecyzji: (faza: number, zrodlo: string, pozycja: string) => string,
  *   decyzjeKnownIssuesPrompt: (sciezka: string, faza: number, wiersze: string[]) => string,
- *   nastepneKroki: (w: { smoke: string, raporty: unknown[], propozycjeBramek: unknown[], czesci: boolean, zadanie: string, decyzjeZPliku?: string[] | null, otwarte?: string | null, smokeStatus?: string | null, niezapisane?: string[] }) => string[],
+ *   nastepneKroki: (w: { smoke: string, raporty: unknown[], propozycjeBramek: unknown[], czesc: number | null, zadanie: string, decyzjeZPliku?: string[] | null, otwarte?: string | null, smokeStatus?: string | null, niezapisane?: string[] }) => string[],
  *   SEKCJA_DECYZJI: string,
  *   decyzjeAutopilotaPoExecute: (faza: { decyzjeAutopilota?: unknown }, exec: { decyzjeAutopilota?: unknown } | null) => number,
  *   gateZOtwartychSpraw: (w: { nierozwiazaneP2?: number, decyzjeOperatora?: number, decyzjeAutopilota?: number }) => string,
@@ -199,7 +199,7 @@ test('autopilot: walidacja koncowa nie zamyka decyzji i oddaje je w decyzjeOtwar
 })
 
 test('autopilot: raport bierze decyzje z pliku, takze z faz sprzed tego runu', () => {
-  const baza = { smoke: '', propozycjeBramek: [], czesci: false, zadanie: 'x' }
+  const baza = { smoke: '', propozycjeBramek: [], czesc: null, zadanie: 'x' }
   const zPamieci = [{ faza: 3, liczniki: { operator: 0 }, doDecyzjiOperatora: ['OPERATOR: src/c.ts:1 — z pamieci'] }]
   const zPliku = a.nastepneKroki({ ...baza, raporty: zPamieci, decyzjeZPliku: ['[DECYZJA · faza 1 · fix] src/a.ts:5 — limit', '[DECYZJA · faza 3 · review] src/c.ts:1 — zaleznosc'] })
   assert.match(zPliku[0], /zmiany spoza planu do decyzji \(2, sekcja „Decyzje operatora” w known-issues\): \[DECYZJA · faza 1 · fix\] src\/a\.ts:5 — limit; \[DECYZJA · faza 3 · review\]/)
@@ -216,12 +216,12 @@ test('autopilot: raport bierze decyzje z pliku, takze z faz sprzed tego runu', (
 test('autopilot: decyzje niezapisane w known-issues ida do Akcji operatora, wyniku runu i STOP-u', () => {
   const niezapisane = ['[DECYZJA · faza 2 · autopilot] IU-4: src/mail.ts:12 — mail bez imienia']
   for (const smoke of ['', 'docs/operator/x-smoke.md']) {
-    const kroki = a.nastepneKroki({ smoke, propozycjeBramek: [], czesci: false, zadanie: 'x', raporty: [], decyzjeZPliku: [], niezapisane })
+    const kroki = a.nastepneKroki({ smoke, propozycjeBramek: [], czesc: null, zadanie: 'x', raporty: [], decyzjeZPliku: [], niezapisane })
     const akcje = kroki.find((k) => k.startsWith('Akcje operatora: '))
     assert.ok(akcje, `akcje przy smoke=${JSON.stringify(smoke)}`)
     assert.match(akcje, /decyzje niezapisane w known-issues \(1\): \[DECYZJA · faza 2 · autopilot\] IU-4: src\/mail\.ts:12 — mail bez imienia\.$/)
   }
-  assert.equal(a.nastepneKroki({ smoke: '', propozycjeBramek: [], czesci: false, zadanie: 'x', raporty: [], decyzjeZPliku: [], niezapisane: [] }).length, 1, 'pusta lista = bez pozycji')
+  assert.equal(a.nastepneKroki({ smoke: '', propozycjeBramek: [], czesc: null, zadanie: 'x', raporty: [], decyzjeZPliku: [], niezapisane: [] }).length, 1, 'pusta lista = bez pozycji')
   assert.deepEqual(a.poleNiezapisanych([]), {})
   const lista = ['x']
   const pole = a.poleNiezapisanych(lista)
@@ -267,7 +267,7 @@ test('autopilot: zapiszDecyzje — brak wyniku agenta i zapisano: false trafiaja
 
 // Krok 3: przy smoke'u jedna droga — raport podaje liczbe decyzji i odsyla do smoke'u, bez listy decyzji i bez komendy PR.
 test('autopilot: raport przy smoke\'u podaje liczbe decyzji zamiast listy i nie podaje komendy PR', () => {
-  const wejscie = { propozycjeBramek: [], czesci: true, zadanie: 'x', raporty: [], decyzjeZPliku: ['[DECYZJA · faza 1 · fix] src/a.ts:5 — limit', '[DECYZJA · faza 2 · review] src/b.ts:9 — zaleznosc'] }
+  const wejscie = { propozycjeBramek: [], czesc: 1, zadanie: 'x', raporty: [], decyzjeZPliku: ['[DECYZJA · faza 1 · fix] src/a.ts:5 — limit', '[DECYZJA · faza 2 · review] src/b.ts:9 — zaleznosc'] }
   const zeSmoke = a.nastepneKroki({ ...wejscie, smoke: 'docs/operator/x-smoke.md' })
   assert.deepEqual(zeSmoke, ['Smoke w nowej sesji: `/clear`, potem `/dev-smoke x` (checklista docs/operator/x-smoke.md). Smoke zaczyna sie od sekcji „Decyzje przed PR” (decyzji: 2). Komende PR podaje koniec sesji smoke\'u; przed smoke\'em PR-a nie wysylaj.'])
   const bezSmoke = a.nastepneKroki({ ...wejscie, smoke: '' })
@@ -296,8 +296,8 @@ test('smoke: autor bierze kazdy wiersz sekcji decyzji jako pozycje „Decyzje pr
 
 test('smoke: sekcja decyzji nie wpada do „Znanych problemow”, a same decyzje wystarcza, zeby plik powstal', () => {
   assert.match(smokePrompt, /Sekcje "## Decyzje operatora" tez tu pomin: jej wiersze obsluguje punkt 7\./)
-  assert.match(smokePrompt, /hierarchii \(1\)-\(7\) nie ma ANI JEDNEJ pozycji/)
-  assert.match(smokePrompt, /Nie wymyslaj pozycji spoza zrodel \(1\)-\(7\)\./)
+  assert.match(smokePrompt, /hierarchii \(1\)-\(8\) nie ma ANI JEDNEJ pozycji/)
+  assert.match(smokePrompt, /Nie wymyslaj pozycji spoza zrodel \(1\)-\(8\)\./)
   assert.doesNotMatch(smokePrompt, /hierarchii \(1\)-\(6\)|zrodel \(1\)-\(6\)/)
 })
 
@@ -308,7 +308,7 @@ test('smoke: wynik autora ma licznik decyzji, a log archiwizacji go pokazuje', (
 
 test('skill archiwizacji: zrodlo 7 i uklad pliku z „Decyzjami przed PR” przed czerwonymi flagami', () => {
   assert.match(skillComplete, /7\. \*\*decyzje operatora:\*\* wiersze sekcji `## Decyzje operatora`/)
-  assert.match(skillComplete, /źródła \(1\)–\(7\) są puste/)
+  assert.match(skillComplete, /źródła \(1\)–\(8\) są puste/)
   const decyzje = skillComplete.indexOf('## Decyzje przed PR   ←')
   const flagi = skillComplete.indexOf('## ⚠️ E2E przebiegło i padło (znany defekt)   ←')
   assert.ok(decyzje !== -1 && decyzje < flagi, 'sekcja decyzji stoi w ukladzie przed czerwonymi flagami')
@@ -346,7 +346,7 @@ test('zrodlo „uwaga buildera”: opisane w archiwizacji i w sesji odbioru, lic
 
 // Weryfikacja partii 2026-11-11, punkt 49: po padzie autora smoke'u raport mowil „Otwarte: brak” i konczyl sie komenda PR.
 test('autopilot: po padzie autora smoke\'u albo archiwizacji raport nie podaje komendy PR, tylko droge do listy smoke\'u', () => {
-  const wejscie = { propozycjeBramek: [], czesci: true, zadanie: 'x', raporty: [], decyzjeZPliku: ['[DECYZJA · faza 1 · fix] src/a.ts:5 — limit'], smoke: '' }
+  const wejscie = { propozycjeBramek: [], czesc: 1, zadanie: 'x', raporty: [], decyzjeZPliku: ['[DECYZJA · faza 1 · fix] src/a.ts:5 — limit'], smoke: '' }
   const pad = a.nastepneKroki({ ...wejscie, smokeStatus: 'agent-null', otwarte: 'Otwarte: nieznane — lista smoke\'u nie powstala (autor smoke\'u padl), pozycje do sprawdzenia nie sa policzone; wygeneruj ja: /dev-docs-complete x.' })
   assert.match(pad[0], /^Automat zamkniety\. Otwarte: nieznane/)
   assert.match(pad[1], /^Lista smoke'u NIE powstala \(autor smoke'u padl\): .*Najpierw `\/clear` i `\/dev-docs-complete x`, potem `\/dev-smoke x`\. Przed smoke'em PR-a nie wysylaj\.$/)
@@ -357,12 +357,15 @@ test('autopilot: po padzie autora smoke\'u albo archiwizacji raport nie podaje k
   assert.ok(bezArchiwum.every((k) => !/\/dev-pr/.test(k)))
   // Zadanie bez pozycji smoke'u: jak dotad komenda PR.
   assert.match(a.nastepneKroki({ ...wejscie, smokeStatus: 'brak-pozycji' }).at(-1) ?? '', /^Po smoke'u: `\/clear`, potem `\/dev-pr 3 --bez-merge --czesc 1`/)
+  // Dashboard E6: fazy 1–2 scalone w trakcie zadania — komenda od pierwszej niescalonej czesci, numer z archiwizacji.
+  assert.match(a.nastepneKroki({ ...wejscie, czesc: 2, smokeStatus: 'brak-pozycji' }).at(-1) ?? '', /--bez-merge --czesc 2`/)
+  assert.match(autopilot, /czesc: complete && complete\.czesciPr \? complete\.pierwszaCzesc \|\| 1 : null,/)
   assert.match(autopilot, /smokeStatus: complete \? complete\.smokeStatus : \(stan\.zakonczenie\.complete === 'done' \? null : 'complete-null'\), niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane \}\),/)
 })
 
 // Krok 6 (punkt 45): raport autopilota zaczyna sie od zdania o otwartych sprawach z archiwizacji (otwarte.mjs); bez zdania uklad bez zmian.
 test('autopilot: „Automat zamkniety.” ze zdaniem o otwartych sprawach na poczatku raportu', () => {
-  const wejscie = { propozycjeBramek: [], czesci: false, zadanie: 'x', raporty: [], decyzjeZPliku: [], smoke: 'docs/operator/x-smoke.md' }
+  const wejscie = { propozycjeBramek: [], czesc: null, zadanie: 'x', raporty: [], decyzjeZPliku: [], smoke: 'docs/operator/x-smoke.md' }
   const z = a.nastepneKroki({ ...wejscie, otwarte: 'Otwarte: 4 pozycji smoke\'u, 1 odłożonych (docs/operator/odlozone.md).' })
   assert.equal(z[0], 'Automat zamkniety. Otwarte: 4 pozycji smoke\'u, 1 odłożonych (docs/operator/odlozone.md).')
   assert.match(z[1] ?? '', /^Smoke w nowej sesji:/)
