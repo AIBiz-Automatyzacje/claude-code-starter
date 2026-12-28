@@ -76,8 +76,8 @@ test('krok Dziennika bez archeologii dat (H51)', () => {
 // przebiegu bramek (HANDOFF 6a pkt 52 e: domkniecie wpisywalo do mutanty drugi przebieg, choc prompt mowil o pierwszym).
 test('EXECUTE_RESULT: bramki z kazda bramka skryptu i testy usuniete z uzasadnieniem; bez ostrzezen i mutantow', () => {
   // Advisors wyszedl z bramek domkniecia w P17 (biegnie po db-sync na bazie e2e); bramka stacku doszla w IU-2.5,
-  // bramka polskich znakow w planie krotszego odbioru (2026-12-18), bramka testow akceptacyjnych 2026-12-21, bramka kopii 2026-12-26 — 13 bramek.
-  assert.equal(NAZWY_BRAMEK.length, 13)
+  // bramka polskich znakow w planie krotszego odbioru (2026-12-18), bramka testow akceptacyjnych 2026-12-21, bramka kopii 2026-12-26, bramka formatowania 2026-12-27 — 14 bramek.
+  assert.equal(NAZWY_BRAMEK.length, 14)
   assert.ok(!NAZWY_BRAMEK.includes('advisors'))
   const p = wf.EXECUTE_RESULT.properties
   assert.deepEqual(Object.keys(p.bramki.properties), NAZWY_BRAMEK)

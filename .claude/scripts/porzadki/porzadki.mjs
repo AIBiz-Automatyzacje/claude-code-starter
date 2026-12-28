@@ -14,43 +14,19 @@
 // porzadkach: `commity` czekaja na kontrole, a przy `ocenione` sa juz po niej). domknij.status: ok | konflikt (commity zostaly).
 // Kod 0; 1 = blad ({ status: "blad", powod }); 2 = zle argumenty.
 
-import { readFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { git } from '../bramki/diff.mjs'
-import { bazaZastepcza } from '../dossier/zmiany.mjs'
 import { zbierzKandydatow } from './kandydaci.mjs'
-import { brudnePliki, cofnijCommity, commityPorzadkow, linie, obceCommity, odlozReszte, odtworzPunkt, przodek, wczytajPunkt, zapiszPunkt } from './punkt.mjs'
+import { bazaZadania, brudnePliki, cofnijCommity, commityPorzadkow, krotkie, linie, obceCommity, odlozReszte, odtworzPunkt, wczytajPunkt, zapiszPunkt } from './punkt.mjs'
 
 const KOD_BLEDU = 1
 const KOD_ZLYCH_ARGUMENTOW = 2
 const NAZWA_ZADANIA = /^[\w.-]+$/
 const MIN_ZNAKOW_SHA = 7
-const ZNAKOW_SHA_W_WYNIKU = 12
 
 /** @typedef {{ projekt: string, sciezka: string, zadanie: string, zostaw: string[], powod: string, odNowa: boolean }} Opcje */
-
-/**
- * Commit sprzed zadania: baza pierwszej fazy ze stanu autopilota, a bez niej merge-base z galezia glowna. Merge-base wygrywa tez, gdy
- * jest nowszy od bazy fazy: w trakcie zadania wciagnieto main i od bazy fazy liczylby sie takze kod innych osob.
- * @param {Opcje} o
- * @returns {string}
- */
-function bazaZadania({ projekt, sciezka }) {
-  const plik = join(projekt, sciezka, '.autopilot-state.json')
-  const fazy = existsSync(plik) ? JSON.parse(readFileSync(plik, 'utf8')).fazy : null
-  const pierwsza = Array.isArray(fazy) ? [...fazy].sort((a, b) => a.numer - b.numer)[0] : null
-  const baza = pierwsza?.baza
-  const zGlownej = bazaZastepcza(projekt)
-  if (typeof baza !== 'string' || !/^[0-9a-f]{7,40}$/.test(baza) || !przodek(projekt, baza)) return zGlownej
-  // Merge-base rowny HEAD znaczy prace prosto na galezi glownej (albo jej brak): nie mowi, co jest z zadania.
-  const pelny = (/** @type {string} */ c) => git(projekt, ['rev-parse', c]).trim()
-  return pelny(zGlownej) !== pelny('HEAD') && przodek(projekt, baza, zGlownej) ? zGlownej : baza
-}
-
-/** Wynik przepisuje agent, wiec bez zbednych znakow. @param {import('./punkt.mjs').Commit[]} commity */
-const krotkie = (commity) => commity.map((c) => ({ sha: c.sha.slice(0, ZNAKOW_SHA_W_WYNIKU), temat: c.temat }))
 
 /** @param {Opcje} o */
 function kandydaci(o) {

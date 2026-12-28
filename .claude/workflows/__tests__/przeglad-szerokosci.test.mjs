@@ -39,7 +39,7 @@ test('finding przegladu przechodzi po review do listy naprawy, a finding operato
 
 // eslint-disable-next-line no-new-func -- jw.
 const rv = new Function(`${wytnij('const RANGA = ', '\n', review)}${wytnij('const zE2eTestera = ', '\n', review)}
-  ${wytnij('function zbedneDuplikaty(', '\n}\n', review)}
+  ${wytnij('function zbedneDuplikaty(', '\n}\n', review)}${wytnij('function rzadkaUtrataDanych(', '\n}\n', review)}
   return { zE2eTestera, zbedneDuplikaty }`)()
 
 // Dedup laczyl usterke zmierzona w przegladarce z uwaga reviewera kodu, zostawal wpis reviewera, a sceptyk go obalal: zero findingow.

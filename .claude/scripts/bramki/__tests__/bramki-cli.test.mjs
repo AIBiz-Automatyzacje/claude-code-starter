@@ -12,7 +12,7 @@ import { FIXTURES, atrapa, commit, git, noweRepo, usun, zapisz } from './repo-te
 
 const CLI = resolve(FIXTURES, '..', '..', 'bramki.mjs')
 const NODE_MODULES_SZABLONU = resolve(FIXTURES, '..', '..', '..', '..', '..', 'node_modules')
-const BRAMKI = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
+const BRAMKI = ['typecheck', 'eslint', 'formatowanie', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const MIGRACJA = 'supabase/migrations/20260901000000_oferty.sql'
 const KOD = 'export function wczytaj(tekst: string): unknown {\n  try {\n    return JSON.parse(tekst)\n  } catch (e) {\n    throw new Error(\'zly JSON\', { cause: e })\n  }\n}\n'
 
@@ -62,7 +62,7 @@ test('faza czysta: kod 0, kazda bramka z polami status, sekundy, trafienia; nieo
       assert.equal(typeof wynik[b].sekundy, 'number', b)
     }
     assert.deepEqual(BRAMKI.map((b) => [b, wynik[b].status]), [
-      ['typecheck', 'ok'], ['eslint', 'ok'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['kopie', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
+      ['typecheck', 'ok'], ['eslint', 'ok'], ['formatowanie', 'pominieta'], ['polskieZnaki', 'ok'], ['testyTypow', 'pominieta'], ['knip', 'ok'], ['kopie', 'ok'], ['sizeLimit', 'ok'], ['stack', 'pominieta'], ['migracje', 'ok'],
       ['migracjeSuma', 'brak'], ['testyUsuniete', 'ok'], ['akceptacja', 'brak'], ['stryker', 'pominieta'],
     ])
   } finally {

@@ -59,7 +59,7 @@ const BLOK_LIMIT_P3 = `
 === LIMIT I AKCYJNOSC P3 (nity) ===
 Zglaszasz najwyzej 5 findingow P3; gdy widzisz wiecej, wybierz 5 najwartosciowszych. Limit dotyczy wagi P3 — P1 i P2
 zglaszasz wszystkie, bo przemilczany P1 kosztuje wiecej niz kazda liczba nitow. Findingi typu OPERATOR (warunek
-srodowiskowy, nie defekt) i DECYZJA (naprawa poza planem) nie wliczaja sie do piatki.
+srodowiskowy, nie defekt), DECYZJA (naprawa poza planem) i P3 z utrataDanych=true nie wliczaja sie do piatki.
 P3 trafia do known-issues zadania i do opisu PR, gdzie czyta go operator albo bot bez kontekstu tego review, wiec
 zglaszasz go wtedy, gdy spelnia oba warunki:
   (a) pole \`plik\` wskazuje dokladnie jeden plik z numerem linii (\`sciezka/plik.ts:123\`, nie "?", "kilka miejsc"
@@ -91,8 +91,9 @@ const FINDINGS = {
           typ: { type: 'string', enum: ['KOD', 'TEST', 'E2E', 'OPERATOR', 'DECYZJA'], description: 'OPERATOR = weryfikacja niewykonalna headless (wymaga realnego deploya / zewnetrznego srodowiska / providera OAuth) — nie defekt kodu, nie idzie do fix. DECYZJA = defekt realny, ale naprawa wykracza poza plan (Granice planu, nowa zaleznosc albo runner, platna funkcja dostawcy, zmiana zachowania dla uzytkownika spoza planu) — rozstrzyga operator, nie idzie do fix' },
           plik: { type: 'string', description: 'plik:linia lub "?"' },
           opis: { type: 'string' },
+          utrataDanych: { type: 'boolean', description: 'true: przez ten defekt przepada, cofa sie do starszej wersji albo zostaje nadpisane cos, co uzytkownik wpisal, zapisal lub dostal i czego sam nie odzyska (odpowiedz, formularz, plik, jednorazowy link). false: kazdy inny defekt, takze zly komunikat, widok nieaktualny do odswiezenia i brak testu' },
         },
-        required: ['severity', 'typ', 'plik', 'opis'],
+        required: ['severity', 'typ', 'plik', 'opis', 'utrataDanych'],
       },
     },
   },
@@ -496,6 +497,8 @@ zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Stor
 Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
 Opis takiej pozycji podaje, co podnosi rachunek, i rozwiazanie bez oplaty, jezeli istnieje.
 Defekt, ktory da sie naprawic bez oplaty, zostaje typem KOD z ta naprawa.
+Pole utrataDanych ustawiasz przy kazdym findingu wedlug jego opisu w schemacie; nie zmienia ono wagi ani typu. P3 z utrataDanych=true workflow
+oddaje do decyzji operatora, wiec opis podaje: jaki zbieg zdarzen musi zajsc, co wtedy traci uzytkownik i jaka jest poprawka.
 Typ OPERATOR zostaje dla weryfikacji, ktorej nie da sie wykonac bez czlowieka albo zewnetrznego srodowiska; decyzji o zakresie nim nie oznaczasz.
 Decyzje autopilota (punkt 41): wiersz "[DECYZJA · faza ${faza} · autopilot]" w sekcji "## Decyzje operatora" pliku ${sciezka}/known-issues.md
 opisuje sprzecznosc zrodel planu, ktora builder rozstrzygnal wg hierarchii zrodel (np. scenariusz wymagal tekstu, ktorego makieta nie ma).
@@ -1243,9 +1246,32 @@ function zbedneDuplikaty(findingi, grupy) {
     if (poprawne.length < 2) continue
     const reprezentant = poprawne.reduce((a, b) => (waga(a) <= waga(b) ? a : b))
     const zostaje = (i) => i === reprezentant || zE2eTestera(findingi[i]) || (findingi[i].typ === 'DECYZJA' && zE2eTestera(findingi[reprezentant]))
+      // Rzadka utrata danych idzie do operatora, a reprezentant z brakiem testu, sprawa OPERATOR albo wynik testera tam nie trafia.
+      || (rzadkaUtrataDanych(findingi[i]) && (['TEST', 'OPERATOR'].includes(findingi[reprezentant].typ) || zE2eTestera(findingi[reprezentant])))
     for (const i of poprawne) if (!zostaje(i)) zbedne.add(i)
   }
   return zbedne
+}
+
+// Rzadka utrata danych (AA Exam, 27.12.2026): recenzent slusznie daje P3, gdy defekt wymaga malo prawdopodobnego zbiegu, ale skutkiem
+// bywa cofniecie najnowszej odpowiedzi zdajacego do starszej albo skasowany link, ktory doszedl mailem. Taki P3 ginal w known-issues
+// miedzy nazwami i stylem. Waga zostaje, zmienia sie miejsce: typ DECYZJA niesie go do „Decyzji przed PR” w smoke'u. Finding testera E2E
+// i brak testu (TEST) zostaja, gdzie byly: pierwszy ma wlasne ksiegowanie linii [E2E], drugi sam niczego nie gubi.
+const DOPISEK_UTRATY = '[rzadka utrata danych: do wyboru „popraw przed PR” (polecane) albo „zostaw jak jest”]'
+function rzadkaUtrataDanych(f) {
+  return f.severity === 'P3' && f.utrataDanych === true && (f.typ === 'KOD' || f.typ === 'E2E') && !zE2eTestera(f)
+}
+function doDecyzji(findingi) {
+  return findingi.map(({ utrataDanych, ...f }) => (rzadkaUtrataDanych({ ...f, utrataDanych }) ? { ...f, typ: 'DECYZJA', opis: `${f.opis} ${DOPISEK_UTRATY}` } : f))
+}
+// Duplikat z wyzsza waga zostaje, a znacznik przechodzi na niego: po obnizeniu P2 -> P3 przez sceptyka nadal decyduje operator.
+function przekazUtrateDanych(findingi, grupy, zbedne) {
+  const cele = new Set()
+  for (const grupa of grupy) {
+    if (!grupa.some((i) => zbedne.has(i) && findingi[i]?.utrataDanych)) continue
+    for (const i of grupa) if (findingi[i] && !zbedne.has(i)) cele.add(i)
+  }
+  return findingi.map((f, i) => (cele.has(i) ? { ...f, utrataDanych: true } : f))
 }
 
 const poKluczu = new Map()
@@ -1255,7 +1281,8 @@ for (const f of wszystkie) {
   // (druga linia zniknelaby przed fixem). Dla nich klucz = pelny opis.
   const klucz = (f.typ === 'E2E' && f._zrodlo === 'e2e') ? `${f.plik}|${f.opis.toLowerCase()}` : `${f.plik}|${f.opis.slice(0, 60).toLowerCase()}`
   const obecny = poKluczu.get(klucz)
-  if (!obecny || RANGA[f.severity] < RANGA[obecny.severity]) poKluczu.set(klucz, f)
+  const zostaje = !obecny || RANGA[f.severity] < RANGA[obecny.severity] ? f : obecny
+  poKluczu.set(klucz, f.utrataDanych || obecny?.utrataDanych ? { ...zostaje, utrataDanych: true } : zostaje)
 }
 let dedup = [...poKluczu.values()]
 // Zapisz stan PRZED dedupem semantycznym — `dedup` jest nadpisywane, a metryka idzie do raportu.
@@ -1293,7 +1320,7 @@ ${lista}`,
     const doUsuniecia = zbedneDuplikaty(dedup, grupy.duplikaty)
     if (doUsuniecia.size) {
       log(`Dedup semantyczny: scalono ${doUsuniecia.size} duplikatow (z ${dedup.length} findingow)`)
-      dedup = przekazIdUwag(dedup, grupy.duplikaty, doUsuniecia).filter((_, i) => !doUsuniecia.has(i))
+      dedup = przekazUtrateDanych(przekazIdUwag(dedup, grupy.duplikaty, doUsuniecia), grupy.duplikaty, doUsuniecia).filter((_, i) => !doUsuniecia.has(i))
     }
   } else if (!grupy) {
     log('Dedup semantyczny: agent zwrocil null — zostaje dedup JS')
@@ -1315,7 +1342,8 @@ const e2eBezVerify = dedup.filter((f) => (f.severity === 'P1' || f.severity === 
 // "tyle bylo", a to falszywy obraz jakosci fazy. P1/P2 NIE sa tu dotykane pod zadnym warunkiem.
 // OPERATOR poza limitem P3 (spojnie z BLOK_LIMIT_P3 per reviewer): odrzucony finding OPERATOR nie trafilby
 // do "## Operator checklist faza N" ani do smoke'u operatora, a scribe bez findingu odznaczylby [E2E] jako PASS.
-const wszystkieNity = dedup.filter((f) => f.severity === 'P3' && f.typ !== 'OPERATOR' && f.typ !== 'DECYZJA')
+const utraty = dedup.filter(rzadkaUtrataDanych)
+const wszystkieNity = dedup.filter((f) => f.severity === 'P3' && f.typ !== 'OPERATOR' && f.typ !== 'DECYZJA' && !rzadkaUtrataDanych(f))
 const operatorowe = dedup.filter((f) => f.typ === 'OPERATOR' || f.typ === 'DECYZJA')
 // Wybor round-robin po ZRODLE, nie `slice` po kolejnosci wstawiania. Powod (review adwersaryjny 2026-08-08,
 // mobile): findingi wchodza do Mapy w kolejnosci reviewerow (security, performance, architecture,
@@ -1534,13 +1562,14 @@ const obalone = zweryfikowane.filter(Boolean).filter((f) => !f.potwierdzony).map
   zrodlo: f._zrodlo,
   powodObalenia: f._uzasadnienie || '(sceptyk nie podal uzasadnienia)',
 }))
-const potwierdzone = [
+const potwierdzone = doDecyzji([
   ...potwierdzoneKod,
   ...e2eBezVerify,
   ...operatorowe,
+  ...utraty,
   ...nity,
-]
-log(`Verify: z ${doWeryfikacji.length} findingow P1/P2 spoza testera potwierdzono ${potwierdzoneKod.length} (+ ${e2eBezVerify.length} E2E testera bez verify, + ${operatorowe.length} OPERATOR i DECYZJA, + ${nity.length} nitow)`)
+])
+log(`Verify: z ${doWeryfikacji.length} findingow P1/P2 spoza testera potwierdzono ${potwierdzoneKod.length} (+ ${e2eBezVerify.length} E2E testera bez verify, + ${operatorowe.length} OPERATOR i DECYZJA, + ${utraty.length} P3 o utracie danych do decyzji operatora, + ${nity.length} nitow)`)
 
 const wynikZgodnosci = wyniki[aktywni.findIndex((r) => r.key === 'spec-compliance')]
 const uwagi = rozliczenieUwag(uwagiBuilderow, potwierdzone, (wynikZgodnosci && wynikZgodnosci.uwagiZamkniete) || [])

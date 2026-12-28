@@ -114,7 +114,7 @@ const BUILD_RESULT = {
 }
 
 // Bramki domkniecia (PLAN-POPRAWY P6): kolejnosc i nazwy jak w kolejce .claude/scripts/bramki/bramki.mjs.
-const NAZWY_BRAMEK = ['typecheck', 'eslint', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
+const NAZWY_BRAMEK = ['typecheck', 'eslint', 'formatowanie', 'polskieZnaki', 'testyTypow', 'knip', 'kopie', 'sizeLimit', 'stack', 'migracje', 'migracjeSuma', 'testyUsuniete', 'akceptacja', 'stryker']
 const STATUS_BRAMKI = { type: 'string', enum: ['ok', 'porazka', 'brak', 'blad', 'pominieta'] }
 const WYNIK_BRAMKI = {
   type: 'object',
@@ -881,6 +881,8 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      Nie uruchamiaj ESLint, tsc ani knipa osobno i nie szukaj innych uwag lintera. Nie wylaczasz reguly (eslint-disable,
      zmiana konfiguracji narzedzia) — poprawiasz kod. Trafienie bramki migracje albo migracjeSuma: przywroc plik
      (\`git checkout ${baza} -- <plik>\`), a zmiane schematu zapisz NOWA migracja.
+   - Trafienia bramki formatowanie poprawiasz jednym poleceniem z pola opis (uruchamia formater projektu na wymienionych plikach). Dokumentow
+     zadania ta bramka nie sprawdza i nie formatujesz ich sam: robi to archiwizacja.
    - Bramka akceptacja pilnuje testow akceptacyjnych i planu zatwierdzonych przez operatora (\`.claude/akceptacja.json\`).
      Regula akceptacja/zmieniony albo akceptacja/usuniety: przywroc plik (\`git checkout ${baza} -- <plik>\`) i napraw implementacje.
      Regula akceptacja/test: test akceptacyjny nie przechodzi, wiec poprawiasz kod fazy; pliku testu nie zmieniasz.

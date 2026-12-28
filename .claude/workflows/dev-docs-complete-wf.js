@@ -43,15 +43,16 @@ const COMPLETE_RESULT = {
     },
     rozmiarPr: { type: 'string', description: 'ostatnia linia stdout `czesci.mjs` po commicie 1:1 (JSON w jednej linii)' },
     otwarte: { type: 'string', description: 'ostatnia linia stdout `smoke/otwarte.mjs --zadanie` 1:1 (JSON w jednej linii)' },
+    formatowanie: { type: 'string', description: 'ostatnia linia stdout `formatowanie.mjs --zadanie` 1:1 (JSON w jednej linii)' },
   },
-  required: ['archiwum', 'pliki', 'commit', 'decyzje', 'rozmiarPr', 'otwarte'],
+  required: ['archiwum', 'pliki', 'commit', 'decyzje', 'rozmiarPr', 'otwarte', 'formatowanie'],
 }
 
 const DOPISEK_RESULT = {
   type: 'object',
   additionalProperties: false,
-  properties: { zapisano: { type: 'boolean' }, commit: { type: 'string' } },
-  required: ['zapisano', 'commit'],
+  properties: { zapisano: { type: 'boolean' }, commit: { type: 'string' }, formatowanie: { type: 'string', description: 'ostatnia linia stdout `formatowanie.mjs --zadanie` 1:1 (JSON w jednej linii)' } },
+  required: ['zapisano', 'commit', 'formatowanie'],
 }
 
 // ── Archiwum (P4) ─────────────────────────────────────────────────────────
@@ -118,6 +119,25 @@ function czesciZWyniku(tekst) {
     if (!(e instanceof SyntaxError)) throw e
     return null
   }
+}
+
+// Formatowanie plikow zadania po commicie archiwum: CI projektu sprawdza je jako pierwsze (Exam Platform, 27.12.2026). Skrypt poprawia pliki
+// zadania sam, a JS mowi operatorowi, co zostalo. Kopia w dev-pr-wf.js (test rownosci: formatowanie-koncowe.test.mjs).
+function uwagaFormatowania(stdout) {
+  const linia = String(stdout || '').trim().split('\n').pop() || ''
+  let w = null
+  try {
+    w = JSON.parse(linia)
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e
+  }
+  if (!w || !Array.isArray(w.zostalo)) return 'UWAGA: kontrola formatowania bez wyniku — sprawdz: `node .claude/scripts/bramki/formatowanie.mjs --zadanie <zadanie>`'
+  if (w.status === 'blad') return `UWAGA: formatowania nie sprawdzono (${w.powod}); jesli CI projektu je sprawdza, PR moze na nim stanac`
+  const czesci = [
+    ...(w.zostalo.length ? [`pliki do recznej naprawy: ${w.zostalo.map((z) => `${z.plik} (${z.powod})`).join(', ')}`] : []),
+    ...(w.zastane ? [`niesformatowane pliki spoza zadania: ${w.zastane} (lista: skrypt format:check projektu)`] : []),
+  ]
+  return czesci.length ? `UWAGA: CI projektu moze zatrzymac PR na formatowaniu — ${czesci.join('; ')}` : null
 }
 
 // Zmienne srodowiska galezi vs smoke (P19, vibersi etap 2: SUPABASE_SECRET_KEY spoza planu nie trafila do smoke'u). Kontrola
@@ -255,6 +275,10 @@ Zbierz WYLACZNIE to, czego automat nie sprawdzil:
    z dopiskiem „(po deployu)” na koncu linii.
    Wiersz ze znacznikiem "porządki" to kod, ktorego wymaga plan, a nic go nie uzywa (opcje: podlaczyc albo usunac), albo commit z porzadkow,
    ktorego automat nie sprawdzil lub nie umial cofnac (opcje: cofnac \`git revert\` albo zostawic).
+   Wiersz ze znacznikiem "losowy test" to blad w kodzie, przez ktory test pada losowo (opcje: poprawic albo zostawic), albo zmiana testu, ktorej automat
+   nie sprawdzil lub nie umial cofnac (opcje: cofnac \`git revert\` albo zostawic).
+   Wiersz z dopiskiem "[rzadka utrata danych: …]" opisuje blad, ktory zdarza sie rzadko, ale gubi albo cofa dane uzytkownika: pytanie mowi, co i kiedy
+   uzytkownik traci, a opcja „popraw przed PR” ma dopisek „(polecane)”.
    Skutku, ktorego nie da sie ustalic z kodu, nie zgadujesz: piszesz „skutek do ustalenia” i co sprawdzic. Wiersza nie pomijasz,
    nie laczysz z innym i nie przenosisz do „Znanych problemow”; liczbe pozycji zwracasz w polu decyzje.
 
@@ -398,6 +422,8 @@ ${szkieletDecyzji(nazwaZadania)}   Tresc: sekcje "## Decyzje" i "## Do CLAUDE.md
    (JSON w jednej linii), bez zmian — takze przy kodzie 1 (czesc za duza) i 3 (wyjatek).
 10. Otwarte sprawy: \`node .claude/scripts/smoke/otwarte.mjs --zadanie ${nazwaZadania}\` -> otwarte = ostatnia linia stdout 1:1
    (JSON w jednej linii), bez zmian — takze przy kodzie 3 (wyjatek). Liczb z tego wyniku nie przepisujesz do podsumowania sam.
+11. Formatowanie: \`node .claude/scripts/bramki/formatowanie.mjs --zadanie ${nazwaZadania}\` -> formatowanie = ostatnia linia stdout 1:1
+   (JSON w jednej linii), bez zmian — takze przy kodzie 1. Skrypt sam poprawia pliki zadania i sam commituje; plikow z pola zostalo nie zmieniasz.
 
 NIE uruchamiaj /dev-compound (zrobi to orkiestrator). Dzialaj autonomicznie.
 Zwroc obiekt zgodny ze schematem CompleteResult (commit = hash z kroku 8 lub "").`,
@@ -413,7 +439,8 @@ const otwarte = zdanieOtwartych(wynik.otwarte, smokeStatus === 'agent-null' ? na
 const uwagi = [sprawdzDecyzje(wynik.decyzje, nazwaZadania), pr.uwaga, uwagaZmiennych(smoke),
   otwarte ? null : `UWAGA: liczba otwartych spraw nieznana — sprawdz: node .claude/scripts/smoke/otwarte.mjs --zadanie ${nazwaZadania}`].filter(Boolean)
 if (otwarte) log(otwarte)
-for (const u of uwagi) log(u)
+// Formatowanie z ostatniego przebiegu: tabela czesci PR dochodzi do podsumowania po archiwizacji.
+let formatowanie = wynik.formatowanie
 if (pr.sekcja && wynik.commit) {
   const dopisek = await agent(
     `Dopisz na koncu pliku docs/completed/${nazwaZadania}/${nazwaZadania}-podsumowanie.md sekcje (tresc 1:1):
@@ -423,9 +450,15 @@ if (pr.sekcja && wynik.commit) {
 ${pr.sekcja}
 
 Potem \`git add docs/completed/${nazwaZadania}/${nazwaZadania}-podsumowanie.md\` i \`git commit -m "docs(${nazwaZadania}): części PR w podsumowaniu"\`
-(stopka tylko drugim \`-m\`). Nic poza tym nie zmieniaj. Zwroc {zapisano, commit} (commit = krotki hash albo "").`,
+(stopka tylko drugim \`-m\`). Na koniec \`node .claude/scripts/bramki/formatowanie.mjs --zadanie ${nazwaZadania}\` (formatuje dopisana tabele i sam
+commituje) -> formatowanie = ostatnia linia stdout 1:1, takze przy kodzie 1. Nic poza tym nie zmieniaj. Zwroc {zapisano, commit, formatowanie}
+(commit = krotki hash albo "").`,
     { schema: DOPISEK_RESULT, agentType: 'klasa-mechaniczny', label: `complete:czesci-pr:${nazwaZadania}` }
   )
   if (!dopisek || !dopisek.zapisano) log('UWAGA: sekcja „Części PR” nie trafila do podsumowania — jest w wyniku runu (czesciPr); /dev-pr --czesc jej potrzebuje')
+  if (dopisek) formatowanie = dopisek.formatowanie
 }
+const uwagaFormatu = uwagaFormatowania(formatowanie)
+if (uwagaFormatu) uwagi.push(uwagaFormatu)
+for (const u of uwagi) log(u)
 return { ...wynik, otwarte, uwagi, czesciPr: pr.sekcja, smokeOperatora: smokePlik, smokeStatus }

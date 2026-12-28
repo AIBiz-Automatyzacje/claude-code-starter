@@ -28,6 +28,15 @@ export function wariantMa(klucz) {
   return !existsSync(LISTA_WARIANTU) || zaleznosciManifestu(LISTA_WARIANTU).has(PACZKI[klucz])
 }
 
+// typescript-eslint (reguly typowane) i Stryker uzywaja API JS TypeScriptu, ktorego TS >= 6.1 (natywny) nie ma.
+export const TS_MAKS = [6, 1]
+
+/** @param {string} wersja numer albo zakres z package.json @returns {boolean} */
+export function tsZaNowy(wersja) {
+  const [major = 0, minor = 0] = (/\d+(?:\.\d+)?/.exec(wersja)?.[0] ?? '').split('.').map(Number)
+  return major > TS_MAKS[0] || (major === TS_MAKS[0] && minor >= TS_MAKS[1])
+}
+
 /** @param {string} projekt @param {keyof typeof PACZKI} klucz @returns {string | null} powod, dla ktorego brak narzedzia jest tu normalny */
 function nieDotyczy(projekt, klucz) {
   if (!existsSync(join(projekt, 'package.json'))) return 'katalog bez package.json'

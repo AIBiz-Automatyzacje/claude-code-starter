@@ -7,6 +7,9 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { dirname, join, resolve } from 'node:path'
 
 import { git } from '../bramki/diff.mjs'
+import { bazaZastepcza } from '../dossier/zmiany.mjs'
+
+const ZNAKOW_SHA_W_WYNIKU = 12
 
 /** @typedef {{ sha: string, temat: string }} Commit */
 /** @typedef {{ pliki: string[], kopia: string }} Odlozone niezacommitowane zmiany i katalog ich kopii */
@@ -26,7 +29,8 @@ import { git } from '../bramki/diff.mjs'
 
 /** @param {string} zadanie @returns {string} temat, po ktorym rozpoznajemy commity porzadkow */
 export const poczatekTematu = (zadanie) => `refactor(${zadanie}): porzadki`
-const poczatekCofniecia = (/** @type {string} */ zadanie) => `revert(${zadanie}): cofniecie porzadkow`
+// Drugi krok, ktory cofa po temacie: poprawki losowych testow (losowe.mjs).
+const poczatekCofniecia = (/** @type {string} */ zadanie, co = 'porzadkow') => `revert(${zadanie}): cofniecie ${co}`
 
 /** Hook potrafi dopisac przed tematem numer zgloszenia, a agent napisac „porządki”. @param {string} temat @param {string} poczatek */
 const zawiera = (temat, poczatek) => temat.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().includes(poczatek.toLowerCase())
@@ -41,6 +45,27 @@ const plikPunktu = (projekt, zadanie) => wKataloguGita(projekt, `porzadki-${zada
 
 /** @param {string} projekt @param {string} commit @param {string} [potomek] @returns {boolean} */
 export const przodek = (projekt, commit, potomek = 'HEAD') => udane(projekt, ['merge-base', '--is-ancestor', commit, potomek])
+
+/**
+ * Commit sprzed zadania: baza pierwszej fazy ze stanu autopilota, a bez niej merge-base z galezia glowna. Merge-base wygrywa tez, gdy
+ * jest nowszy od bazy fazy: w trakcie zadania wciagnieto main i od bazy fazy liczylby sie takze kod innych osob.
+ * @param {{ projekt: string, sciezka: string }} o
+ * @returns {string}
+ */
+export function bazaZadania({ projekt, sciezka }) {
+  const plik = join(projekt, sciezka, '.autopilot-state.json')
+  const fazy = existsSync(plik) ? JSON.parse(readFileSync(plik, 'utf8')).fazy : null
+  const pierwsza = Array.isArray(fazy) ? [...fazy].sort((a, b) => a.numer - b.numer)[0] : null
+  const baza = pierwsza?.baza
+  const zGlownej = bazaZastepcza(projekt)
+  if (typeof baza !== 'string' || !/^[0-9a-f]{7,40}$/.test(baza) || !przodek(projekt, baza)) return zGlownej
+  // Merge-base rowny HEAD znaczy prace prosto na galezi glownej (albo jej brak): nie mowi, co jest z zadania.
+  const pelny = (/** @type {string} */ c) => git(projekt, ['rev-parse', c]).trim()
+  return pelny(zGlownej) !== pelny('HEAD') && przodek(projekt, baza, zGlownej) ? zGlownej : baza
+}
+
+/** Wynik przepisuje agent, wiec bez zbednych znakow. @param {Commit[]} commity */
+export const krotkie = (commity) => commity.map((c) => ({ sha: c.sha.slice(0, ZNAKOW_SHA_W_WYNIKU), temat: c.temat }))
 
 /** @param {string} projekt @param {string} zadanie @returns {Punkt | null} punkt tego brancha; null = brak albo z innej historii */
 export function wczytajPunkt(projekt, zadanie) {
@@ -57,18 +82,25 @@ export function zapiszPunkt(projekt, punkt) {
 }
 
 /**
- * @param {string} projekt @param {string} od @param {string} zadanie
- * @returns {Commit[]} commity po `od`, najnowszy pierwszy, bez commitow cofajacych porzadki i tych, ktore one cofnely
+ * @param {string} projekt @param {string} od @param {string} zadanie @param {string} [co] krok, ktorego commity cofajace rozpoznajemy
+ * @returns {Commit[]} commity po `od`, najnowszy pierwszy, bez commitow cofajacych ten krok i tych, ktore one cofnely
  */
-function commityOd(projekt, od, zadanie) {
+function commityOd(projekt, od, zadanie, co) {
   const wszystkie = git(projekt, ['log', '--no-merges', '--format=%H%x09%s%x09%b%x00', `${od}..HEAD`]).split('\0').map((w) => w.trim()).filter(Boolean).map((w) => {
     const [sha, temat, ...tresc] = w.split('\t')
     return { sha, temat, tresc: tresc.join('\t') }
   })
-  const cofajace = wszystkie.filter((c) => zawiera(c.temat, poczatekCofniecia(zadanie)))
+  const cofajace = wszystkie.filter((c) => zawiera(c.temat, poczatekCofniecia(zadanie, co)))
   const cofniete = new Set(cofajace.flatMap((c) => c.tresc.match(/^[0-9a-f]{40}$/gm) ?? []))
   return wszystkie.filter((c) => !cofajace.includes(c) && !cofniete.has(c.sha)).map(({ sha, temat }) => ({ sha, temat }))
 }
+
+/**
+ * @param {string} projekt @param {string} od @param {string} zadanie
+ * @param {string} temat poczatek tematu commitow @param {string} co jak w cofnijCommity
+ * @returns {Commit[]} commity z tym tematem, ktore nadal obowiazuja, najnowszy pierwszy
+ */
+export const commityZTematem = (projekt, od, zadanie, temat, co) => commityOd(projekt, od, zadanie, co).filter((c) => zawiera(c.temat, temat))
 
 /** @param {string} projekt @param {Punkt} punkt @returns {Commit[]} commity porzadkow, ktore nadal obowiazuja, najnowszy pierwszy */
 export function commityPorzadkow(projekt, punkt) {
@@ -88,11 +120,15 @@ export function odtworzPunkt(projekt, zadanie, baza) {
   return { zadanie, baza, head, brudne: brudnePliki(projekt).map((b) => b.plik), pozycje: [], pozaLimitem: 0, knip: { status: 'pominieta', powod: null }, zostaly: null, niecofniete: [], odlozone: [] }
 }
 
+/** @param {string} projekt @param {string} od @param {string} zadanie @param {string} [co] jak w commityOd @returns {Commit[]} commity, ktore zmieniaja cos poza docs/ i .claude/ */
+export function commityKodu(projekt, od, zadanie, co) {
+  return commityOd(projekt, od, zadanie, co).filter((c) => git(projekt, ['show', '--format=', '--name-only', '--relative', c.sha]).split('\n').some((p) => p && !/^(?:docs|\.claude)\//.test(p)))
+}
+
 /** Commity kodu od punktu bez tematu porzadkow: nie wiadomo, czyje sa, wiec ich nie cofamy, tylko zglaszamy. @param {string} projekt @param {Punkt} punkt @returns {Commit[]} */
 export function obceCommity(projekt, punkt) {
   const nasze = new Set(commityPorzadkow(projekt, punkt).map((c) => c.sha))
-  return commityOd(projekt, punkt.head, punkt.zadanie).filter((c) => !nasze.has(c.sha)
-    && git(projekt, ['show', '--format=', '--name-only', '--relative', c.sha]).split('\n').some((p) => p && !/^(?:docs|\.claude)\//.test(p)))
+  return commityKodu(projekt, punkt.head, punkt.zadanie).filter((c) => !nasze.has(c.sha))
 }
 
 /** @param {string} projekt */
@@ -115,7 +151,7 @@ export function brudnePliki(projekt) {
 
 /**
  * Reszta po agencie porzadkow, ktory padl albo nie zacommitowal: kopia w katalogu gita, drzewo wraca do HEAD.
- * @param {string} projekt @param {Punkt} punkt
+ * @param {string} projekt @param {Pick<Punkt, 'zadanie' | 'brudne'>} punkt
  * @returns {Odlozone | null}
  */
 export function odlozReszte(projekt, punkt) {
@@ -161,9 +197,10 @@ function przerwijCofanie(top, commity) {
  * @param {string} projekt @param {string} zadanie
  * @param {Commit[]} commity od najnowszego
  * @param {string} powod
+ * @param {string} [co] ktory krok cofamy (temat commita)
  * @returns {string | null} null = cofniete; tekst = dlaczego sie nie udalo (repo jak przed proba)
  */
-export function cofnijCommity(projekt, zadanie, commity, powod) {
+export function cofnijCommity(projekt, zadanie, commity, powod, co) {
   if (!commity.length) return null
   const top = korzen(projekt)
   // Zmiany dodane do indeksu przez kogos innego nie moga wejsc do tego commita; pliki zostaja bez zmian.
@@ -176,8 +213,8 @@ export function cofnijCommity(projekt, zadanie, commity, powod) {
   if (udane(top, ['diff', '--cached', '--quiet'])) return null
   // Same hashe: dlugie linie odrzuca commitlint, a po pelnych hashach rozpoznajemy pozniej, co juz cofniete.
   const lista = commity.map((c) => c.sha).join('\n')
-  const zapis = spawnSync('git', ['-C', top, 'commit', '-q', '-m', `${poczatekCofniecia(zadanie)} (${powod})`, '-m', lista,
-    '-m', 'Sprawdzono: nie (automatyczne cofniecie; pelne testy uruchamia walidacja koncowa)'], { encoding: 'utf8' })
+  const zapis = spawnSync('git', ['-C', top, 'commit', '-q', '-m', `${poczatekCofniecia(zadanie, co)} (${powod})`, '-m', lista,
+    '-m', `Sprawdzono: nie (automatyczne cofniecie; ${co ? 'wraca tresc sprawdzona w walidacji koncowej' : 'pelne testy uruchamia walidacja koncowa'})`], { encoding: 'utf8' })
   if (zapis.status !== 0) {
     przerwijCofanie(top, commity)
     return `git commit: ${(zapis.stderr || zapis.stdout).trim().slice(-300)}`
