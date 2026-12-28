@@ -15,6 +15,7 @@ import assert from 'node:assert/strict'
 
 import { PLIK_MAPY } from '../../scripts/e2e/weryfikacja.mjs'
 import { PROG_PLIKOW_PR } from '../../scripts/pr/rozmiar.mjs'
+import { kategoriaStopu } from '../../scripts/telemetria/run.mjs'
 
 const KATALOG = dirname(fileURLToPath(import.meta.url))
 
@@ -380,9 +381,41 @@ test('czesci PR: dwie czesci = tabela z commitami ciecia do podsumowania i infor
   assert.match(dwie.sekcja ?? '', /^PR w 2 częściach \(cięcie: pomiar na końcach faz;/)
   assert.doesNotMatch(`${dwie.uwaga}${dwie.sekcja}`, /per obszar|per katalog/)
   const jedna = (/** @type {number} */ n) => C.czesciPr(C.czesciZWyniku(wynikCzesci([{ czesc: 1, fazy: '1–2', od: SHA_A, do: SHA_C, doRecenzji: n }])), 'z')
-  assert.deepEqual(jedna(150), { uwaga: null, sekcja: null })
+  assert.deepEqual(jedna(150), { uwaga: null, sekcja: null, pierwsza: null })
+  assert.equal(dwie.pierwsza, 1)
+  assert.doesNotMatch(dwie.sekcja ?? '', /już na głównej/)
   assert.match(jedna(151).uwaga ?? '', /^UWAGA: PR powyżej progu 150 plików do recenzji bota — część 1: fazy 1–2 \(151\)$/)
   assert.equal(jedna(151).sekcja, null)
+})
+
+test('smoke: przeszkody srodowiska E2E z zadania jako pozycje „0. Przygotowanie” (workflow i skill), fix czyta je przed odegraniem', () => {
+  const skill = readFileSync(resolve(KATALOG, '../../skills/dev-docs-complete/SKILL.md'), 'utf8')
+  for (const [nazwa, tekst] of [['workflow', complete], ['skill', skill]]) {
+    assert.match(tekst, /e2e\.mjs przeszkody --zadanie docs\/active\//, nazwa)
+    assert.match(tekst, /[Tt]rwa[lł]a poprawka[\s\S]{0,250}nigdy na produkcji/, nazwa)
+  }
+  assert.match(autopilot, /e2e\.mjs przeszkody --zadanie \$\{sciezka\}/)
+})
+
+// Powod STOP-u czyta telemetria: kategoria ma wynikac z powodu, nie z dopisku o zywym srodowisku (dashboard E6: „E2E-srodowisko”).
+test('STOP na blokerze operatora z dopiskiem o srodowisku E2E = kategoria bloker-operatora (powod i dopisek z workflowu)', () => {
+  const d = A.decyzjaBlokeraFazy(3, { checklista: PREP, blokery: [BLOKER_3] }, ZADANIE)
+  // eslint-disable-next-line no-new-func -- ekstrakcja stalej z pliku workflowu tego repo, nie z inputu
+  const uwaga = new Function(`${/const UWAGA_SRODOWISKA = .*/.exec(autopilot)?.[0]}\nreturn UWAGA_SRODOWISKA('docs/active/x')`)()
+  assert.equal(kategoriaStopu(`${d?.powod}${uwaga}`), 'bloker-operatora')
+})
+
+// Dashboard E6 (27.12.2026): fazy 1–2 scalone w trakcie zadania, a podsumowanie kazalo zaczac od czesci 1.
+test('czesci PR: scalona czesc zostaje w tabeli z 0 plikow, komendy od pierwszej niescalonej; tabele czyta /dev-pr', () => {
+  const scalona = { czesc: 1, fazy: '1–2', od: SHA_A, do: SHA_A, doRecenzji: 0, scalona: true }
+  const trzy = C.czesciPr(C.czesciZWyniku(wynikCzesci([scalona, { czesc: 2, fazy: '3–5', od: SHA_A, do: SHA_B, doRecenzji: 139, scalona: false }, { czesc: 3, fazy: '6–7', od: SHA_B, do: SHA_C, doRecenzji: 128, scalona: false }])), 'e6')
+  assert.equal(trzy.pierwsza, 2)
+  assert.match(trzy.uwaga ?? '', /część 1: fazy 1–2 \(już na głównej\), część 2: fazy 3–5 \(139\).*--czesc 2`$/)
+  assert.ok(trzy.sekcja?.includes(`| 1 | 1–2 | ${SHA_A.slice(0, 12)} | ${SHA_A.slice(0, 12)} | 0 |`), trzy.sekcja ?? '')
+  assert.ok(trzy.sekcja?.includes('Zmiany części 1 są już na głównej gałęzi: tych części nie wysyłasz.'), trzy.sekcja ?? '')
+  assert.ok(trzy.sekcja?.includes("Wysyłka po smoke'u: `/clear`, potem `/dev-pr 3 --bez-merge --czesc 2`; po merge'u"), trzy.sekcja ?? '')
+  const ostatnia = C.czesciPr(C.czesciZWyniku(wynikCzesci([scalona, { czesc: 2, fazy: '3', od: SHA_A, do: SHA_C, doRecenzji: 151, scalona: false }], { bezBota: true })), 'e6')
+  assert.ok(ostatnia.sekcja?.endsWith("Wysyłka po smoke'u: `/clear`, potem `/dev-pr 3 --bez-merge --czesc 2` (rebase na główną gałąź)."), ostatnia.sekcja ?? '')
 })
 
 test('czesci PR: czesc >= 150 albo uwaga skryptu = UWAGA (tabela zostaje); wynik nieczytelny, wyjatek albo zly SHA = UWAGA o braku pomiaru', () => {
@@ -397,7 +430,7 @@ test('czesci PR: czesc >= 150 albo uwaga skryptu = UWAGA (tabela zostaje); wynik
   assert.match(rowna.uwaga ?? '', /^UWAGA: część z 150 lub więcej plikami do recenzji bota \(część ma mieć mniej\) — część 1: fazy 1 \(150\)/, 'czesc rowna progowi = UWAGA')
   for (const zly of ['', 'nie JSON', '{"wyjatek":"brak stanu"}', wynikCzesci([{ czesc: 1, fazy: '1', od: 'HEAD; rm -rf /', do: SHA_C, doRecenzji: 3 }])]) {
     assert.deepEqual(C.czesciPr(C.czesciZWyniku(zly), 'z'), {
-      uwaga: 'UWAGA: części PR niezmierzone (wynik czesci.mjs nieczytelny) — sprawdz: `node .claude/scripts/pr/czesci.mjs --zadanie docs/completed/z`', sekcja: null,
+      uwaga: 'UWAGA: części PR niezmierzone (wynik czesci.mjs nieczytelny) — sprawdz: `node .claude/scripts/pr/czesci.mjs --zadanie docs/completed/z`', sekcja: null, pierwsza: null,
     }, zly)
   }
   assert.match(complete, /9\. Czesci PR-a: \\`node \.claude\/scripts\/pr\/czesci\.mjs --zadanie docs\/completed\/\$\{nazwaZadania\}\\`/)
@@ -426,7 +459,7 @@ test('smoke: zmienne srodowiska galezi skryptem (krok 6) i kontrola po zapisie; 
   assert.match(p, /6\. ZMIENNE SRODOWISKA dodane w galezi: `node \.claude\/scripts\/smoke\/zmienne\.mjs`/)
   assert.match(p, /KONTROLA ZMIENNYCH po zapisie pliku: `node \.claude\/scripts\/smoke\/zmienne\.mjs --smoke <plik>`\. Kod 1 = pole braki[\s\S]*Nie konczysz, dopoki kod nie jest 0/)
   // Punkt 40, krok 2: zrodlo 7 to wiersze sekcji decyzji z known-issues.
-  assert.match(p, /spoza zrodel \(1\)-\(7\)/)
+  assert.match(p, /spoza zrodel \(1\)-\(8\)/)
   assert.match(wytnij(complete, 'const SMOKE_RESULT = {', '\n}\n'), /required: \['plik', 'pozycje', 'e2eNieuruchomione', 'zmienne'\]/)
   const z = (/** @type {object} */ o) => `cos\n${JSON.stringify(o)}`
   const sekretny = { nazwa: 'SUPABASE_SECRET_KEY', zrodla: ['.env.example:17'] }
@@ -468,7 +501,7 @@ test('smoke: sekcja „Jak kontynuowac” odsyla do /dev-smoke, a /dev-smoke kon
   const ramka = plaski(skill.slice(skill.indexOf('## Jak kontynuować w nowej sesji'), skill.indexOf('Reguły: sekrety tylko nazwami')))
   const zdania = [
     'Sesja zaczyna od „Decyzji przed PR”, potem sama przechodzi listę i zatrzymuje się tylko przy pozycjach dla człowieka.',
-    'Kończy się linią „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc 1” (zadanie bez części PR: „Następny krok: /clear, potem /dev-pr 3 --bez-merge”); /dev-pr w sesji smoke\'u nie rusza.',
+    'Kończy się linią „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc <numer>” z numerem z linii „Wysyłka po smoke\'u” podsumowania zadania (zadanie bez części PR: „Następny krok: /clear, potem /dev-pr 3 --bez-merge”); /dev-pr w sesji smoke\'u nie rusza.',
   ]
   for (const z of zdania) {
     assert.ok(p.includes(z), `workflow: ${z}`)
@@ -481,17 +514,17 @@ test('smoke: sekcja „Jak kontynuowac” odsyla do /dev-smoke, a /dev-smoke kon
   assert.doesNotMatch(p, /ramka do wklejenia jako pierwsza wiadomosc|odhaczaj za mnie w pliku/)
   assert.match(p, /Wyjatek ukladu: sekcja "Jak kontynuowac w nowej sesji" zawsze wg zdan wyzej/)
   assert.match(skill, /Wyjątek: sekcja „Jak kontynuować w nowej sesji” zawsze według układu niżej/)
-  assert.match(skill, /— po smoke'u: \/clear, potem \/dev-pr 3 --bez-merge --czesc 1\n/, 'raport archiwizacji: ta sama komenda')
+  assert.match(skill, /— po smoke'u: \/clear, potem \/dev-pr 3 --bez-merge --czesc <pole `pierwsza`>\n/, 'raport archiwizacji: ta sama komenda')
   assert.match(skill, /→ w nowej sesji: \/clear, potem \/dev-smoke \$ARGUMENTS/, 'raport archiwizacji odsyla do skilla')
   // Punkt 37 (piszemy_wirale 08.11): odhaczony plik bez commita zatrzymywal etap start /dev-pr na brudnym drzewie. Commit pliku
   // smoke'u jawna sciezka robi teraz skill /dev-smoke, przed linia „Następny krok”.
   const smokeSkill = plaski(readFileSync(resolve(KATALOG, '../../skills/dev-smoke/SKILL.md'), 'utf8'))
   const koniec = smokeSkill.slice(smokeSkill.indexOf('## 5. Koniec'))
   const commit = 'Zacommituj plik smoke\'u i dokumenty zmienione w sesji jawnymi ścieżkami, bez `git add -A` (`/dev-pr` wymaga czystego drzewa)'
-  const linia = 'Ostatnia linia: „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc 1”'
+  const linia = 'Ostatnia linia: „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc <numer>”'
   assert.ok(koniec.includes(commit), 'dev-smoke: commit pliku smoke\'u')
   assert.ok(koniec.includes(linia) && koniec.indexOf(commit) < koniec.indexOf(linia), 'dev-smoke: commit przed linia „Następny krok”')
-  assert.ok(koniec.includes('bez niej „Następny krok: /clear, potem /dev-pr 3 --bez-merge”'))
+  assert.ok(koniec.includes('Bez sekcji „Następny krok: /clear, potem /dev-pr 3 --bez-merge”'))
   assert.ok(koniec.includes('`/dev-pr` w tej sesji nie uruchamiasz'))
 })
 

@@ -26,7 +26,8 @@ function wytnij(zrodlo, kotwica, koniec) {
 }
 
 // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
-const komendaCommitowFixa = new Function(`${wytnij(autopilot, 'function komendaCommitowFixa(', '\n}\n')}
+const komendaCommitowFixa = new Function(`${wytnij(autopilot, 'const BAZA_GALEZI = ', '\n')}
+  ${wytnij(autopilot, 'function komendaCommitowFixa(', '\n}\n')}
   return komendaCommitowFixa`)()
 // eslint-disable-next-line no-new-func -- jw.
 const finalValidationPrompt = new Function('BLOK_DLUGIE_KOMENDY', 'komendaCommitowFixa', 'BLOK_STEMPLA', `${wytnij(autopilot, 'function finalValidationPrompt(', '\n}\n')}
@@ -87,6 +88,9 @@ test('vibersi etap-2-poprawki: commity fixa = poprawki po review i kontrola diff
     // Regresja: stary wzorzec `^fix(` bral execute i fix innego zadania.
     const stary = git('log', '--format=%h', '--grep=^fix(', 'main..HEAD')
     assert.ok(stary.includes(execute))
+    // Dashboard E6: poprawki fazy 1 scalone na GitHubie, lokalny main bez `git pull` — zakres od origin/main, nie od starego main.
+    git('update-ref', 'refs/remotes/origin/main', poprawki)
+    assert.equal(spawnSync('sh', ['-c', komenda], { cwd: repo, encoding: 'utf8' }).stdout.trim(), kontrola)
   } finally {
     rmSync(repo, { recursive: true, force: true })
   }
@@ -144,18 +148,18 @@ test('punkt 5 i 40: wynik autopilota zaczyna od smoke\'u, potem akcje operatora;
   const nastepneKroki = new Function(`${wytnij(zrodloWf, 'const STATUS_E2E_NIE_ODEGRANO = ', '\n')}
     ${wytnij(zrodloWf, 'function fazyNieOdegrane(', '\n}\n')}
     ${funkcja}; return nastepneKroki`)()
-  const kroki = nastepneKroki({ smoke: 'docs/operator/x-smoke.md', raporty: [{ liczniki: { operator: 2 }, fix: { nierozwiazaneP2: 1 } }], propozycjeBramek: [], czesci: true, zadanie: 'x' })
+  const kroki = nastepneKroki({ smoke: 'docs/operator/x-smoke.md', raporty: [{ liczniki: { operator: 2 }, fix: { nierozwiazaneP2: 1 } }], propozycjeBramek: [], czesc: 1, zadanie: 'x' })
   assert.equal(kroki.length, 2)
   assert.match(kroki[0], /^Smoke w nowej sesji: `\/clear`, potem `\/dev-smoke x` \(checklista docs\/operator\/x-smoke\.md\)\. Komende PR podaje koniec sesji smoke'u; przed smoke'em PR-a nie wysylaj\.$/)
   assert.doesNotMatch(kroki.join('\n'), /\/dev-pr/, 'przy smoke\'u komenda PR nie stoi w raporcie')
   assert.match(kroki[1], /^Akcje operatora: 2 findingow OPERATOR.*1 nierozwiazanych P2/, 'faza z odegranym E2E nie dodaje pozycji')
-  const bezSmoke = nastepneKroki({ smoke: '', raporty: [{ liczniki: { operator: 2 }, fix: { nierozwiazaneP2: 1 } }], propozycjeBramek: [], czesci: true, zadanie: 'x' })
+  const bezSmoke = nastepneKroki({ smoke: '', raporty: [{ liczniki: { operator: 2 }, fix: { nierozwiazaneP2: 1 } }], propozycjeBramek: [], czesc: 1, zadanie: 'x' })
   assert.equal(bezSmoke.length, 2)
   assert.match(bezSmoke[1], /^Po smoke'u: `\/clear`, potem `\/dev-pr 3 --bez-merge --czesc 1` \(zadanie x\)\.$/)
   // Punkt 35 (dashboard E2, fazy 7–11): faza z samymi SKIP testera interaktywnego miala gate CZYSTE i nie bylo jej w krokach.
   const zNieOdegrana = nastepneKroki({ smoke: 'docs/operator/x-smoke.md', raporty: [
     { faza: 7, gate: 'CZYSTE', liczniki: { operator: 0 }, przebieg: { e2eStatus: 'nie odegrano (tryb interaktywny) — zaden z 2 scenariuszy nie ma PASS ani FAIL', e2eCheckboxy: 2, e2eSkip: 2 } },
-  ], propozycjeBramek: [], czesci: true, zadanie: 'x' })
+  ], propozycjeBramek: [], czesc: 1, zadanie: 'x' })
   assert.equal(zNieOdegrana[1], 'Akcje operatora: E2E nie odegrano — do odegrania recznie albo ponownie: faza 7 (scenariuszy: 2).')
 })
 

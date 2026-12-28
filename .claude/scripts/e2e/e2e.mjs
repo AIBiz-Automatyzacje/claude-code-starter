@@ -13,7 +13,9 @@
 //   e2e.mjs zrzuty --zadanie <docs/active/zadanie>    nieśledzone obrazy z korzenia repo -> katalog zadania (P22 A3)
 //   e2e.mjs stan                                      czy serwer pipeline'u zyje + ogon jego logu (tester, gdy aplikacja milczy)
 //   e2e.mjs suma                                      suma migracji przed wypchnieciem do bazy e2e
-//   e2e.mjs scenariusze --zadanie <dir> --faza N      niezaznaczone scenariusze [E2E] fazy z flow i seedem (tester)
+//   e2e.mjs scenariusze --zadanie <dir> --faza N      niezaznaczone scenariusze [E2E] fazy z flow i seedem oraz przeszkody (tester)
+//   e2e.mjs przeszkoda --zadanie <dir> --faza N       przeszkoda srodowiska z obejsciem (JSON {problem, obejscie} z stdin) dla kolejnych faz
+//   e2e.mjs przeszkody --zadanie <dir>                zapisane przeszkody zadania (naprawiacz, smoke operatora)
 //   e2e.mjs ksieguj --zadanie <dir> --faza N [--brak-wpisu <przyczyna> --powod <tekst>] [--tylko-z-wpisem]
 //                                                     przebiegi testera (JSON z stdin) -> linie [E2E] fazy w pliku zadan
 //   e2e.mjs manual --zadanie <dir> --faza N --flow <id> --przyczyna <przyczyna> --powod <tekst>
@@ -35,6 +37,7 @@ import { plikZadania } from '../dossier/zadanie.mjs'
 import { zUkosnikami } from '../system/platforma.mjs'
 import { rodzajPrzyczyny, zaksiegujFaze } from './ksiegowanie.mjs'
 import { dopiszZadanie } from './mapa.mjs'
+import { dopiszPrzeszkode, przeszkodyZadania } from './przeszkody.mjs'
 import { doOdegrania, listaManual } from './scenariusze.mjs'
 import { stanSerwera, zatrzymajSerwer } from './serwer.mjs'
 import { envE2e, konfiguracja } from './srodowisko.mjs'
@@ -53,7 +56,7 @@ const USTAWIENIA = /** @type {const} */ ({
 
 /** @param {string} komunikat @returns {never} */
 function zleArgumenty(komunikat) {
-  process.stderr.write(`e2e: ${komunikat}\nUzycie: e2e.mjs sprawdz|start [--zadanie <dir>] | restart --zadanie <dir> --faza N | advisors [--baza <sha>] | stop | stan | suma | scenariusze --zadanie <dir> --faza N | ksieguj --zadanie <dir> --faza N [--brak-wpisu <przyczyna> --powod <tekst>] [--tylko-z-wpisem] | manual --zadanie <dir> --faza N --flow <id> --przyczyna <p> --powod <tekst> | lista-manual --zadanie <dir> | mapa --zadanie <dir> | weryfikacja [--zapisz [--nadpisz]] [--projekt <katalog>]\n`)
+  process.stderr.write(`e2e: ${komunikat}\nUzycie: e2e.mjs sprawdz|start [--zadanie <dir>] | restart --zadanie <dir> --faza N | advisors [--baza <sha>] | stop | stan | suma | scenariusze --zadanie <dir> --faza N | przeszkoda --zadanie <dir> --faza N | przeszkody --zadanie <dir> | ksieguj --zadanie <dir> --faza N [--brak-wpisu <przyczyna> --powod <tekst>] [--tylko-z-wpisem] | manual --zadanie <dir> --faza N --flow <id> --przyczyna <p> --powod <tekst> | lista-manual --zadanie <dir> | mapa --zadanie <dir> | weryfikacja [--zapisz [--nadpisz]] [--projekt <katalog>]\n`)
   process.exit(KOD_ZLYCH_ARGUMENTOW)
 }
 
@@ -133,6 +136,7 @@ async function wykonaj(polecenie, o, projekt) {
     const w = dopiszZadanie(projekt, sciezka)
     zakoncz(w, !('blad' in w))
   }
+  if (polecenie === 'przeszkody') zakoncz({ przeszkody: przeszkodyZadania(join(projekt, sciezka)) }, true)
   const { plik, tresc } = zadania(projekt, sciezka)
   if (polecenie === 'lista-manual') zakoncz({ pozycje: listaManual(tresc) }, true)
   const faza = numerFazy(o.faza)
@@ -140,7 +144,14 @@ async function wykonaj(polecenie, o, projekt) {
     const w = await restartFazy(projekt, sciezka, faza)
     zakoncz(w, w.status !== 'niepowodzenie')
   }
-  if (polecenie === 'scenariusze') zakoncz({ faza, scenariusze: doOdegrania(tresc, faza) }, true)
+  if (polecenie === 'scenariusze') zakoncz({ faza, scenariusze: doOdegrania(tresc, faza), przeszkody: przeszkodyZadania(join(projekt, sciezka)) }, true)
+  if (polecenie === 'przeszkoda') {
+    const wejscie = readFileSync(0, 'utf8')
+    const wpis = wejscie.trim() ? JSON.parse(wejscie) : null
+    const przeszkody = wpis && typeof wpis === 'object' ? dopiszPrzeszkode(join(projekt, sciezka), faza, wpis, envE2e(projekt) ?? {}) : null
+    if (!przeszkody) zleArgumenty('przeszkoda: na stdin obiekt JSON z niepustymi polami problem i obejscie')
+    zakoncz({ przeszkody }, true)
+  }
   if (polecenie === 'ksieguj') {
     const wejscie = readFileSync(0, 'utf8')
     // Puste stdin = zgubiony heredoc, nie „zero przebiegow”: bez tego kazda linia dostalaby SKIP „brak wpisu testera”.

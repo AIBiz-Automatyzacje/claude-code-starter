@@ -126,7 +126,7 @@ test('wpiecie w run: zbieranie po kazdym agencie z testami, wynik i STOP niosa l
   assert.match(zrodlo, /flakeInfra: \{ type: 'array'/)
   // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
   const nastepneKroki = new Function(`${blok('function fazyNieOdegrane(', '\n// Pozycje zostawione operatorowi')}\nreturn nastepneKroki`)()
-  const baza = { smoke: '', raporty: [], propozycjeBramek: [], czesci: false, zadanie: 'z', decyzjeZPliku: [], otwarte: null, smokeStatus: null, niezapisane: [], nieOdegraneZeStanu: [] }
+  const baza = { smoke: '', raporty: [], propozycjeBramek: [], czesc: null, zadanie: 'z', decyzjeZPliku: [], otwarte: null, smokeStatus: null, niezapisane: [], nieOdegraneZeStanu: [] }
   const kroki = nastepneKroki({ ...baza, niestabilne: [{ plik: 'src/a.test.ts', runy: 3 }] }).join('\n')
   assert.match(kroki, /testy niestabilne do naprawy \(1\): src\/a\.test\.ts \(runow z flake'iem: 3\) — napraw przyczyne albo usun test z zapisanym powodem, bez sleepow i ponawiania/)
   assert.doesNotMatch(nastepneKroki(baza).join('\n'), /niestabilne/)

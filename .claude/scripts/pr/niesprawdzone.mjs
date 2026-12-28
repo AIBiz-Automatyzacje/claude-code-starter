@@ -6,7 +6,7 @@
 // Kod = plik poza wykluczeniami rozmiaru PR bez bota (docs/, .claude/, lockfile), poza pnpm-lock.yaml i *.md. Merge'e pomijane.
 //
 // Uzycie (z katalogu projektu albo z --projekt <katalog>):
-//   niesprawdzone.mjs [--baza <ref>] [--czubek <ref>]   baza domyslnie merge-base czubka z main (brak main -> master), czubek HEAD
+//   niesprawdzone.mjs [--baza <ref>] [--czubek <ref>]   baza domyslnie najblizszy merge-base czubka z origin/main, main (albo master), czubek HEAD
 // Wynik: JSON w jednej linii { baza, czubek, zKodem, niesprawdzone: [{ sha, temat, powod }] }; powod = "brak linii Sprawdzono"
 //   albo "Sprawdzono: nie (...)". Kod wyjscia: 0 = ok, 2 = zle argumenty, 3 = wyjatek (JSON z polem wyjatek).
 

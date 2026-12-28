@@ -101,23 +101,33 @@ export function zapiszDiff(diff, plik, limit = LIMIT_DIFFU_B) {
 }
 
 /**
+ * Najblizszy merge-base commita z galeziami glownymi, nie pierwszy z listy. Lokalna glowna bywa przed zdalna (zadania zmergowane bez
+ * pushu; pilot Nawykometr, run 2: 585 plikow zamiast 8) albo za nia (PR scalony na GitHubie bez `git pull`; dashboard E6: czesc
+ * juz scalona wracala do wyslania, vibersi 27.12: 136 plikow zamiast 129).
+ * @param {string} projekt
+ * @param {string} [czubek]
+ * @returns {string | null} null = brak galezi glownej ze wspolnym przodkiem
+ */
+export function najblizszaGlowna(projekt, czubek = 'HEAD') {
+  /** @type {{ sha: string, odleglosc: number } | null} */
+  let najblizsza = null
+  for (const galaz of GALEZIE_GLOWNE) {
+    const p = spawnSync('git', ['-C', projekt, 'merge-base', czubek, galaz], { encoding: 'utf8' })
+    if (p.status !== 0) continue
+    const sha = p.stdout.trim()
+    const ile = spawnSync('git', ['-C', projekt, 'rev-list', '--count', `${sha}..${czubek}`], { encoding: 'utf8' })
+    const odleglosc = ile.status === 0 ? Number(ile.stdout.trim()) : Number.POSITIVE_INFINITY
+    if (!najblizsza || odleglosc < najblizsza.odleglosc) najblizsza = { sha, odleglosc }
+  }
+  return najblizsza ? najblizsza.sha : null
+}
+
+/**
  * Baza, gdy wolajacy jej nie zna (review uruchomione samodzielnie, swiezy run po STOP-ie): merge-base HEAD z galezia
  * glowna — zakres moze wtedy objac wczesniejsze fazy zadania. Bez galezi glownej: HEAD (tylko zmiany niezacommitowane).
  * @param {string} projekt
  * @returns {string}
  */
 export function bazaZastepcza(projekt) {
-  // Najblizszy merge-base sposrod galezi glownych, nie pierwszy z listy: lokalna glowna bywa przed zdalna (zadania zmergowane bez
-  // pushu), a merge-base ze zdalna objalby wtedy poprzednie zadania (pilot Nawykometr, run 2: 585 plikow zamiast 8).
-  /** @type {{ sha: string, odleglosc: number } | null} */
-  let najblizsza = null
-  for (const galaz of GALEZIE_GLOWNE) {
-    const p = spawnSync('git', ['-C', projekt, 'merge-base', 'HEAD', galaz], { encoding: 'utf8' })
-    if (p.status !== 0) continue
-    const sha = p.stdout.trim()
-    const ile = spawnSync('git', ['-C', projekt, 'rev-list', '--count', `${sha}..HEAD`], { encoding: 'utf8' })
-    const odleglosc = ile.status === 0 ? Number(ile.stdout.trim()) : Number.POSITIVE_INFINITY
-    if (!najblizsza || odleglosc < najblizsza.odleglosc) najblizsza = { sha, odleglosc }
-  }
-  return najblizsza ? najblizsza.sha : 'HEAD'
+  return najblizszaGlowna(projekt) ?? 'HEAD'
 }

@@ -1020,7 +1020,8 @@ KLASYFIKUJ kazdy finding przed naprawa:
   odznacz z dopiskiem, co tylko on sprawdza. Dwoch testow wskazujacych na siebie nawzajem nie usuwasz obu.
 - Typ E2E (weryfikacja E2E): napraw przyczyne (takze: NAPISZ brakujacy seed <flow>-seed.sql w katalogu \`e2e.katalogSeedow\` z .claude/stack/profil.json wg IU,
   gdy finding mowi "brak seeda") -> re-uruchom scenariusz narzedziem jazdy wg .claude/stack/fix-e2e.md, sekcja
-  „Ponowne odegranie scenariusza” (przed odegraniem zaaplikuj seed flow przez psql na "$SUPABASE_E2E_DB_URL") -> odznacz
+  „Ponowne odegranie scenariusza” (przed odegraniem zaaplikuj seed flow przez psql na "$SUPABASE_E2E_DB_URL" i przeczytaj obejscia
+  przeszkod srodowiska: \`node .claude/scripts/e2e/e2e.mjs przeszkody --zadanie ${sciezka}\`) -> odznacz
   DOPIERO po PASS (nie na "naprawilem kod"). Zrodlowy checkbox identyfikuj TOLERANCYJNIE: NAJPIERW po
   identyfikatorze flow (pierwszy backtick w linii = ten z linii "checkbox:" opisu findingu), FALLBACK po tresci
   po normalizacji (bez markera, bez suffixow) dla linii bez identyfikatora — nie po literalnym "[E2E]".
@@ -1387,13 +1388,17 @@ ${BLOK_DLUGIE_KOMENDY}
 Zwroc {naprawione, pozostaje, walidacja, nierozwiazaneP1: 0, nierozwiazaneP2: 0, plikiBinarne, nienaprawione}.`
 }
 
+// Baza galezi zadania w poleceniach: najblizszy wspolny przodek z galezia glowna, zdalna albo lokalna (git merge-base z kilkoma
+// refami). Sam lokalny main bywa za GitHubem, gdy czesc zadania scalono w trakcie (dashboard E6), i zakres obejmowal cudze commity.
+const BAZA_GALEZI = "$(git merge-base HEAD $(git for-each-ref --format='%(refname)' refs/heads/main refs/heads/master refs/remotes/origin/main refs/remotes/origin/master))"
+
 // Commity fixa zadania po tresci tematu (P19), nie po prefiksie `fix(`: builder nadaje `fix(` takze implementacji (vibersi
 // etap-2-poprawki: execute 3184223 „fix(...): licznik wyswietlen…”) i walidacja zglaszala jego zmiany testow jako test-weakening
 // fixa. Tematy z polecen fixa (`fixPrompt`) i kontroli diffu naprawczego z nazwa zadania w zakresie (galaz bywa wspolna dla
 // zadania i jego poprawek); zakres = galaz od main.
 function komendaCommitowFixa(sciezka) {
   const zadanie = sciezka.split('/').pop()
-  return `git log --format=%h --fixed-strings --grep="fix(${zadanie}): poprawki po review fazy " --grep="fix(${zadanie}): kontrola diffu naprawczego fazy " "$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master)"..HEAD`
+  return `git log --format=%h --fixed-strings --grep="fix(${zadanie}): poprawki po review fazy " --grep="fix(${zadanie}): kontrola diffu naprawczego fazy " "${BAZA_GALEZI}"..HEAD`
 }
 
 // Kontrola uwag, ktorych zaden recenzent nie rozliczyl (plan krotszego odbioru, IU-10). Biegnie raz, przed walidacja koncowa.
@@ -1401,7 +1406,7 @@ function kontrolaUwagPrompt(sciezka, uwagi) {
   return `Kontrola nierozliczonych uwag agentow budujacych w zadaniu ${sciezka}, po wszystkich fazach. Uwagi przeszly przez review faz
 bez rozstrzygniecia; to ostatnie miejsce, w ktorym ktos je sprawdza, zanim trafia do operatora. Plikow nie zmieniasz.
 
-Zakres zmian zadania: \`git diff --stat "$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master)"..HEAD\`.
+Zakres zmian zadania: \`git diff --stat "${BAZA_GALEZI}"..HEAD\`.
 Zamowienie: plan techniczny z linii "Plan techniczny:" w ${sciezka}/*-plan.md. Otwarte sprawy: ${sciezka}/known-issues.md i ${sciezka}/*-zadania.md.
 Wczesniejsze oceny: \`grep -n 'uwaga U' ${sciezka}/review-faza-*.md\` (takze findingi obalone z dowodem).
 
@@ -1976,7 +1981,7 @@ function fazyNieOdegrane(raporty) {
 // wyjatki (granica zewnetrznego SDK), wiec 2 pozycje nie mialy zadnego sladu. `bezSladu` to dokladnie
 // ta luka: policzona deterministycznie, zeby PASS przy 55/61 nie udawal PASS przy 61/61.
 // Kolejnosc po autopilocie w jednym polu: raport sesji konczyl sie gotowa komenda PR, a smoke byl tylko sciezka (aa-exam, 03.11).
-function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decyzjeZPliku, otwarte, smokeStatus, niezapisane, nieOdegraneZeStanu, niestabilne, kontrole }) {
+function nastepneKroki({ smoke, raporty, propozycjeBramek, czesc, zadanie, decyzjeZPliku, otwarte, smokeStatus, niezapisane, nieOdegraneZeStanu, niestabilne, kontrole }) {
   const kroki = []
   // Pad autora smoke'u albo calej archiwizacji (weryfikacja partii 2026-11-11, punkt 49): brak pliku nie znaczy „brak pozycji”.
   // Raport konczyl sie wtedy komenda PR, a ostrzezenie bylo tylko w logu; pozycje „Operator checklist” i [Manual] nie trafily nigdzie.
@@ -2013,7 +2018,7 @@ function nastepneKroki({ smoke, raporty, propozycjeBramek, czesci, zadanie, decy
   if (akcje.length) kroki.push(`Akcje operatora: ${akcje.join(', ')}.`)
   // Tryb autonomiczny bez merge'a: samo `/dev-pr` to pytanie po kazdej turze (piszemy_wirale 08.11: 5 pytan w jednej czesci),
   // a liczba tur bez --bez-merge to merge, czesto deploy, bez pytania.
-  if (!smoke && !bezListy) kroki.push(`Po smoke'u: \`/clear\`, potem \`/dev-pr 3 --bez-merge${czesci ? ' --czesc 1' : ''}\` (zadanie ${zadanie}).`)
+  if (!smoke && !bezListy) kroki.push(`Po smoke'u: \`/clear\`, potem \`/dev-pr 3 --bez-merge${czesc ? ` --czesc ${czesc}` : ''}\` (zadanie ${zadanie}).`)
   return kroki
 }
 
@@ -3882,7 +3887,7 @@ return {
   // Punkt 53: zadanie w toku z nieaktualnym przegladem spojnosci planu albo przeglad z zastrzezeniem (faza zamknieta bez
   // czytania za zgoda operatora) — run poszedl, operator widzi uwage w wyniku.
   uwagaSpojnosci: bramkaSpojnosci.uwaga,
-  nastepneKroki: nastepneKroki({ smoke: (complete && complete.smokeOperatora) || '', raporty, niestabilne: niestabilne.doNaprawy, kontrole, propozycjeBramek: (compound && compound.propozycjeBramek) || [], czesci: !!(complete && complete.czesciPr), zadanie: stan.nazwaZadania, decyzjeZPliku: stan.walidacjaWynik ? (stan.walidacjaWynik.decyzjeOtwarte || []) : null, otwarte: (complete && complete.otwarte) || null, smokeStatus: complete ? complete.smokeStatus : (stan.zakonczenie.complete === 'done' ? null : 'complete-null'), niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane }),
+  nastepneKroki: nastepneKroki({ smoke: (complete && complete.smokeOperatora) || '', raporty, niestabilne: niestabilne.doNaprawy, kontrole, propozycjeBramek: (compound && compound.propozycjeBramek) || [], czesc: complete && complete.czesciPr ? complete.pierwszaCzesc || 1 : null, zadanie: stan.nazwaZadania, decyzjeZPliku: stan.walidacjaWynik ? (stan.walidacjaWynik.decyzjeOtwarte || []) : null, otwarte: (complete && complete.otwarte) || null, smokeStatus: complete ? complete.smokeStatus : (stan.zakonczenie.complete === 'done' ? null : 'complete-null'), niezapisane: decyzjeNiezapisane, nieOdegraneZeStanu: e2eNieOdegrane }),
   decyzjeNiezapisane,
   smokeOperatora: (complete && complete.smokeOperatora) || '',
   smokeStatus: complete ? (complete.smokeStatus || 'brak-pola') : (stan.zakonczenie.complete === 'done' ? 'done-w-poprzednim-runie' : 'complete-null'),

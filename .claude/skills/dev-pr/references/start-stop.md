@@ -21,7 +21,7 @@ z `rozmiar.mjs --baza <od> --czubek <do>` (pole `doRecenzji`). Tabelę wpisujesz
 `feature/<zadanie>`, commit jawną ścieżką i znów krok 1 (`/dev-pr 3 --bez-merge --czesc N`, przy jednym PR `--czesc 1`). Bez decyzji
 operatora nie wysyłasz PR ponad limitem bota.
 
-Zadanie z tabelą „Części PR” wywołane bez `--czesc` → `STOP` z poleceniem `/dev-pr 3 --bez-merge --czesc 1`: jeden PR byłby ponad limitem bota.
+Zadanie z tabelą „Części PR” wywołane bez `--czesc` → `STOP` z poleceniem `/dev-pr 3 --bez-merge --czesc <numer>` (pierwsza część do wysłania): jeden PR byłby ponad limitem bota.
 
 ## Konflikt rebase'u części
 

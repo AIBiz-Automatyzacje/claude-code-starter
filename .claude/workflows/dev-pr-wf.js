@@ -806,6 +806,8 @@ function planCzesci(czesci, czesc, zadanie) {
     blad: null, czesc, czesci: czesci.length, fazy: c.fazy, pliki: c.pliki, ostatnia,
     galaz: ostatnia ? `feature/${zadanie}` : `feature/${zadanie}-cz${czesc}`,
     doSha: c.do, rebaseOd: czesc > 1 ? c.od : null, poprzednia: czesc > 1 ? `feature/${zadanie}-cz${czesc - 1}` : null, od: c.od,
+    // Poczatek poprzedniej czesci: bez roznic do poczatku tej = poprzednia jest juz na glownej (czesci.mjs, `scalona`).
+    odPoprzedniej: czesc > 1 ? czesci[czesc - 2].od : null,
   }
 }
 
@@ -1002,7 +1004,9 @@ Zwroc obiekt zgodny ze schematem.`,
   if (!czesc && tabelaCzesci) {
     // Komendy powrotu w powodach i polach `naprawa` tego etapu to tryb autonomiczny bez merge'a: komenda bez liczby tur prowadzila
     // operatora w tryb interaktywny (piszemy_wirale 08.11), a liczba tur bez --bez-merge to merge bez pytania.
-    const powod = `zadanie ma ${tabelaCzesci.length} części PR (tabela „Części PR” w podsumowaniu) — wysyłka /dev-pr 3 --bez-merge --czesc 1, potem kolejne`
+    // Numer z linii „Wysylka po smoke'u” pod tabela: czesc scalona w trakcie zadania nie jest juz do wyslania (dashboard E6).
+    const pierwsza = /--czesc (\d+)/.exec(t.tabela)?.[1] ?? 1
+    const powod = `zadanie ma ${tabelaCzesci.length} części PR (tabela „Części PR” w podsumowaniu) — wysyłka /dev-pr 3 --bez-merge --czesc ${pierwsza}, potem kolejne`
     log(`/dev-pr: STOP — ${powod}`)
     return { status: 'STOP', etap, powod }
   }
@@ -1043,7 +1047,8 @@ Zwroc obiekt zgodny ze schematem.`,
   }
   if (cz) {
     cz.pliki = rozmiar.pliki
-    const scalona = `\`gh pr list --state merged --head ${cz.poprzednia} --json number -q length\` > 0, inaczej STOP
+    const scalona = `\`git diff --quiet ${cz.odPoprzedniej} ${cz.od}\` kod 0 (scalona w trakcie zadania, PR mogl isc z innej galezi)
+   albo \`gh pr list --state merged --head ${cz.poprzednia} --json number -q length\` > 0, inaczej STOP
    „czesc ${cz.czesc - 1} niezmergowana — najpierw /dev-pr 3 --bez-merge --czesc ${cz.czesc - 1} (dokonczy ture i zapyta o merge)”`
     // Rebase od ciecia tylko, gdy ciecie jest jeszcze w historii galezi; galaz juz na origin/main = rebase zrobiony; galaz po
     // rebase na starszy main (operator rozwiazal konflikt i wrocil pozniej) — zwykly rebase na nowy main.
