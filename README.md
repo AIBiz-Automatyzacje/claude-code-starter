@@ -47,6 +47,7 @@ Całość jest zestrojona pod stack **React 19 + TypeScript + Supabase + Vite + 
    archiwizuje zadanie i zostawia Ci listę rzeczy do ręcznego sprawdzenia (`docs/operator/<data>-<zadanie>-smoke.md`).
 5. **`/dev-smoke`** - w nowej sesji przechodzi tę listę: najpierw pyta Cię o decyzje (popraw, zostaw jak jest, odłóż),
    potem sam klika aplikację i naprawia usterki; zatrzymuje się tylko przy tym, co musisz zrobić Ty (produkcja, hasło, telefon).
+   Wśród decyzji są też rzadkie błędy, które gubią dane użytkownika: recenzent daje im niską wagę, ale o poprawce decydujesz Ty.
 6. **`/dev-pr`** - tworzy PR, czeka na recenzję bota, prowadzi tury poprawek i zapisuje, czego nasze review nie złapało.
    Raporty podają gotową komendę `/dev-pr 3 --bez-merge`: tury idą same, a gdy wszystkie warunki merge'a są spełnione,
    komenda kończy się jednym pytaniem, czy mergować.
@@ -90,7 +91,7 @@ Wszystko instalujesz **w projekcie**, nie globalnie na koncie, więc inne Twoje 
 Aktualizacja szablonu w projekcie: `/sync-template` (zaciąga zmiany z tego repo, nadpisywane pliki trafiają do `.claude/.backups/`).
 Po niej zacznij nową sesję - skille i instrukcje wczytują się na starcie. Gdy aktualizacja zmienia sam skrypt synchronizacji
 (raport wymienia `sync-template.sh`), uruchom `/sync-template` drugi raz: pierwszy bieg idzie jeszcze starym skryptem z projektu.
-Gdy w projekcie brakuje kontroli (martwy kod, rozmiar strony, testy w CI, ochrona `main`), po aktualizacji dostaniesz jedno pytanie,
+Gdy w projekcie brakuje kontroli (martwy kod, rozmiar strony, siła testów, testy w CI, ochrona `main`), po aktualizacji dostaniesz jedno pytanie,
 czy je dodać. Po zgodzie Claude je instaluje, dopasowuje do projektu, uruchamia i pokazuje wynik, a przy CI i ochronie `main` podaje
 kroki do zrobienia przez Ciebie. „Nie dodawaj” zapisuje się w `.claude/projekt.json` i pytanie nie wraca.
 
@@ -140,10 +141,13 @@ autopilota, **UWAGA** nie blokuje.
 ## Bramki domknięcia
 
 Każda faza kończy się skryptem bramek zamiast agenta, który „gra lintera”: tsc, ESLint, knip, size-limit, niezmienność
-migracji, polskie znaki w tekstach interfejsu, testy usunięte w fazie, kopie funkcji i Stryker na zmienionych liniach.
+migracji, formatowanie, polskie znaki w tekstach interfejsu, testy usunięte w fazie, kopie funkcji i Stryker na zmienionych liniach.
 Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainstalujesz. Czego brakuje, mówi doctor (wiersze
-„brak kontroli” z komendą naprawy: martwy kod, rozmiar strony, próba migracji Supabase, ochrona `main`, testy i czas CI), a po zadaniu sekcja
+„brak kontroli” z komendą naprawy: martwy kod, rozmiar strony, próba migracji Supabase, siła testów, ochrona `main`, testy i czas CI), a po zadaniu sekcja
 podsumowania „Kontrole, które nie działały”. `/sync-template` proponuje ich dodanie przy każdej aktualizacji.
+
+Siła testów: Stryker psuje linie zmienione w fazie i sprawdza, czy testy to zauważą. Test znajduje obok kodu (`x.test.ts` przy `x.ts`)
+albo w osobnym katalogu (`tests/unit/lib/x.test.ts` dla `src/lib/x.ts`), po tej samej nazwie pliku.
 
 Pierwszy bieg testów w Strykerze ma limit 10 minut (domyślnie Stryker daje 5, za mało na duży zestaw). Inny limit ustawisz w
 `stryker.config.json`, kluczem `dryRunTimeoutMinutes` (przy ustawieniach w pliku `.mjs` albo `.js` musisz go wpisać sam). Cały
@@ -154,6 +158,10 @@ paczki `@electric-sql/pglite`. Sam sprawdzisz tak: `node .claude/scripts/baza/ba
 
 Bramka `kopie` nie wymaga instalacji. Szuka funkcji, która ma w projekcie drugą o tej samej treści, i na razie tylko
 ostrzega: trafienia są w dzienniku zadania. Listę kopii w całym projekcie pokaże `node .claude/scripts/bramki/kopie.mjs`.
+
+Bramka `formatowanie` uruchamia skrypt `format:check` z `package.json` (Prettier albo Biome); projekt bez tego skryptu ją pomija.
+W trakcie faz sprawdza kod, a dokumenty zadania formatuje dopiero archiwizacja i start `/dev-pr`, osobnym commitem
+`style(<zadanie>): formatowanie`. Niesformatowanych plików spoza zadania nie rusza, tylko je zgłasza, bo CI projektu i tak na nich stanie.
 
 W nowym projekcie, od pierwszego commita:
 
@@ -200,6 +208,8 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
   wszystkie porządki. Test, który padł tylko losowo, niczego nie cofa. Co zniknęło, co zostało i dlaczego, mówi sekcja „Porządki” w podsumowaniu zadania.
 - **Testy niestabilne**: test, który w autopilocie padł w pełnym zestawie, a w powtórce przeszedł, trafia do telemetrii i do sekcji
   „Niestabilne testy” w podsumowaniu zadania.
+  Test dodany albo zmieniony w tym zadaniu autopilot naprawia od razu, po zielonych testach końcowych: szuka przyczyny, a pauz i ponawiania
+  nie używa. Osobny agent sprawdza, czy test nie osłabł; poprawka bez potwierdzenia jest cofana. Błąd w kodzie aplikacji trafia do „Decyzji przed PR”.
   Gdy ten sam plik zrobi tak w dwóch różnych runach, podsumowanie zadania i następne kroki podają go do naprawy przyczyny.
   Lista z całej historii projektu: `node .claude/scripts/telemetria/niestabilne.mjs`.
 

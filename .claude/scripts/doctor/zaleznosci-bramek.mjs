@@ -9,6 +9,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { TS_MAKS, tsZaNowy } from '../bramki/narzedzia.mjs'
 import { manifesty } from '../stack/projekt.mjs'
 
 /** @typedef {[string, string, string, string]} Wiersz */
@@ -16,8 +17,6 @@ import { manifesty } from '../stack/projekt.mjs'
 const ELEMENT = 'bramki domknięcia'
 const LISTA = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates', 'bramki', 'package.json')
 const ZNACZNIK = '.claude/templates/bramki'
-// typescript-eslint (reguly typowane) i Stryker uzywaja API JS TypeScriptu, ktorego TS >= 6.1 (natywny) nie ma.
-const TS_MAKS = [6, 1]
 
 /** @param {string} plik @returns {Record<string, unknown>} */
 function czytajJson(plik) {
@@ -74,8 +73,7 @@ export function wierszBramek(korzen, wymagane) {
   const brakujace = Object.keys(wymagane).filter((n) => !wersja(n))
   const problemy = brakujace.length ? [`brak: ${brakujace.join(', ')}`] : []
   const ts = wersja('typescript')
-  const [major = 0, minor = 0] = (ts ?? '').split('.').map(Number)
-  if (ts && (major > TS_MAKS[0] || (major === TS_MAKS[0] && minor >= TS_MAKS[1]))) {
+  if (ts && tsZaNowy(ts)) {
     problemy.push(`typescript ${ts} — reguły typowane ESLint i Stryker wymagają < ${TS_MAKS.join('.')}`)
   }
   if (!problemy.length && progWTestach) {

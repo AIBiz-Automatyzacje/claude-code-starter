@@ -43,6 +43,24 @@ Testy = skrypt \`test\` ORAZ kazdy skrypt \`test:*\` bez \`e2e\` w nazwie (np. \
 testy spoza \`test\` padly po zmianie, ktorej walidacja ich nie uruchomila.
 === KONIEC BLOKU KOMEND ===`
 
+// Kopia z dev-docs-complete-wf.js (workflowy sa self-contained; test rownosci: formatowanie-koncowe.test.mjs).
+function uwagaFormatowania(stdout) {
+  const linia = String(stdout || '').trim().split('\n').pop() || ''
+  let w = null
+  try {
+    w = JSON.parse(linia)
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e
+  }
+  if (!w || !Array.isArray(w.zostalo)) return 'UWAGA: kontrola formatowania bez wyniku — sprawdz: `node .claude/scripts/bramki/formatowanie.mjs --zadanie <zadanie>`'
+  if (w.status === 'blad') return `UWAGA: formatowania nie sprawdzono (${w.powod}); jesli CI projektu je sprawdza, PR moze na nim stanac`
+  const czesci = [
+    ...(w.zostalo.length ? [`pliki do recznej naprawy: ${w.zostalo.map((z) => `${z.plik} (${z.powod})`).join(', ')}`] : []),
+    ...(w.zastane ? [`niesformatowane pliki spoza zadania: ${w.zastane} (lista: skrypt format:check projektu)`] : []),
+  ]
+  return czesci.length ? `UWAGA: CI projektu moze zatrzymac PR na formatowaniu — ${czesci.join('; ')}` : null
+}
+
 const BLOK_GH = `
 === PRACA Z gh (twarde reguly) ===
 - Tresc pull requesta i tresc komentarza podawaj ZAWSZE przez plik albo parametr GraphQL, NIGDY przez stdin:
@@ -109,6 +127,7 @@ const START = {
     },
     // Punkt 7 (stempel sprawdzenia): commity PR ze zmiana kodu bez linii `Sprawdzono:` z wynikiem — ze skryptu niesprawdzone.mjs.
     niesprawdzone: { type: 'array', items: { type: 'string' }, description: '"<sha> <temat> — <powod>" z niesprawdzone.mjs; pusta = kazdy commit z kodem ma wynik' },
+    formatowanie: { type: 'string', description: 'ostatnia linia stdout `formatowanie.mjs --zadanie` 1:1 (JSON w jednej linii)' },
   },
   required: ['bramka', 'branch', 'prUtworzony'],
 }
@@ -1130,6 +1149,8 @@ moze nie miec podsumowania): tytul PR "<tytul zadania> — cz. ${cz.czesc} z ${c
 fazy N" dla faz ${cz.fazy}), otwarte wpisy z \`${zrodloOpisu}/known-issues.md'\` (${otwartyWpis}; brak pliku = brak wpisow). Pierwsza linia opisu:
 "Część ${cz.czesc} z ${cz.czesci} — fazy ${cz.fazy}${cz.ostatnia ? '' : '; kolejne części po merge\'u tej'}."\n${cz.czesc > 1 ? watkiPoprzednich(cz, zadanie) : ''}`
     : ''
+  // Czesc nieostatnia: sama lista, bo dodatkowy commit na dokumentach zadania dalby konflikt przy rebase'ie nastepnej czesci.
+  const formatowanie = `node .claude/scripts/bramki/formatowanie.mjs --zadanie ${zadanie}${cz && !cz.ostatnia ? ' --sprawdz' : ''}`
   const wynik = await agent(
     `Jestes bramka wejscia skilla /dev-pr dla zadania "${zadanie}". Sprawdzasz warunki i — gdy trzeba —
 tworzysz pull requesta. NIE naprawiasz kodu i NIE odpowiadasz na zadne komentarze.
@@ -1140,6 +1161,10 @@ BRAMKA (wszystkie trzy warunki musza byc spelnione; ktorykolwiek niespelniony =>
 2. Drzewo czyste: \`git status --short\` puste. Niezacommitowane zmiany = STOP (nie commituj ich sam —
    nie wiesz, czy naleza do tego zadania).
 3. Zadanie istnieje: katalog \`docs/completed/${zadanie}\` ALBO \`docs/active/${zadanie}\`. Brak obu = STOP.
+
+FORMATOWANIE (po bramce, przed pushem; commity smoke'u powstaly po archiwizacji): \`${formatowanie}\`.
+Skrypt sam poprawia pliki zadania i sam commituje, a z --sprawdz tylko podaje liste. formatowanie = ostatnia linia stdout 1:1, takze przy kodzie 1.
+To nie warunek bramki.
 
 GALAZ NA GITHUBIE (po bramce; PR i recenzja bota dotycza czubka na origin, a po archiwizacji zostaja lokalne commity smoke'u
 i poprawek): \`git fetch origin\`, potem porownaj biezaca galaz z \`origin/<galaz>\` (\`git rev-list --left-right --count\`).
@@ -1171,7 +1196,7 @@ STAN PULL REQUESTA:
      NIGDY przez stdin — patrz blok gh nizej.
   c) Odczytaj stan nowego PR tym samym \`gh pr view --json ...\` i zwroc prUtworzony=true.
 
-Poza krokiem GALAZ NA GITHUBIE nie pushujesz; nie mergeujesz i nie zmieniasz kodu. Zwroc obiekt zgodny ze schematem.${BLOK_GH}`,
+Poza krokiem GALAZ NA GITHUBIE nie pushujesz; nie mergeujesz i sam nie zmieniasz kodu. Zwroc obiekt zgodny ze schematem.${BLOK_GH}`,
     { schema: START, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `pr:start:${zadanie}` }
   )
   if (!wynik) return { status: 'BLAD', etap, powod: 'Bramka wejscia zwrocila null (agent padl) — sprobuj ponownie albo sprawdz `gh auth status`.' }
@@ -1184,7 +1209,9 @@ Poza krokiem GALAZ NA GITHUBIE nie pushujesz; nie mergeujesz i nie zmieniasz kod
   }
   log(`/dev-pr: PR #${wynik.prNumer} ${wynik.prUtworzony ? 'UTWORZONY' : 'istnieje'} (${wynik.prUrl || 'brak url'}), head ${String(wynik.headRefOid || '').slice(0, 8)}`)
   if (wynik.niesprawdzone && wynik.niesprawdzone.length) log(`/dev-pr: commity bez sprawdzenia (${wynik.niesprawdzone.length}): ${wynik.niesprawdzone.join('; ')}`)
-  return { status: 'OK', etap, ...wynik, ...(cz ? { czesc: cz.czesc, czesci: cz.czesci, fazy: cz.fazy } : {}) }
+  const uwagaFormatu = uwagaFormatowania(wynik.formatowanie)
+  if (uwagaFormatu) log(`/dev-pr: ${uwagaFormatu}`)
+  return { status: 'OK', etap, ...wynik, uwagaFormatu, ...(cz ? { czesc: cz.czesc, czesci: cz.czesci, fazy: cz.fazy } : {}) }
 }
 
 // ── Etap: zbierz (Faza 2 — zebranie i klasyfikacja watkow) ────────────────
@@ -1426,7 +1453,8 @@ poprawka lamiaca ktorakolwiek z nich wraca jako kolejny komentarz bota albo jako
    Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
 2. WALIDACJA przed commitem: typecheck, testy, build. Wynik zapisz w \`walidacjaDetal\` (ktore komendy,
    z jakim skutkiem). Walidacja FAIL => NIE commituj i NIE pushuj, zwroc walidacja="FAIL" z detalem.
-3. COMMIT jawnym pathspec zmienionych plikow (ZAKAZ \`git add -A\` i \`git add .\`), komunikat
+3. COMMIT: przed nim \`node .claude/scripts/bramki/formatowanie.mjs --pliki <zmienione pliki po przecinku>\` (CI projektu sprawdza format jako
+   pierwsze; projekt bez format:check = status pominieta). Potem commit jawnym pathspec zmienionych plikow (ZAKAZ \`git add -A\` i \`git add .\`), komunikat
    \`fix(pr): tura ${tura} — poprawki po review bota\`. ${BLOK_STEMPLA}
    Potem \`git push origin "$(git branch --show-current)"\`.
 4. ODPOWIEDZI W WATKACH, po pushu. Kazdy watek z obu list dostaje odpowiedz po polsku, zakonczona osobna linia ze znacznikiem:
@@ -1763,7 +1791,7 @@ Zwroc obiekt zgodny ze schematem.`,
   const c = await agent(
     `Zamknij uzgodnienie CLAUDE.md zadania "${zadanie}" na galezi ${u.glowna}.
 1. \`${komenda}\` — zmienia pole claude_md na "uzgodniono". Kod 3 = pola do-uzgodnienia nie ma: nie commituj, przejdz do pkt 3.
-2. \`git add -- ${u.plikDecyzji}\` oraz \`git add -- CLAUDE.md\`, gdy plik istnieje (zadnych innych sciezek), potem
+2. \`node .claude/scripts/bramki/formatowanie.mjs --pliki CLAUDE.md,${u.plikDecyzji}\` (kod 1 nie przerywa), potem \`git add -- ${u.plikDecyzji}\` oraz \`git add -- CLAUDE.md\`, gdy plik istnieje (zadnych innych sciezek), potem
    \`git commit -m "docs(${zadanie}): CLAUDE.md uzgodniony po merge'u"\` — temat w jednej linii, stopka wylacznie drugim \`-m\`.
    commit = krotki hash.
 3. pole = sama wartosc (bez "claude_md: ") z \`git show HEAD:${u.plikDecyzji} | grep -m1 '^claude_md:'\`.
@@ -1842,6 +1870,7 @@ ${JSON.stringify(odlozone, null, 2)}
    (czesc nieostatnia) = odlozoneZapisane 0 — start kolejnej czesci zbierze je z PR.
 ` : ''}5. Zacommituj artefakty bazy wiedzy jawnym pathspec (docs/solutions/, docs/learned-patterns.md,
    docs/CONCEPTS.md, docs/reviews/propozycje-do-reviewerow.md, docs/completed/${zadanie}/known-issues.md — te, ktore realnie zmieniles), bez \`git add -A\` i \`git add .\`.
+   Przed commitem uruchom na tych plikach \`node .claude/scripts/bramki/formatowanie.mjs --pliki <pliki po przecinku>\`.
    commit = krotki hash; bez zmian do zacommitowania commit null, push false, pushDetal "brak commita"${bezPusha ? '' : ' i pomin pkt 7 (pkt 6 robisz)'}.
 ${krokiPoCommicie(6)}${bezPusha ? '' : `
    Po merge'u z \`--delete-branch\` biezaca galaz to glowna, wiec push wysyla commit compoundu na glowna — bez niego

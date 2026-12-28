@@ -18,6 +18,8 @@ const NAGLOWEK_REVIEW = /^### (P[123]) · \w+ · `([^`:]+):(\d+)`/
 const SEKCJA_OBALONYCH = /^## Obalone przez verify/
 const WPIS_OBALONY = /^- \[(P[123])\/\w+\] ([^\s:]+):(\d+) .*\(zrodlo: ([\w-]+)\)\s*$/
 const WPIS_KNOWN_ISSUES = /^- \S+ \[(P[123])(?:\/([\w-]+))?\] ([^\s:]+):(\d+)/
+// Rzadka utrata danych z review jest w known-issues decyzja operatora, a nie wierszem P3.
+const WPIS_DECYZJI = /^- \[(DECYZJA) · faza \d+ · review\] ([^\s:]+):(\d+)/
 // Review zapisuje os nazwa reviewera (`_zrodlo`), bot — os ze slownika OSIE_UWAG dev-pr-wf.js (spec, test).
 const OS_BOTA = new Map([['spec-compliance', 'spec'], ['test-coverage', 'test']])
 // Pierwsze miejsce `plik:linia` albo `plik:od-do` w polu watku; reszta (prefiks `(recenzja ogolna)`, dopiski w nawiasie) to opis.
@@ -44,6 +46,8 @@ export function findingiRaportow(raporty) {
       if (o) return [{ zrodlo: nazwa, waga: o[1], os: OS_BOTA.get(o[4]) ?? o[4], plik: o[2], linia: Number(o[3]), obalony: true }]
       const r = wiersz.match(NAGLOWEK_REVIEW)
       if (r) return [{ zrodlo: nazwa, waga: r[1], os: null, plik: r[2], linia: Number(r[3]) }]
+      const d = wiersz.match(WPIS_DECYZJI)
+      if (d) return [{ zrodlo: nazwa, waga: d[1], os: null, plik: d[2], linia: Number(d[3]) }]
       const k = wiersz.match(WPIS_KNOWN_ISSUES)
       return k ? [{ zrodlo: nazwa, waga: k[1], os: k[2] ? OS_BOTA.get(k[2]) ?? k[2] : null, plik: k[3], linia: Number(k[4]) }] : []
     })

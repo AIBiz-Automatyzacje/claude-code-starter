@@ -94,6 +94,7 @@ runu; warunki i prosby wysylasz wczesniej). Odczyt: `docs/reviews/2026-09-19-ana
 5. Porzadki (paczka 8): agent `porzadki:kandydaci` przed `walidacja-koncowa`. Zero pozycji: log `Porzadki: brak martwego kodu i kopii` i zadnych
    innych agentow `porzadki:*`. Sa pozycje: commity `refactor(smoke-autopilot): porzadki — …`, agent `porzadki:kontrola`, potem `porzadki:domkniecie`, sekcja
    `## Porządki` w podsumowaniu, `run.porzadki` w telemetrii, a kazdy usuniety kod jest z tego zadania (`git show` commitow porzadkow).
+   Test, ktory padl losowo w tym przebiegu: agent `losowe:zmiany` po zielonej walidacji; bez takiego testu agentow `losowe:*` nie ma.
 
 ## Srodowisko E2E kopii i dwa przebiegi (P14)
 

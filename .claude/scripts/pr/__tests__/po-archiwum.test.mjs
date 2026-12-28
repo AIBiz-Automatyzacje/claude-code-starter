@@ -49,6 +49,7 @@ function repo(o = {}) {
   sha.serwer = commit(k, 'fix(serwer): pliki odznaki podawane', { 'server/odznaka.ts': 'x\n', 'docs/operator/smoke.md': '- [x] 2\n' })
   sha.naklejka = commit(k, 'feat(odznaka): naklejka', { 'src/odznaka/naklejka.tsx': 'x\n', 'src/odznaka/naklejka.test.tsx': 'x\n', '.claude/skills/weryfikacja/mapa-funkcji.md': 'x\n' })
   commit(k, 'fix(pr): tura 1 — poprawki po review bota', { 'src/b.ts': 'b\n' })
+  commit(k, `style(${Z}): formatowanie`, { 'src/b.ts': 'b2\n' })
   return { k, sha }
 }
 

@@ -190,7 +190,7 @@ plików pokazanych operatorowi, za jego zgodą. Po STOP-ie z tego powodu operato
 
 `status: "OK"` → powiedz jednym zdaniem, czy PR został utworzony, czy już istniał, i podaj URL. Niepuste `niesprawdzone`
 (commity z kodem bez linii `Sprawdzono:` z wynikiem) wypisz pod spodem, po linii na commit, i powtórz w raporcie końcowym:
-operator wie wtedy, którego kodu nic nie sprawdziło. To informacja, nie bramka: PR idzie dalej.
+operator wie wtedy, którego kodu nic nie sprawdziło. To informacja, nie bramka: PR idzie dalej. Tak samo wypisz niepuste `uwagaFormatu`.
 
 ### 2–5. Tury — od recenzji bota do bramki merge'a
 

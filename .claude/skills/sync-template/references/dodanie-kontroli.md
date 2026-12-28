@@ -17,13 +17,13 @@ Operator kazał pracować bez pytań → niczego nie dodajesz i nie zapisujesz o
 
 ## Zasady dodawania
 
-1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
-2. Kolejność: martwy kod, rozmiar strony, próba migracji, testy w CI, ochrona gałęzi. Następną zaczynasz po zamknięciu poprzedniej.
+1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json`, `.gitignore` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
+2. Kolejność: martwy kod, rozmiar strony, próba migracji, siła testów, testy w CI, ochrona gałęzi. Następną zaczynasz po zamknięciu poprzedniej.
 3. Ustawienia dopasowujesz w pliku próbnym obok `package.json` pakietu i dopiero gotowe przenosisz pod docelową nazwę. Pliku o docelowej nazwie hook `blokady-bramek` nie pozwoli ci już zmienić ani usunąć.
 4. Komenda z pola `naprawa` kończy się na `cp <wzór> <cel>`: uruchom ją z plikiem próbnym zamiast `<cel>`. Komenda bez `cp` znaczy, że projekt ma już swoje ustawienia: instalujesz paczkę, uruchamiasz narzędzie bez opcji `--config` i ustawień nie zmieniasz.
 5. Kontrola działa, gdy są spełnione trzy warunki: narzędzie dało poprawny przebieg na docelowym pliku, `node_modules/.bin/<narzędzie>` istnieje w tym samym pakiecie co ustawienia (bez tego bramki autopilota go nie widzą; w workspaces instalacja bywa przeniesiona do korzenia, wtedy zasada 7) i `brakujace-kontrole.mjs . --propozycje` nie wypisuje już tej kontroli dla tego pakietu. Drugi warunek sprawdź zaraz po instalacji, przed utworzeniem docelowego pliku. Kolejny pakiet z tym samym brakiem robisz tak samo.
-6. Commit jawnymi ścieżkami: ustawienia, `package.json`, plik blokady. Tytuł: `chore: kontrola <nazwa>`.
-7. Kontroli nie da się uruchomić (instalacja, build albo narzędzie kończy się błędem) → cofnij `package.json` i plik blokady (`git restore`), usuń plik próbny i podaj operatorowi komunikat. Odmowy nie zapisujesz, chyba że operator tak zdecyduje.
+6. Commit jawnymi ścieżkami: ustawienia, `package.json`, plik blokady i `.gitignore`, jeśli komenda go zmieniła. Tytuł: `chore: kontrola <nazwa>`.
+7. Kontroli nie da się uruchomić (instalacja, build albo narzędzie kończy się błędem) → cofnij `package.json`, `.gitignore` i plik blokady (`git restore`), usuń plik próbny i podaj operatorowi komunikat. Odmowy nie zapisujesz, chyba że operator tak zdecyduje.
 
 ## Martwy kod
 
@@ -56,6 +56,17 @@ To sama paczka, bez pliku ustawień i bez narzędzia w `node_modules/.bin`, wię
    ```bash
    node -e "const f=require('fs'),k=JSON.parse(f.readFileSync('knip.json','utf8'));k.ignoreDependencies=[...new Set([...(k.ignoreDependencies??[]),'@electric-sql/pglite'])];f.writeFileSync('knip.json',JSON.stringify(k,null,2)+'\n')"
    ```
+
+## Siła testów
+
+Narzędzie (Stryker) psuje zmieniony kod i sprawdza, czy testy to zauważą. Autopilot uruchamia je na liniach zmienionych w fazie; niczego nie blokuje, a listę przeoczonych zmian dostaje agent, który pisze testy. Plik próbny: `stryker-probny.json`, docelowy: `stryker.config.json`.
+
+1. Zwykłe testy muszą być zielone: uruchom skrypt `test`. Czerwone → najpierw osobne zadanie na ich naprawę, tej kontroli teraz nie dodajesz.
+2. Uruchom komendę z pola `naprawa` z plikiem próbnym jako celem `cp`. Polecenie `printf … >> .gitignore` w środku dopisuje katalog roboczy narzędzia.
+3. Wybierz jeden mały plik kodu (do ok. 100 linii), który ma własny test, i uruchom w pakiecie `node_modules/.bin/stryker run stryker-probny.json --mutate <plik> --reporters clear-text`. Kod 0 z tabelą wyników to poprawny przebieg, także gdy część zmian nie została zauważona. Bieg zaczyna się od wszystkich testów projektu, więc może trwać kilka minut: uruchom go w tle.
+4. Testy padają tylko pod tym narzędziem → przeczytaj, na czym. Brak zmiennej środowiskowej: podaj operatorowi jej nazwę. Test zależny od ścieżki albo zewnętrznej usługi: zasada 7, z nazwą testu w komunikacie. Testów nie zmieniasz.
+5. Przenieś plik pod docelową nazwę i powtórz przebieg z punktu 3 bez nazwy pliku ustawień.
+6. Podaj operatorowi, ile zmian testy wykryły, a ile przeoczyły w pliku próbnym, i że autopilot sprawdzi tak tylko nowy kod.
 
 ## Testy w CI
 

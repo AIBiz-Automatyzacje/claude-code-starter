@@ -26,6 +26,7 @@ import { parseArgs } from 'node:util'
 import { bramkaAkceptacja } from './akceptacja.mjs'
 import { zmianyFazy } from './diff.mjs'
 import { bramkaEslint } from './eslint.mjs'
+import { bramkaFormatowanie } from './formatowanie.mjs'
 import { bramkaKnip } from './knip.mjs'
 import { bramkaKopie } from './kopie.mjs'
 import { bramkaNiezmiennoscMigracji } from './migracje.mjs'
@@ -95,6 +96,8 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza, bezStrykera) 
   const kolejka = [
     ['typecheck', () => zNarzedziem(n.tsc, (t) => bramkaTsc(projekt, t))],
     ['eslint', () => zNarzedziem(n.eslint, (t) => bramkaEslint(projekt, t, zmiany))],
+    // Skrypty formatowania w pakietach tez uruchamia przebieg korzenia.
+    ['formatowanie', () => (projekt === korzen ? bramkaFormatowanie(projekt, zmiany) : { status: 'pominieta', sekundy: null, trafienia: [], powod: 'formatowanie sprawdza przebieg korzenia projektu' })],
     ['polskieZnaki', () => bramkaPolskieZnaki(projekt, zmiany, korzen)],
     ['testyTypow', () => zNarzedziem(n.vitest, (t) => bramkaVitestTypecheck(projekt, t))],
     ['knip', () => zNarzedziem(n.knip, (t) => bramkaKnip(projekt, t, zmiany))],
