@@ -1,9 +1,10 @@
 # Sprawdzanie poprawek szablonu po prawdziwym zadaniu
 
 Do każdej poprawki są tu dwa pytania: **czy krok się wykonał** i **czy daje to, czego oczekiwaliśmy**. Opis samych zmian jest
-w `2026-12-20-testy-i-orkiestracja-LISTA.md`. Stan na 27.12.2026: dwa pierwsze zadania na szablonie z PR #34
-(Vibersi, „poprawki po audytach” i Exam Platform, „naprawy po audycie”) przeszły autopilota, a Vibersi także smoke. Reszta części D
-i część E czekają na `/dev-pr`. „Exam” w kolumnie „Stan” to Exam Platform z 27.12.
+w `2026-12-20-testy-i-orkiestracja-LISTA.md`. Stan na 28.12.2026: trzy pierwsze zadania po paczkach przeszły autopilota
+(Vibersi, „poprawki po audytach”; Exam Platform, „naprawy po audycie”; dashboard, E6), a Vibersi także smoke. Reszta części D
+i część E czekają na `/dev-pr`. W kolumnie „Stan” „Exam” to Exam Platform z 27.12,
+a „E6” to dashboard z 27–28.12.
 
 ## Jak sprawdzić
 
@@ -49,22 +50,22 @@ a nie że wersja jest starsza.
   18.01.2027. Przed przeliczeniem nie używaj z raportu: 10a („równolegle”, „budowanie p50”), 10c („doręczone”), 10i („czas”) i sekund agentów.
 - Liczby z sekcji „przepuszczone do bota” mają sens dopiero po `/dev-pr` z botem.
 
-## Punkt odniesienia: trzy zadania sprzed paczek i dwa pierwsze po nich
+## Punkt odniesienia: trzy zadania sprzed paczek i trzy pierwsze po nich
 
 Policzone z gita i raportów recenzji. Trzy pierwsze to dashboard Akademii: E3 budował szablon z PR #17, faktury i E5 szablon
-z PR #20. Dwa ostatnie, Vibersi i Exam Platform, szły na szablonie z PR #34. To głównie małe
-poprawki i naprawy błędów, więc czasu i liczby testów na 1000 linii nie porównuj wprost.
+z PR #20. Vibersi i Exam Platform szły na szablonie z PR #34. To głównie małe
+poprawki i naprawy błędów, więc czasu i liczby testów na 1000 linii nie porównuj wprost. Dashboard E6 szedł na szablonie z PR #32.
 
-| Miara | E3 (22.12) | Faktury (23.12) | E5 (25.12) | Vibersi, poprawki po audytach (27.12) | Exam Platform, naprawy po audycie (27.12) |
-|---|---|---|---|---|---|
-| Fazy | 5 | 6 | 6 | 6 | 5 |
-| Dodane linie: kod / testy | 4,3 tys. / 7,8 tys. | 7,7 tys. / 13,6 tys. | 13,2 tys. / 20,9 tys. | 3,0 tys. / 4,6 tys. | 3,7 tys. / 9,5 tys. |
-| Linie testów na 1000 linii kodu | 1802 | 1770 | 1585 | ok. 1520 | ok. 2574 |
-| Uwagi P1 / P2 | 3 / 30 | 1 / 42 | 1 / 54 | 1 / 22 | 2 / 40 |
-| Uwagi P1 i P2 na 1000 linii kodu i testów | 2,7 | 2,0 | 1,6 | 3,0 | 3,2 |
-| W tym od recenzenta testów | 17 z 33 (52%) | 24 z 43 (56%) | 22 z 55 (40%) | 7 z 23 (30%) | 19 z 42 (45%) |
-| Uwagi P3 na liście znanych problemów | 34 | 55 | 73 | 43 otwarte, z tego ok. 14 o kodzie sprzed zadania | 42 |
-| Czas na 1000 linii kodu i testów | ok. 20 min | ok. 21 min | ok. 16 min (z historii gita, bez odliczania przerw) | ok. 44 min | ok. 21 min |
+| Miara | E3 (22.12) | Faktury (23.12) | E5 (25.12) | Vibersi, poprawki po audytach (27.12) | Exam Platform, naprawy po audycie (27.12) | Dashboard, E6 (27–28.12) |
+|---|---|---|---|---|---|---|
+| Fazy | 5 | 6 | 6 | 6 | 5 | 7 |
+| Dodane linie: kod / testy | 4,3 tys. / 7,8 tys. | 7,7 tys. / 13,6 tys. | 13,2 tys. / 20,9 tys. | 3,0 tys. / 4,6 tys. | 3,7 tys. / 9,5 tys. | 9,7 tys. / 15,1 tys. |
+| Linie testów na 1000 linii kodu | 1802 | 1770 | 1585 | ok. 1520 | ok. 2574 | 1560 |
+| Uwagi P1 / P2 | 3 / 30 | 1 / 42 | 1 / 54 | 1 / 22 | 2 / 40 | 3 / 67 |
+| Uwagi P1 i P2 na 1000 linii kodu i testów | 2,7 | 2,0 | 1,6 | 3,0 | 3,2 | 2,8 |
+| W tym od recenzenta testów | 17 z 33 (52%) | 24 z 43 (56%) | 22 z 55 (40%) | 7 z 23 (30%) | 19 z 42 (45%) | 29 z 70 (41%) |
+| Uwagi P3 na liście znanych problemów | 34 | 55 | 73 | 43 otwarte, z tego ok. 14 o kodzie sprzed zadania | 42 | 70 |
+| Czas na 1000 linii kodu i testów | ok. 20 min | ok. 21 min | ok. 16 min (z historii gita, bez odliczania przerw) | ok. 44 min | ok. 21 min | ok. 24 min |
 
 Linie testów na 1000 linii kodu policzysz tak (`<od>` to commit „inicjalizacja planu”, `<do>` to commit „archiwum”):
 
@@ -113,12 +114,12 @@ Podsumowanie zadania to `docs/completed/<zadanie>/<zadanie>-podsumowanie.md`. �
 
 | PR | Poprawka | Czy działa: gdzie to widać | Czy daje efekt: było → oczekiwane | Stan |
 |---|---|---|---|---|
-| #14 | Fale budowania | Raport, 10a: „równolegle N z M faz” | 4 z 99 faz wielojednostkowych → większość. E3: 4 z 5, zysk ok. 14 min z 91 | działa: Vibersi 4 z 6 faz, najwyżej 3 jednostki naraz, zysk ok. 30 min ze 158 (z pliku przebiegu; raport przed PR #37 podawał 6 z 6). Exam: 3 z 5 faz, najwyżej 3 naraz, zysk ok. 10 min |
-| #19 | Kolizja pliku w fali | Raport, 10a: „jednostki ponowione po kolizji plików” | Kolizja zatrzymywała zadanie → faza idzie dalej. Zero znaczy tylko, że kolizji nie było | 0 kolizji w Vibersi, więc samo ponowienie nadal niesprawdzone. Exam też 0 |
+| #14 | Fale budowania | Raport, 10a: „równolegle N z M faz” | 4 z 99 faz wielojednostkowych → większość. E3: 4 z 5, zysk ok. 14 min z 91 | działa: Vibersi 4 z 6 faz, najwyżej 3 jednostki naraz, zysk ok. 30 min ze 158 (z pliku przebiegu; raport przed PR #37 podawał 6 z 6). Exam: 3 z 5 faz, najwyżej 3 naraz, zysk ok. 10 min. E6: 5 z 7 faz, zysk ok. 20 min |
+| #19 | Kolizja pliku w fali | Raport, 10a: „jednostki ponowione po kolizji plików” | Kolizja zatrzymywała zadanie → faza idzie dalej. Zero znaczy tylko, że kolizji nie było | działa: w E6 jedna kolizja, jednostka ponowiona w 5,5 min i faza poszła dalej. Vibersi i Exam: 0 kolizji |
 | #16 | Testy dopisuje builder | Raport, 10b: „testy dopisane przez builderów” | Uwagi P1/P2 o testach na fazę: 4,1 → mniej. E3: 3,4, faktury 4,0, E5 3,7 | działa: Vibersi 81 testów od builderów, uwagi o testach 1,2 na fazę. Stryker padł w domknięciu 3 z 6 faz. Exam: 33 testy, uwagi o testach 3,8 na fazę, bez spadku; Strykera nie ma |
-| #16 | Notatki między jednostkami | Raport, 10c: „notatki doręczone N z M”. Niedoręczona wraca do recenzenta, więc nie ginie | 63 uwagi szły do recenzenta zamiast do kolejnej jednostki → prawie wszystkie doręczone. E3: 34 z 34 | działa: Vibersi 24 z 24 według logu (raport przed PR #37 podawał błędnie 0). Exam: 24 z 24 |
+| #16 | Notatki między jednostkami | Raport, 10c: „notatki doręczone N z M”. Niedoręczona wraca do recenzenta, więc nie ginie | 63 uwagi szły do recenzenta zamiast do kolejnej jednostki → prawie wszystkie doręczone. E3: 34 z 34 | działa: Vibersi 24 z 24 według logu (raport przed PR #37 podawał błędnie 0). Exam: 24 z 24. E6: 52 z 52 |
 | #16 | Baza tymczasowa | Raport, 10d: jednostki z bazą lokalną, tymczasową i bez bazy. Potrzebny lokalny Supabase albo paczka PGlite | 24 uwagi o braku bazy na 11 faz → „bez bazy 0”. Samej liczby uwag nie porównuj, bo teraz powstaje najwyżej jedna na fazę | nie działało w Vibersi: 5 jednostek bez bazy, bo projekt nie miał paczki `@electric-sql/pglite`. Doctor już o tym mówi, patrz „Poprawione”. Exam nie używa Supabase, więc tego nie sprawdza (3 jednostki z bazą lokalną, 1 bez bazy) |
-| #16 | Testy akceptacyjne | Raport, 10e. Potrzebny zestaw zatwierdzony przez Ciebie w terminalu | Brak liczby sprzed zmiany, to nowa kontrola | nieużyte w 5 zadaniach |
+| #16 | Testy akceptacyjne | Raport, 10e. Potrzebny zestaw zatwierdzony przez Ciebie w terminalu | Brak liczby sprzed zmiany, to nowa kontrola | nieużyte w 6 zadaniach |
 | #17 | Naprawiacz poprawia też opisy i stare nazwy | Raport, 10g | Pozycje K-4 i K-5 na fazę: 1,9 → mniej. E3: 1,0 | działa: Vibersi 0,8 na fazę. Exam: 0,8 na fazę |
 | #20 | Długie komendy jednym wywołaniem | Osobnego śladu nie ma. Pośrednio: raport, sekcja 5, zatrzymania z powodu braku odpowiedzi | Brak liczby sprzed zmiany | słabo mierzalne |
 | #20 | Koszt według modelu i nowego cennika | Raport, nagłówek sekcji 1: „cache read 0,05” | Koszty zawyżone o 20–35% → według aktualnego cennika | działa: raport liczy według nowego cennika |
@@ -127,12 +128,12 @@ Podsumowanie zadania to `docs/completed/<zadanie>/<zadanie>-podsumowanie.md`. �
 | #24 | Recenzenci: utrata danych, awarie, indeksy, blokady | Raport, sekcja 4: wiersze `correctness` i `performance`, „przepuszczone do bota” | Próba: 9 z 11 błędów → 10–11 z 11. Liczby na żywo: z raportu za okres sprzed synchronizacji | niesprawdzone |
 | #24 | Usterka sprzed zadania trafia do Ciebie | `known-issues.md`, „Decyzje operatora”: wpisy recenzji o starym kodzie. Brak wpisu może znaczyć, że takiej usterki nie było | Brak liczby sprzed zmiany. Takie usterki znikały bez śladu | częściowo: starsze usterki są na liście P3, w „Decyzjach operatora” żadnej |
 | #26 | Mniej zbędnych testów | Raporty recenzji: uwagi o powtórkach. Usunięte testy: dziennik w `<zadanie>-kontekst.md` i commity naprawy, z powodem „powtorka — zostaje …” (bywa bez polskich znaków) | Linie testów na 1000 linii kodu: 1585–1802 → mniej. Uwagi o testach na fazę: 3,4–4,0 → mniej, ale na początku mogą wzrosnąć, bo recenzent zgłasza nowy rodzaj | działa, efekt mały: ok. 1520 linii na 1000, jedna powtórka usunięta z uzasadnieniem. Exam: ok. 2574, czyli więcej, ale to głównie naprawy błędów, więc bez wniosku |
-| #30 | Kopie funkcji w fazie | Raport, 10h: „sprawdzone fazy” większe od zera, gdy zadanie zmieniało JavaScript albo TypeScript. Linie „kopia:” w dzienniku (`<zadanie>-kontekst.md`) | Vibersi, na jedną część zadania: 0–21 zgłoszeń, w kodzie aplikacji 0–7 → mniej z zadania na zadanie. Podział na kod i testy tylko z linii „kopia:” | działa: 5 faz sprawdzonych, zgłoszenia w 2, tylko w testach. Exam: 5 faz sprawdzonych; raport podaje zgłoszenia w 5, dziennik w 3 (tylko testy), rozjazd niewyjaśniony |
-| #31 | „Kontrole, które nie działały” | Sekcja w podsumowaniu. Dashboard bez `knip` i Strykera powinien ją mieć, gdy zadanie zmienia kod w `frontend/` | Braki były niewidoczne → każdy jest nazwany | działa: podsumowanie nazwało Strykera. Exam: tak samo, brak Strykera |
+| #30 | Kopie funkcji w fazie | Raport, 10h: „sprawdzone fazy” większe od zera, gdy zadanie zmieniało JavaScript albo TypeScript. Linie „kopia:” w dzienniku (`<zadanie>-kontekst.md`) | Vibersi, na jedną część zadania: 0–21 zgłoszeń, w kodzie aplikacji 0–7 → mniej z zadania na zadanie. Podział na kod i testy tylko z linii „kopia:” | działa: 5 faz sprawdzonych, zgłoszenia w 2, tylko w testach. Exam: 5 faz sprawdzonych; raport podaje zgłoszenia w 5, dziennik w 3 (tylko testy), rozjazd niewyjaśniony. E6: linie „kopia:” w 3 fazach (1, 5 i 1), 3 w kodzie aplikacji, z tego 1 uznana za nie-kopię |
+| #31 | „Kontrole, które nie działały” | Sekcja w podsumowaniu. Dashboard bez `knip` i Strykera powinien ją mieć, gdy zadanie zmienia kod w `frontend/` | Braki były niewidoczne → każdy jest nazwany | działa: podsumowanie nazwało Strykera. Exam: tak samo, brak Strykera. E6: nazwane brak kontroli rozmiaru strony i Strykera |
 | #31 | Kod używany tylko przez własny test | Raporty recenzji: uwaga o kodzie używanym tylko w testach. Potrzebny `knip` | Brak liczby sprzed zmiany. Dashboard i Exam Platform: po dwa takie miejsca w sprawdzonym pliku | niesprawdzone |
-| #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | krok działa, efekt zerowy: 4 dobre commity cofnął losowy test niezwiązany z porządkami. Poprawione, do sprawdzenia. Exam: działa, z 10 pozycji 7 zrobionych, 3 zostawione z powodem, 0 cofniętych, linie −81 / +81, ok. 7 min; poprawki z PR #38 to nie sprawdza, bo zadanie szło na PR #34 |
+| #32 | Porządki na końcu zadania | Raport, 10i: „pozycje” większe od zera, a w podsumowaniu nie ma zdania „Porządki się nie odbyły”. Zero pozycji i brak sekcji = nie było czego sprzątać | Uwagi P3 na liście: 34, 55, 73 → mniej, ale tylko o wpisy o kopiach i martwym kodzie (ok. 1/6 listy). W 10i „runy cofnięte przez czerwoną walidację” zero, a czas do kilku minut | krok działa, efekt zerowy: 4 dobre commity cofnął losowy test niezwiązany z porządkami. Poprawione, do sprawdzenia. Exam: działa, z 10 pozycji 7 zrobionych, 3 zostawione z powodem, 0 cofniętych, linie −81 / +81, ok. 7 min; poprawki z PR #38 to nie sprawdza, bo zadanie szło na PR #34. E6: działa, 10 pozycji: 4 zrobione, 6 zostawionych, 0 cofniętych, 8 poza limitem, linie −30 / +12, ok. 6 min |
 | #8 | Testy niestabilne | Sekcja „Niestabilne testy” w podsumowaniu, gdy test padł losowo | Brak liczby sprzed zmiany. E5: wykryty 1 plik | częściowo: w Vibersi losowy test nie trafił do sekcji, bo walidacja uznała go za zwykłą porażkę. Poprawione, do sprawdzenia. Exam: sekcja nazwała 1 plik, ale test ze znaną przyczyną nie został naprawiony. Poprawione w PR #41, do sprawdzenia |
-| #10 | Test przed poprawką | Sekcja „Test przed poprawką” w podsumowaniu | Uwagi P2 o poprawności i bezpieczeństwie: E3 2 z 2, faktury 1 z 1, E5 6 z 6. P1: 0 z 3, 1 z 1, 0 z 1. W fakturach liczba może nie obejmować faz sprzed zatrzymania | działa: Vibersi P1 1 z 1, P2 4 z 4. Exam: P2 7 z 7, P1 0 z 2 (obie uwagi to luki w testach) |
+| #10 | Test przed poprawką | Sekcja „Test przed poprawką” w podsumowaniu | Uwagi P2 o poprawności i bezpieczeństwie: E3 2 z 2, faktury 1 z 1, E5 6 z 6. P1: 0 z 3, 1 z 1, 0 z 1. W fakturach liczba może nie obejmować faz sprzed zatrzymania | działa: Vibersi P1 1 z 1, P2 4 z 4. Exam: P2 7 z 7, P1 0 z 2 (obie uwagi to luki w testach). E6: P2 4 z 4, P1 0 z 2 (luki w testach) |
 
 ## D. `/dev-smoke` i `/dev-pr`
 
@@ -166,7 +167,7 @@ PR #27 poprawia tylko test samego szablonu na Windows, w projektach nie ma czego
 | Kiedy | Decyzja | Skąd dane |
 |---|---|---|
 | ok. 3.01.2027 | Czy testy na koniec odpowiedzi mają blokować | `node .claude/hooks/stop-testy.mjs --podsumowanie` |
-| teraz (są 2 zadania) | Czy kontrola „kopie” ma blokować, osobno dla kodu i dla testów | linie „kopia:” i raport, 10h. Vibersi: 2 zgłoszenia, oba w testach. Exam: w dzienniku 3 fazy, tylko testy |
+| teraz (są 3 zadania) | Czy kontrola „kopie” ma blokować, osobno dla kodu i dla testów | linie „kopia:” i raport, 10h. Vibersi: 2 zgłoszenia, oba w testach. Exam: w dzienniku 3 fazy, tylko testy. E6: 7 zgłoszeń, 3 w kodzie aplikacji, z tego 1 fałszywe |
 | po kilku PR-ach z botem | Czy reguły z przeoczeń bota zostają | część D, `przeoczenia.mjs zbierz` |
 | po kilku zadaniach | Czy usunąć zdanie o funkcji wyłączającej indeks (w próbie bez efektu) | uwagi recenzenta wydajności |
 | po ok. 30 fazach | Które osie recenzji zostają (punkt 8 drugiej listy) | raport, sekcja 4 |
@@ -198,3 +199,4 @@ Po każdym sprawdzonym zadaniu dopisz jeden wiersz.
 | 27.12.2026 | Vibersi, poprawki po audytach | PR #34 | Autopilot bez zatrzymania: 6 faz, 24 jednostki, 5 h 37 min, 0 otwartych P1/P2, scenariusze E2E 12 z 12. Równolegle budowały się fazy 3–6 (10 z 24 jednostek, najwyżej 3 naraz): 129 min zamiast 158. Fazy 1 i 2 szły po kolei, w fazie 2 dlatego, że każda jednostka miała migrację. Recenzja nie czekała już na testera E2E. Koszt ok. 1,4 M jednostek na jednostkę planu. Nie dały efektu: porządki (cofnięte przez losowy test), baza tymczasowa (brak paczki), Stryker w 3 fazach. Raport telemetrii ma błędne godziny startu agentów. |
 | 27.12.2026 | Vibersi, poprawki po audytach: `/dev-smoke` | PR #34 | Przeszedł poprawnie: 1 decyzja rozstrzygnięta poprawką, wszystkie punkty możliwe przed wdrożeniem odhaczone, 15 czeka na wdrożenie. Kontrola poprawki przez dwóch recenzentów wykryła błędy w niej samej, naprawione od razu. Luka w szablonie: migracje bazy testowej trzeba wgrać przed scaleniem części 1, bo staging wdraża się sam z `main`, a pozycja ma dopisek „(po deployu)”, więc `/dev-pr` przypomina o niej dopiero po scaleniu. Propozycja: osobny dopisek „(przed merge'em)”, o który `/dev-pr` pyta przed scaleniem. |
 | 27.12.2026 | Exam Platform, naprawy po audycie | PR #34 | Autopilot bez zatrzymania: 5 faz, 23 jednostki, 4 h 40 min, 0 otwartych P1/P2, scenariusze E2E 5 z 5, testy 3048 z 3048. Równolegle 3 z 5 faz (7 z 23 jednostek, najwyżej 3 naraz), zysk ok. 10 min; faza 3 szła po kolei przez łańcuch zależności w planie. Koszt ok. 1,3 M jednostek na jednostkę planu. Porządki pierwszy raz zostały w kodzie. Nowe błędy: losowy test ze znaną przyczyną nienaprawiony, brak kontroli formatowania, uwagi P3 o utracie danych niewidoczne w smoke'u, doctor nie zgłasza braku Strykera. |
+| 27–28.12.2026 | Dashboard, E6 | PR #32 | 7 faz, 29 jednostek, 9 h 50 min pracy, 0 otwartych P1/P2, scenariusze E2E 7 z 7. Równolegle 5 z 7 faz, zysk ok. 20 min, jedna kolizja pliku obsłużona ponowieniem. Koszt 62,8 M jednostek, czyli 2,5 M na 1000 linii kodu i testów; czas 24 min na 1000 linii. Porządki zostały w kodzie. Projekt nie miał jeszcze zmian z PR #33–#41, więc napraw z tabeli „Poprawione” nie sprawdza. |
