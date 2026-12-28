@@ -174,7 +174,7 @@ PR #27 poprawia tylko test samego szablonu na Windows, w projektach nie ma czego
 
 ## Poprawione po zadaniach z 27–28.12.2026
 
-Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie. Wiersze z PR #42 czekają jeszcze na jego scalenie.
+Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie.
 
 | Co się stało | Przyczyna | Co zmienione | Jak sprawdzić |
 |---|---|---|---|
@@ -186,9 +186,9 @@ Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie. Wiersze z
 | Niesformatowany `known-issues.md` zauważył przypadkiem recenzent, inaczej CI byłoby czerwone (Exam) | Żadna bramka nie uruchamiała `format:check` | PR #41: bramka na końcu fazy, po archiwizacji i na starcie `/dev-pr` skrypt formatuje pliki zadania | Commit `style(<zadanie>): formatowanie` albo brak uwagi o formacie; CI nie staje na formacie z powodu plików zadania |
 | P3 o utracie danych zniknął między drobiazgami (Exam) | Do pytań przed PR szły tylko sprawy spoza planu | PR #41: waga P3 zostaje, a pytanie trafia do „Decyzje przed PR” | Wiersz „[rzadka utrata danych: …]” w `known-issues.md` i pozycja D w smoke'u |
 | Agenci pisali własne skrypty mutacji, ok. 45 min (Exam) | Doctor nie zgłaszał braku Strykera, a bramka nie łączyła testów z `tests/unit/` z kodem | PR #41: doctor i `/sync-template` podają komendę dodania; bramka łączy testy z osobnego katalogu | `/sync-template` w Exam proponuje „siła testów”; potem bramka stryker ma wynik zamiast `pominieta` |
-| Tabela „Części PR” pokazała 7 części i `--czesc 1`, choć fazy 1–2 były scalone (E6); w Vibersi część 1 liczyła 136 plików zamiast 129, razem z dokumentami | Skrypt liczył od lokalnego `main`, który był za wersją z GitHuba | PR #42 (czeka na scalenie): baza zgodna z `origin/main`, scalone części rozpoznane | `node .claude/scripts/pr/czesci.mjs --zadanie docs/completed/<zadanie>`: `pierwsza` to pierwsza niescalona część, scalone mają 0 plików, `baza` zgadza się z `origin/main` |
-| Tester E2E trzy razy od nowa odkrywał limit 60 zapytań na minutę i zły port, a recenzja czekała na niego ok. 32 min (E6) | Przeszkody środowiska nie przechodziły do następnych faz | PR #42 (czeka na scalenie): przeszkoda zapisana raz, następne fazy stosują obejście od początku | `node .claude/scripts/e2e/e2e.mjs przeszkody --zadanie docs/completed/<zadanie>`: każda przeszkoda raz. Czas czekania recenzji na testera krótszy niż 32 min. W sekcji 0 smoke'u pozycja „usuń przeszkodę” |
-| Zaplanowane zatrzymanie przed fazą trafiło w raporcie do awarii środowiska E2E (E6) | Raport nie znał kategorii dla blokera operatora | PR #42 (czeka na scalenie): nowa kategoria | Raport, sekcja 5: takie zatrzymanie ma kategorię `bloker-operatora`, a nie „E2E-srodowisko” |
+| Tabela „Części PR” pokazała 7 części i `--czesc 1`, choć fazy 1–2 były scalone (E6); w Vibersi część 1 liczyła 136 plików zamiast 129, razem z dokumentami | Skrypt liczył od lokalnego `main`, który był za wersją z GitHuba | PR #42: baza zgodna z `origin/main`, scalone części rozpoznane | `node .claude/scripts/pr/czesci.mjs --zadanie docs/completed/<zadanie>`: `pierwsza` to pierwsza niescalona część, scalone mają 0 plików, `baza` zgadza się z `origin/main` |
+| Tester E2E trzy razy od nowa odkrywał limit 60 zapytań na minutę i zły port, a recenzja czekała na niego ok. 32 min (E6) | Przeszkody środowiska nie przechodziły do następnych faz | PR #42: przeszkoda zapisana raz, następne fazy stosują obejście od początku | `node .claude/scripts/e2e/e2e.mjs przeszkody --zadanie docs/completed/<zadanie>`: każda przeszkoda raz. Czas czekania recenzji na testera krótszy niż 32 min. W sekcji 0 smoke'u pozycja „usuń przeszkodę” |
+| Zaplanowane zatrzymanie przed fazą trafiło w raporcie do awarii środowiska E2E (E6) | Raport nie znał kategorii dla blokera operatora | PR #42: nowa kategoria | Raport, sekcja 5: takie zatrzymanie ma kategorię `bloker-operatora`, a nie „E2E-srodowisko” |
 
 ## Wyniki
 
