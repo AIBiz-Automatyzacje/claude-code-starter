@@ -69,18 +69,25 @@ otwartych punktów grupy — decyzję zapisujesz tylko w tabeli grup.
    razem z naprawionymi). Potem o każdą pozostałą grupę (źródła sprzeczne, brak źródła, poprawka poza plikami zadania) pytasz
    osobno, z nagłówkiem „Wygląd” i wyjściami jak w sekcji 1 skilla. Odpowiedź wpisujesz do tabeli od razu, przed pracą nad nią:
    - „Popraw” — w tabeli „popraw”, potem poprawka, commit i ponowna ocena jak wyżej, na końcu sha w tabeli;
-   - „Zostaw jak jest” — linia w pliku decyzji zadania jak w sekcji 1, z numerem `G<n>`, potem `W --grupa G<n> --decyzja zostaw`;
-   - „Odłóż” — pozycja `G<n>` w `docs/operator/odlozone.md`, potem `W --grupa G<n> --decyzja odloz --etykieta <etap>`.
+   - „Zostaw jak jest” — linia w pliku decyzji zadania jak w sekcji 1, z numerem `G<n>`, potem `W --grupa G<n> --decyzja zostaw --kto operator`;
+   - „Odłóż” — pozycja `G<n>` w `docs/operator/odlozone.md`, potem `W --grupa G<n> --decyzja odloz --kto operator --etykieta <etap>`.
+
+   **Podpis.** `--kto operator` tylko wtedy, gdy operator sam wybrał odpowiedź o tej grupie. Grupę, którą rozstrzygnąłeś sam, bo operator
+   kazał Ci zdecydować („zrób, jak uważasz”), zapisujesz z `--kto agent`, a w tabeli i w pliku decyzji piszesz „decyzja agenta” z powodem.
+   Bez takiego polecenia operatora sam niczego nie zatwierdzasz ani nie odkładasz: pytasz. Decyzję agenta operator może zmienić tym samym poleceniem
+   z `--kto operator` (przy odłożonej dodaj `--grupa G<n>`), a nowa ocena punktu ją zastępuje. Przed krokiem 8 pokaż operatorowi liczbę
+   z pola `decyzjeAgenta` (`W --podsumowanie`) i listę tych grup z tabeli jednym pytaniem: „Zatwierdzam wszystkie” (te same grupy jeszcze raz
+   z `--kto operator`: `W --punkty <id,…> --decyzja …`; odłożone zachowują wtedy swój etap) albo numery do zmiany przez „Other”.
 
    Punkt z pola `czekaja` ma jeszcze inną grupę bez decyzji i zamknie go decyzja o niej. O grupę już rozstrzygniętą („Zostaw”,
    „Odłóż”) nie pytasz drugi raz. Gdy ponowna ocena punktu zgłosi tylko ją albo zwróci `zgodne`, zapisz `roznica` z jej numerem
-   i od razu zamknij punkt tą samą decyzją (`W --punkty <id> --decyzja …`): zapisany jako zgodny trafiłby do próby i liczył się
+   i od razu zamknij punkt tą samą decyzją (`W --punkty <id> --decyzja … --kto …`, podpis jak w tabeli): zapisany jako zgodny trafiłby do próby i liczył się
    jako pominięcie.
 7. **Niesprawdzone.** Ponów ocenę raz (`ileRazyNiesprawdzone` równe 1). Przy powodzie „wymaga zalogowania” najpierw zapisz stan
    z okna jeszcze raz, a gdy okno też się wylogowało, poproś operatora o zalogowanie. O punkty, które zostały, pytasz raz na
    powód, z nagłówkiem „Wygląd”: „Nie udało się sprawdzić: <powód> (<N> punktów). Co z nimi robimy?” z odpowiedziami „Obejrzę sam”
    (punkty zostają otwarte i operator ocenia je w narzędziu makiet razem z próbą; pod tabelą grup dopisz „Obejrzy operator: <id>
-   — <powód>”) i „Odłóż” (`W --punkty <id,…> --decyzja odloz --etykieta <etap>` i pozycja w `docs/operator/odlozone.md`).
+   — <powód>”) i „Odłóż” (`W --punkty <id,…> --decyzja odloz --kto operator --etykieta <etap>` i pozycja w `docs/operator/odlozone.md`).
 8. **Ponowna ocena i próba kontrolna** — po reszcie listy i po drugiej rundzie krótkiego review (sekcja 2 skilla):
    - Pliki zmienione od ostatniej oceny: `git diff --name-only <sha>..HEAD`, sha z ostatniej linii „… ocena na commicie”
      w dokumencie ustaleń. Punkty zgodne według agenta na trasach, które z nich korzystają, oceń jeszcze raz; gdy zmieniony plik
@@ -119,7 +126,7 @@ Dokument `docs/operator/<data>-<zadanie>-makiety-ustalenia.md` (data i zadanie z
 
 W tabeli jest każda grupa, także naprawiona przez Ciebie i zatwierdzona jako odstępstwo. Kolumna „Decyzja”: „poprawione przez
 agenta <sha>”, „popraw: <sha>” (samo „popraw” = operator zdecydował, poprawki jeszcze nie ma), „zostaw (odstępstwo)” albo
-„odłożone do <etykieta>”; pusta = czeka na operatora.
+„odłożone do <etykieta>”, a przy dwóch ostatnich dopisek „, decyzja agenta: <powód>”, gdy operator nie wybierał sam; pusta = czeka na operatora.
 
 Podsumowanie odbioru, w którym rola oceniała punkty (sekcja 5 skilla): gdy `node .claude/scripts/makieta/usterki.mjs stan` zwraca
 `rozstrzygajace: 0`, dopisz „Ten projekt nie ma jeszcze pomiaru pominięć oceny wyglądu. Napisz „zmierz pominięcia”, jeśli chcesz go
@@ -138,7 +145,7 @@ skończony. Dla pozostałych pierwszy pasujący wiersz:
 | `niesprawdzone` | wpisane pod tabelą jako „Obejrzy operator” — czeka na operatora: krok 8; poza tym `ileRazyNiesprawdzone` równe 1 — ponów, od 2 — pytanie z kroku 7 |
 | `roznica` bez grupy | opis różnic weź z `<katalogStanu>/ocena/wynik-*.json` (punkt w kilku plikach: najnowszy) i dokończ krok 5; nie ma pliku albo punktu w pliku — oceń ponownie |
 | `roznica` z grupą bez decyzji w tabeli | nie oceniaj ponownie, dokończ krok 6 |
-| `roznica` z grupą „zostaw (odstępstwo)” albo „odłożone do …” | bez pytania: brakujący wpis w pliku decyzji albo w `odlozone.md`, potem `W --punkty <id> --grupa G<n> --decyzja …` |
+| `roznica` z grupą „zostaw (odstępstwo)” albo „odłożone do …” | bez pytania: brakujący wpis w pliku decyzji albo w `odlozone.md`, potem `W --punkty <id> --grupa G<n> --decyzja … --kto …` (podpis z tabeli) |
 | `roznica` z grupą „popraw” bez sha | zrób poprawkę, bez pytania (najpierw `git log --oneline --grep "G<n> —"`: jest commit — wpisz jego sha i oceń) |
 | `roznica` z grupą „popraw: <sha>” albo „poprawione przez agenta <sha>” | oceń po poprawce; gdy `wynik-*.json` z tym punktem jest nowszy niż commit — dalej według liczby dopisków „nie wystarczyła” (krok 6) |
 

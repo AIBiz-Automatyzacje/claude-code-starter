@@ -108,7 +108,7 @@ ustaleń, zanim zmienisz kod:
 3. Pokaż operatorowi wiersze z pustą kolumną „Decyzja” i zbierz decyzję dla każdego z nich; wpisz je do dokumentu.
 4. Poprawki zrób jedna po drugiej, każda z testem i commitem, potem `poprawione` dla jej punktu. Odstępstwo zaznacza operator
    w narzędziu („Odstępstwo OK”). Zgłoszenie z numerem grupy, które operator postanowił zostawić albo odłożyć, zamykasz poleceniem
-   `makieta.mjs werdykty --smoke <plik> --punkty <punkt> --grupa G<n> --decyzja zostaw|odloz [--etykieta <etap>]`. Dokument commitujesz razem ze smoke'iem.
+   `makieta.mjs werdykty --smoke <plik> --punkty <punkt> --grupa G<n> --decyzja zostaw|odloz --kto operator [--etykieta <etap>]`. Dokument commitujesz razem ze smoke'iem.
 5. Operator sprawdza w narzędziu tylko punkty ze statusem „poprawione, do sprawdzenia”.
 
 Kolejne `przeglad-zakonczony` (operator dokończył punkty bez decyzji albo kliknął „Zakończ przegląd” jeszcze raz) aktualizuje
@@ -142,7 +142,8 @@ Decyzje żyją wyłącznie w checkliście, więc start w nowej sesji wraca tam, 
 
 ## Status punktu w checkliście
 
-Narzędzie liczy status z checkboxa i pierwszej adnotacji `*(…)*` zaraz po nim; nowa adnotacja wchodzi przed starsze.
+Narzędzie liczy status z checkboxa i pierwszej adnotacji `*(…)*` zaraz po nim; nowa adnotacja wchodzi przed starsze. Nowa ocena agenta
+zastępuje jego wcześniejsze zapisy przy checkboxie; decyzje i zgłoszenia operatora oraz próba kontrolna zostają w linii.
 
 | Linia | Status na stronie |
 |---|---|
@@ -153,6 +154,7 @@ Narzędzie liczy status z checkboxa i pierwszej adnotacji `*(…)*` zaraz po nim
 | `- [x] *(RRRR-MM-DD: zgodne — ocena agenta)* …` (polecenie `werdykty`) | zgodny |
 | `- [x] *(RRRR-MM-DD: odstępstwo G<n>, decyzja operatora — zatwierdzone)* …` (`werdykty`) | odstępstwo |
 | `- [x] *(RRRR-MM-DD: odłożone do <etykieta>, decyzja operatora)* …` (`werdykty`) | zgodny |
+| `… decyzja agenta — zatwierdzone)* …` albo `… decyzja agenta)* …` (`werdykty --kto agent`) | jak wyżej; operator tej decyzji nie wybierał i może ją zmienić |
 | `- [ ] *(RRRR-MM-DD: niesprawdzone — <powód>)* …`, `różnica …`, `próba kontrolna — …`, `dogrywka próby — …` (`werdykty`) | otwarty |
 | `- [ ] …` (bez takiej adnotacji) | otwarty |
 

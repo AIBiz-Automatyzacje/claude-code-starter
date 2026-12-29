@@ -25,7 +25,7 @@ const MAPA_KLAS = /** @type {const} */ ([
   [/^(dedup:semantyczny|scribe:faza-\*:inspekcja)$/, 'klasa-mechaniczny-odczyt'],
   [/^(ogrod:pomiar|niestabilne:pomiar|porzadki:\*(:retry)?|losowe:\*|pr:rozmiar-czesci:\*:\*|pr:stan:\*|pr:czekaj:\*|pr:odczekaj:\*|pr:\*-pomiar-pusha:\*)$/, 'klasa-mechaniczny-pomiar'],
   [/^(verify:\*:\*|verify-batch:\*:\*|fix:kontrola:faza-\*|uwagi:kontrola(:retry)?|(porzadki|losowe):kontrola(:retry)?|ogrod:ocena)$/, 'klasa-sceptyk'],
-  [/^(fix:faza-\*|fix:poprawka:faza-\*|fix:poprawka:opisy:faza-\*|(porzadki|losowe):zmiany|pr:napraw:tura-\*)$/, 'klasa-naprawiacz'],
+  [/^(fix:faza-\*|fix:poprawka:faza-\*|fix:poprawka:opisy:faza-\*|(porzadki|losowe):zmiany|pr:napraw:tura-\*|pr:napraw-ci:\*)$/, 'klasa-naprawiacz'],
   [/^review:test-coverage$/, 'test-coverage-reviewer'],
   [/^review:spec-compliance$/, 'spec-compliance-reviewer'],
   [/^review:e2e(:\*\*)?(:retry)?$/, 'feature-tester-e2e'],

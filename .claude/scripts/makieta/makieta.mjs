@@ -16,7 +16,7 @@
 //     --lista [--punkty <id,…>] | --podsumowanie   punkty z opisem i ocena, katalog stanu poza repo | liczby oceny i proby kontrolnej
 //     (bez flagi)                               werdykty z wejscia standardowego: [{ punkt, wynik, grupa?, notatka? }]; punkt
 //                                               z roznicami w kilku grupach = kilka pozycji, razem komplet jego roznic
-//     --decyzja zostaw|odloz (--grupa G<n> | --punkty <id,…> [--grupa G<n>]) [--etykieta <etap>]   decyzja operatora zamyka punkty;
+//     --decyzja zostaw|odloz --kto operator|agent (--grupa G<n> | --punkty <id,…> [--grupa G<n>]) [--etykieta <etap>]   decyzja zamyka punkty;
 //                                               --punkty z --grupa: takze zgloszenie operatora wpisane do tabeli grup pod tym numerem
 //     --proba [--ziarno <tekst>] | --proba --punkty <id,…>                          proba losowa | dogrywka wskazanych punktow
 //   makieta.mjs serwer …                        wewnetrzne: proces serwera (uruchamia go start)
@@ -36,7 +36,7 @@ import { DOMYSLNA_APLIKACJA, DOMYSLNY_PORT, czasStartu, czekajNaOdpowiedz, katal
 import { BladProxy, PREFIKS_NARZEDZIA, celLokalny } from './proxy.mjs'
 import { punktyWizualne, sprawdzFormat } from './punkty.mjs'
 import { NAGLOWEK_TOKENU, utworzSerwer } from './serwer.mjs'
-import { BladWejscia, DECYZJE_PUNKTOW, dogrywka, listaPunktow, losujProbe, parsujWerdykty, podsumowanieOceny, punktyGrupy, zamknijPunkty, zapiszWerdykty } from './werdykty.mjs'
+import { BladWejscia, DECYZJE_PUNKTOW, KTO_DECYDUJE, dogrywka, listaPunktow, losujProbe, parsujWerdykty, podsumowanieOceny, punktyGrupy, zamknijPunkty, zapiszWerdykty } from './werdykty.mjs'
 import { BladZapisu, GRUPA, skrotSha1, zapiszDecyzje } from './zapis-linii.mjs'
 import { BladZrodel, zrodlaMakiet } from './zrodla.mjs'
 
@@ -49,17 +49,17 @@ const USTAWIENIA = /** @type {const} */ ({
   projekt: { type: 'string' }, smoke: { type: 'string' }, aplikacja: { type: 'string' }, port: { type: 'string' },
   'limit-min': { type: 'string' }, punkt: { type: 'string' }, commit: { type: 'string' }, zgloszenia: { type: 'string' }, pola: { type: 'boolean' },
   'tylko-otwarte': { type: 'boolean' }, lista: { type: 'boolean' }, podsumowanie: { type: 'boolean' }, proba: { type: 'boolean' }, decyzja: { type: 'string' },
-  grupa: { type: 'string' }, punkty: { type: 'string' }, etykieta: { type: 'string' }, ziarno: { type: 'string' },
+  grupa: { type: 'string' }, punkty: { type: 'string' }, etykieta: { type: 'string' }, kto: { type: 'string' }, ziarno: { type: 'string' },
 })
 const TRYBY_ZGLOSZEN = /** @type {const} */ (['na-koniec', 'od-razu'])
 // Tryb polecenia `werdykty` i flagi, ktore przyjmuje; bez flagi trybu polecenie czyta werdykty z wejscia standardowego.
-const TRYBY_WERDYKTOW = /** @type {const} */ ({ lista: ['punkty'], podsumowanie: [], proba: ['punkty', 'ziarno'], decyzja: ['grupa', 'punkty', 'etykieta'], zapis: [] })
-const FLAGI_WERDYKTOW = /** @type {const} */ (['grupa', 'punkty', 'etykieta', 'ziarno'])
+const TRYBY_WERDYKTOW = /** @type {const} */ ({ lista: ['punkty'], podsumowanie: [], proba: ['punkty', 'ziarno'], decyzja: ['grupa', 'punkty', 'etykieta', 'kto'], zapis: [] })
+const FLAGI_WERDYKTOW = /** @type {const} */ (['grupa', 'punkty', 'etykieta', 'kto', 'ziarno'])
 
 class BladArgumentow extends Error {}
 
 /** @typedef {{ projekt?: string, smoke?: string, aplikacja?: string, port?: string, 'limit-min'?: string, punkt?: string, commit?: string, zgloszenia?: string, pola?: boolean,
- *   'tylko-otwarte'?: boolean, lista?: boolean, podsumowanie?: boolean, proba?: boolean, decyzja?: string, grupa?: string, punkty?: string, etykieta?: string, ziarno?: string }} Opcje */
+ *   'tylko-otwarte'?: boolean, lista?: boolean, podsumowanie?: boolean, proba?: boolean, decyzja?: string, grupa?: string, punkty?: string, etykieta?: string, kto?: string, ziarno?: string }} Opcje */
 
 /**
  * Wynik polecenia i koniec procesu po oproznieniu stdout (na macOS zapis do potoku jest asynchroniczny — exit zaraz po write
@@ -278,15 +278,17 @@ async function wejscieStandardowe() {
 }
 
 /** @param {import('./werdykty.mjs').Cel} cel @param {Opcje} o */
-async function decyzjaPunktow(cel, { grupa, punkty, decyzja: nazwa, etykieta }) {
+async function decyzjaPunktow(cel, { grupa, punkty, decyzja: nazwa, etykieta, kto: podpis }) {
   const decyzja = DECYZJE_PUNKTOW.find((d) => d === nazwa)
   if (!decyzja) throw new BladArgumentow(`--decyzja ${nazwa}: ${DECYZJE_PUNKTOW.join(' albo ')}`)
+  const kto = KTO_DECYDUJE.find((k) => k === podpis)
+  if (!kto) throw new BladArgumentow(`--decyzja wymaga --kto ${KTO_DECYDUJE.join('|')}: operator tylko wtedy, gdy sam wybrał tę odpowiedź`)
   if (grupa === undefined && punkty === undefined) throw new BladArgumentow('--decyzja wymaga --grupa albo --punkty')
   if (grupa !== undefined && !GRUPA.test(grupa)) throw new BladArgumentow(`--grupa ${grupa}: oczekiwane G1, G2, …`)
   if (etykieta !== undefined && decyzja !== 'odloz') throw new BladArgumentow('--etykieta tylko z --decyzja odloz')
   const id = punkty !== undefined ? idPunktow(punkty) : punktyGrupy(cel, grupa ?? '')
   if (!id.length) return wynik({ blad: `brak otwartych punktów z różnicą w grupie ${grupa}` }, KOD_PROBLEMU)
-  const w = await zamknijPunkty(cel, { idPunktow: id, grupa, decyzja, etykieta })
+  const w = await zamknijPunkty(cel, { idPunktow: id, grupa, decyzja, kto, etykieta })
   return wynik(w, w.konflikty.length ? KOD_PROBLEMU : 0)
 }
 
@@ -328,7 +330,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : String(blad)
     if (blad instanceof BladArgumentow || blad instanceof BladWejscia || blad instanceof BladProxy || (blad instanceof TypeError && 'code' in blad && String(blad.code).startsWith('ERR_PARSE_ARGS'))) {
-      process.stderr.write(`makieta: ${komunikat}\nUzycie: makieta.mjs start --smoke <plik> [--aplikacja <url>] [--port <n>] [--zgloszenia na-koniec|od-razu] [--tylko-otwarte] | stop | stan | czekaj [--limit-min N] | zgloszenia | poprawione --punkt <id> --commit <sha> | sprawdz --smoke <plik> [--pola] | werdykty --smoke <plik> [--lista [--punkty <id,…>] | --podsumowanie | --proba [--ziarno <tekst> | --punkty <id,…>] | --decyzja zostaw|odloz (--grupa G<n> | --punkty <id,…> [--grupa G<n>]) [--etykieta <etap>]]\n`)
+      process.stderr.write(`makieta: ${komunikat}\nUzycie: makieta.mjs start --smoke <plik> [--aplikacja <url>] [--port <n>] [--zgloszenia na-koniec|od-razu] [--tylko-otwarte] | stop | stan | czekaj [--limit-min N] | zgloszenia | poprawione --punkt <id> --commit <sha> | sprawdz --smoke <plik> [--pola] | werdykty --smoke <plik> [--lista [--punkty <id,…>] | --podsumowanie | --proba [--ziarno <tekst> | --punkty <id,…>] | --decyzja zostaw|odloz --kto operator|agent (--grupa G<n> | --punkty <id,…> [--grupa G<n>]) [--etykieta <etap>]]\n`)
       process.exit(KOD_ZLYCH_ARGUMENTOW)
     }
     if (blad instanceof BladZrodel || blad instanceof BladZapisu) await wynik({ blad: komunikat, kod: blad.kod }, KOD_PROBLEMU)

@@ -42,13 +42,16 @@ export const TEKSTY_OCENY = /** @type {const} */ ({
   odstepstwo: 'odstępstwo ',
   odlozone: 'odłożone do ',
   decyzjaOperatora: ', decyzja operatora',
+  decyzjaAgenta: ', decyzja agenta',
 })
 
 /**
  * @typedef {'ocena-zgodne' | 'ocena-niesprawdzone' | 'ocena-roznica' | 'grupa-zostaw' | 'grupa-odloz' | 'proba' | 'dogrywka'} DecyzjaOceny zapis z `makieta.mjs werdykty`
  * @typedef {'zgodne' | 'odstepstwo' | 'blad' | 'poprawione' | DecyzjaOceny} Decyzja
- * @typedef {{ notatka?: string, urzadzenie?: string, szerokosc?: number, commit?: string, zrzut?: string, grupa?: string, etykieta?: string }} DaneDecyzji
- * @typedef {{ punkt: string, linia: string, kroki: ({ decyzja: Decyzja } & DaneDecyzji)[] }} ZapisPunktu
+ * @typedef {{ notatka?: string, urzadzenie?: string, szerokosc?: number, commit?: string, zrzut?: string, grupa?: string, etykieta?: string, kto?: Kto }} DaneDecyzji
+ * @typedef {'operator' | 'agent'} Kto kto zdecydowal o grupie roznic; bez wartosci operator (przyciski narzedzia)
+ * @typedef {{ punkt: string, linia: string, kroki: ({ decyzja: Decyzja } & DaneDecyzji)[], zastepuje?: number }} ZapisPunktu
+ *   `zastepuje` — ile adnotacji od checkboxa znika, bo nowy zapis je zastepuje
  * @typedef {{ wynik: 'zapisano', linia: string } | { wynik: 'konflikt', powod: 'brak-punktu' | 'niejednoznaczny' | 'linia-zmieniona', linia: string | null }} WynikZapisu
  */
 
@@ -103,7 +106,8 @@ export function dataLokalna(d) {
  * @param {DaneDecyzji} dane
  * @returns {{ checkbox: ' ' | 'x', tresc: string } | null} null dla decyzji spoza oceny
  */
-function adnotacjaOceny(decyzja, { notatka, grupa, etykieta }) {
+function adnotacjaOceny(decyzja, { notatka, grupa, etykieta, kto }) {
+  const zdecydowal = kto === 'agent' ? TEKSTY_OCENY.decyzjaAgenta : TEKSTY_OCENY.decyzjaOperatora
   if (grupa !== undefined && !GRUPA.test(grupa)) throw new BladZapisu('odmowa', `numer grupy „${grupa}” — oczekiwane G1, G2, …`)
   switch (decyzja) {
     case 'ocena-zgodne': return { checkbox: 'x', tresc: TEKSTY_OCENY.zgodne }
@@ -115,12 +119,12 @@ function adnotacjaOceny(decyzja, { notatka, grupa, etykieta }) {
     case 'ocena-roznica': return { checkbox: ' ', tresc: grupa ? `${TEKSTY_OCENY.roznica}${grupa}` : TEKSTY_OCENY.roznicaBezGrupy }
     case 'grupa-zostaw': {
       if (!grupa) throw new BladZapisu('odmowa', 'zatwierdzenie odstępstwa wymaga numeru grupy')
-      return { checkbox: 'x', tresc: `${TEKSTY_OCENY.odstepstwo}${grupa}${TEKSTY_OCENY.decyzjaOperatora} ${ZNACZNIK_ODSTEPSTWA}` }
+      return { checkbox: 'x', tresc: `${TEKSTY_OCENY.odstepstwo}${grupa}${zdecydowal} ${ZNACZNIK_ODSTEPSTWA}` }
     }
     case 'grupa-odloz': {
       const etap = oczyscNotatke(etykieta, DLUGOSC_ETYKIETY)
       if (!etap) throw new BladZapisu('odmowa', 'odłożenie wymaga etykiety etapu')
-      return { checkbox: 'x', tresc: `${TEKSTY_OCENY.odlozone}${etap}${TEKSTY_OCENY.decyzjaOperatora}` }
+      return { checkbox: 'x', tresc: `${TEKSTY_OCENY.odlozone}${etap}${zdecydowal}` }
     }
     case 'proba': return { checkbox: ' ', tresc: TEKSTY_OCENY.proba }
     case 'dogrywka': return { checkbox: ' ', tresc: TEKSTY_OCENY.dogrywka }
@@ -257,6 +261,17 @@ export async function zalozBlokade(katalogStanu, limitMs = LIMIT_BLOKADY_MS) {
   }
 }
 
+/** @param {string} reszta linia za checkboxem @param {number} ile @returns {string} linia bez `ile` pierwszych adnotacji */
+function bezAdnotacji(reszta, ile) {
+  let t = reszta
+  for (let i = 0; i < ile; i += 1) {
+    const koniec = /\)\*(?=\s|$)/.exec(t)
+    if (!t.trimStart().startsWith('*(') || !koniec) break
+    t = t.slice(koniec.index + 2).trimStart()
+  }
+  return t
+}
+
 /**
  * Zapis punktow jednym atomowym zapisem pliku pod jedna blokada: przerwany proces zostawia albo wszystkie linie, albo zadnej.
  * Nowa adnotacja staje zaraz po checkboxie, przed starymi (`kroki` od najstarszej; checkbox z ostatniego kroku). Konflikt bez
@@ -271,12 +286,14 @@ export async function zapiszPunkty({ plik, katalogStanu, zapisy, teraz = new Dat
     const md = readFileSync(plik, 'utf8')
     const punkty = punktyWizualne(md, skrotSha1)
     const linie = md.split('\n')
-    const wyniki = zapisy.map(/** @returns {WynikZapisu} */ ({ punkt, linia }, i) => {
+    const wyniki = zapisy.map(/** @returns {WynikZapisu} */ ({ punkt, linia, zastepuje = 0 }, i) => {
       const p = punkty.find((x) => x.id === punkt)
       if (!p) return { wynik: 'konflikt', powod: 'brak-punktu', linia: null }
       if (p.niejednoznaczny) return { wynik: 'konflikt', powod: 'niejednoznaczny', linia: null }
       if (p.tekst !== linia) return { wynik: 'konflikt', powod: 'linia-zmieniona', linia: p.tekst }
-      const nowa = adnotacje[i].reduce((l, { checkbox, tresc }) => `- [${checkbox}] *(${dataLokalna(teraz)}: ${tresc})* ${l.slice('- [ ] '.length)}`, p.tekst)
+      const prefiks = '- [ ] '.length
+      const podstawa = `${p.tekst.slice(0, prefiks)}${bezAdnotacji(p.tekst.slice(prefiks), zastepuje)}`
+      const nowa = adnotacje[i].reduce((l, { checkbox, tresc }) => `- [${checkbox}] *(${dataLokalna(teraz)}: ${tresc})* ${l.slice(prefiks)}`, podstawa)
       linie[p.linia - 1] = linie[p.linia - 1].endsWith('\r') ? `${nowa}\r` : nowa
       return { wynik: 'zapisano', linia: nowa }
     })

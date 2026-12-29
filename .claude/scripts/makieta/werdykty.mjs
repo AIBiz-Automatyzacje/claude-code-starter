@@ -5,17 +5,21 @@
 // adnotacji na grupe: otwarte grupy to ciag roznic z numerem od checkboxa, a decyzja o jednej z nich zostawia punkt otwarty
 // i powtarza pozostale przed soba. Wynik proby liczy sie z historii adnotacji, wiec pominiecie agenta zostaje pominieciem takze
 // po poprawce i pozniejszym „Zgodne”.
+//
+// Decyzje o grupie podpisuje ten, kto ja podjal (`kto`): dashboard 28.12 mial 32 punkty „decyzja operatora”, ktore rozstrzygnal agent.
+// Nowy werdykt zastepuje adnotacje agenta stojace przy checkboxie; decyzje operatora, jego zgloszenia i proba kontrolna zostaja.
 
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-import { ZNACZNIK_BLEDU, punktyWizualne, statusLinii } from './punkty.mjs'
+import { ZNACZNIK_BLEDU, ZNACZNIK_ODSTEPSTWA, punktyWizualne, statusLinii } from './punkty.mjs'
 import { GRUPA, TEKSTY_OCENY, oczyscNotatke, skrotSha1, zapiszPunkty } from './zapis-linii.mjs'
 
 // Przy zerze pominiec w 18 punktach gorna granica odsetka pominiec to ok. 15%, po trzech zadaniach ok. 5%.
 export const ROZMIAR_PROBY = 18
 export const WYNIKI_OCENY = /** @type {const} */ (['zgodne', 'niesprawdzone', 'roznica'])
 export const DECYZJE_PUNKTOW = /** @type {const} */ (['zostaw', 'odloz'])
+export const KTO_DECYDUJE = /** @type {const} */ (['operator', 'agent'])
 export const DOMYSLNA_ETYKIETA = 'następny etap'
 const ID_PUNKTU = /^p-[0-9a-f]{8}$/
 const POLA_WERDYKTU = new Set(['punkt', 'wynik', 'grupa', 'notatka'])
@@ -26,9 +30,10 @@ const DATA = /^\d{4}-\d{2}-\d{2}: /
  * @typedef {typeof WYNIKI_OCENY[number]} WynikOceny
  * @typedef {typeof DECYZJE_PUNKTOW[number]} DecyzjaPunktow
  * @typedef {{ punkt: string, wynik: WynikOceny, grupa?: string, notatka?: string }} Werdykt
- * @typedef {{ rodzaj: WynikOceny | DecyzjaPunktow | 'proba' | 'dogrywka' | 'blad' | 'poprawione' | 'odstepstwo' | 'potwierdzone' | 'inna', grupa?: string, powod?: string }} Adnotacja
- *   `zostaw` i `odloz` — decyzja o grupie; `blad`, `odstepstwo` i `potwierdzone` — przyciski operatora w narzedziu makiet
+ * @typedef {{ rodzaj: WynikOceny | DecyzjaPunktow | 'proba' | 'dogrywka' | 'blad' | 'poprawione' | 'odstepstwo' | 'potwierdzone' | 'inna', grupa?: string, powod?: string, etykieta?: string, kto?: 'operator' | 'agent' }} Adnotacja
+ *   `zostaw` i `odloz` — decyzja o grupie, `kto` ja podjal; `blad`, `odstepstwo` i `potwierdzone` — przyciski operatora w narzedziu makiet
  * @typedef {import('./zapis-linii.mjs').ZapisPunktu['kroki']} Kroki
+ * @typedef {{ kroki: Kroki, zastepuje?: number }} Zmiana
  * @typedef {{ plik: string, katalogStanu: string, teraz?: Date }} Cel
  * @typedef {{ punkt: string, powod: string }} Niezapisany
  * @typedef {{ zapisane: string[], pominiete: Niezapisany[], konflikty: Niezapisany[] }} WynikZapisow
@@ -40,6 +45,8 @@ const DATA = /^\d{4}-\d{2}-\d{2}: /
 /** Zle wejscie polecenia: zaden punkt nie zostal zapisany. */
 export class BladWejscia extends Error {}
 
+const PODPISY = { operator: TEKSTY_OCENY.decyzjaOperatora, agent: TEKSTY_OCENY.decyzjaAgenta }
+
 /** @param {string | undefined} adnotacja @returns {Adnotacja} */
 function rozpoznaj(adnotacja) {
   if (adnotacja === undefined) return { rodzaj: 'inna' }
@@ -49,8 +56,9 @@ function rozpoznaj(adnotacja) {
   if (tekst?.startsWith(`${ZNACZNIK_BLEDU} — `)) return { rodzaj: 'blad' }
   if (tekst?.startsWith(TEKSTY_OCENY.niesprawdzone)) return { rodzaj: 'niesprawdzone', powod: tekst.slice(TEKSTY_OCENY.niesprawdzone.length) }
   if (statusLinii({ checkbox: 'x', adnotacje: [adnotacja], tresc: '' }) === 'odstepstwo') {
-    const grupa = tekst?.startsWith(TEKSTY_OCENY.odstepstwo) ? tekst.slice(TEKSTY_OCENY.odstepstwo.length).split(TEKSTY_OCENY.decyzjaOperatora)[0] : ''
-    return GRUPA.test(grupa) ? { rodzaj: 'zostaw', grupa } : { rodzaj: 'odstepstwo' }
+    const kto = tekst?.endsWith(`${TEKSTY_OCENY.decyzjaAgenta} ${ZNACZNIK_ODSTEPSTWA}`) ? 'agent' : 'operator'
+    const grupa = tekst?.startsWith(TEKSTY_OCENY.odstepstwo) ? tekst.slice(TEKSTY_OCENY.odstepstwo.length).split(PODPISY[kto])[0] : ''
+    return GRUPA.test(grupa) ? { rodzaj: 'zostaw', grupa, kto } : { rodzaj: 'odstepstwo' }
   }
   const status = statusLinii({ checkbox: ' ', adnotacje: [adnotacja], tresc: '' })
   if (status === 'blad' || status === 'poprawione') return { rodzaj: status }
@@ -61,12 +69,39 @@ function rozpoznaj(adnotacja) {
   if (tekst === TEKSTY_OCENY.dogrywka) return { rodzaj: 'dogrywka' }
   if (tekst === TEKSTY_OCENY.roznicaBezGrupy) return { rodzaj: 'roznica' }
   if (tekst.startsWith(TEKSTY_OCENY.roznica)) return { rodzaj: 'roznica', grupa: tekst.slice(TEKSTY_OCENY.roznica.length) }
-  if (tekst.startsWith(TEKSTY_OCENY.odlozone) && tekst.endsWith(TEKSTY_OCENY.decyzjaOperatora)) return { rodzaj: 'odloz' }
+  const kto = KTO_DECYDUJE.find((k) => tekst.endsWith(PODPISY[k]))
+  if (kto && tekst.startsWith(TEKSTY_OCENY.odlozone)) return { rodzaj: 'odloz', kto, etykieta: tekst.slice(TEKSTY_OCENY.odlozone.length, -PODPISY[kto].length) }
   return { rodzaj: 'inna' }
 }
 
 /** @param {Punkt} p @returns {Adnotacja} adnotacja stojaca najblizej checkboxa */
 const biezaca = (p) => rozpoznaj(p.adnotacje[0])
+
+/** @param {Adnotacja} a @returns {boolean} decyzja o grupie, ktora podjal agent */
+const decyzjaAgenta = (a) => a.kto === 'agent'
+
+/** @param {Adnotacja} a @returns {boolean} zapis agenta, ktory nowy werdykt moze zastapic */
+const zapisAgenta = (a) => decyzjaAgenta(a) || WYNIKI_OCENY.some((w) => w === a.rodzaj)
+
+/** @param {Punkt} p @param {(a: Adnotacja) => boolean} jaka @returns {number} ile adnotacji od checkboxa spelnia warunek pod rzad */
+function ilePodRzad(p, jaka) {
+  const i = p.adnotacje.findIndex((a) => !jaka(rozpoznaj(a)))
+  return i === -1 ? p.adnotacje.length : i
+}
+
+/** @param {Punkt} p @returns {boolean} zamkniety decyzja agenta: nowa ocena moze ja zastapic */
+const zamknalAgent = (p) => p.checkbox === 'x' && decyzjaAgenta(biezaca(p))
+
+/**
+ * Decyzje agenta w zamknietym punkcie, ktorych operator nie potwierdzil ani nie zmienil: jego pozniejsza decyzja o tej samej grupie konczy
+ * sprawe. Miedzy decyzjami o dwoch grupach stoi roznica drugiej z nich, wiec czytamy takze przez roznice. Odlozenie nie niesie numeru grupy, wiec konczy je kazda pozniejsza decyzja operatora.
+ * @param {Punkt} p @returns {Adnotacja[]}
+ */
+function niepotwierdzoneAgenta(p) {
+  if (p.checkbox !== 'x') return []
+  const decyzje = p.adnotacje.map(rozpoznaj).slice(0, ilePodRzad(p, (a) => ['zostaw', 'odloz', 'roznica'].includes(a.rodzaj)))
+  return decyzje.filter((a, i) => decyzjaAgenta(a) && !decyzje.slice(0, i).some((n) => n.kto === 'operator' && (!a.grupa || !n.grupa || n.grupa === a.grupa)))
+}
 
 /** @param {Adnotacja[]} historia @returns {string[]} grupy roznic bez decyzji: ciag roznic z numerem od poczatku, bez powtorzen */
 function ciagGrup(historia) {
@@ -165,10 +200,10 @@ export function parsujWerdykty(tekst) {
 const punktyPliku = (plik) => punktyWizualne(readFileSync(plik, 'utf8'), skrotSha1)
 
 /**
- * Zapis punktow jednym ruchem: `zapis` zwraca adnotacje dla punktu (od najstarszej) albo powod pominiecia.
+ * Zapis punktow jednym ruchem: `zapis` zwraca zmiane punktu (adnotacje od najstarszej) albo powod pominiecia.
  * @param {Cel} cel
  * @param {string[]} idPunktow
- * @param {(p: Punkt) => string | Kroki} zapis
+ * @param {(p: Punkt) => string | Zmiana} zapis
  * @returns {Promise<WynikZapisow>}
  */
 async function zastosuj(cel, idPunktow, zapis) {
@@ -179,10 +214,10 @@ async function zastosuj(cel, idPunktow, zapis) {
   const zapisy = []
   for (const punkt of new Set(idPunktow)) {
     const p = punkty.get(punkt)
-    const kroki = p ? zapis(p) : 'brak-punktu'
+    const zmiana = p ? zapis(p) : 'brak-punktu'
     if (!p) wynik.konflikty.push({ punkt, powod: 'brak-punktu' })
-    else if (typeof kroki === 'string') wynik.pominiete.push({ punkt, powod: kroki })
-    else zapisy.push({ punkt, linia: p.tekst, kroki })
+    else if (typeof zmiana === 'string') wynik.pominiete.push({ punkt, powod: zmiana })
+    else zapisy.push({ punkt, linia: p.tekst, ...zmiana })
   }
   const wyniki = zapisy.length ? await zapiszPunkty({ ...cel, zapisy }) : []
   wyniki.forEach((w, i) => {
@@ -202,21 +237,21 @@ function odmowaWerdyktu(p, w) {
   const { rodzaj } = biezaca(p)
   if (rodzaj === 'proba' || rodzaj === 'dogrywka') return 'punkt próby kontrolnej czeka na operatora'
   if (rodzaj === 'blad' || rodzaj === 'poprawione') return 'zgłoszenie operatora — zamyka je operator w narzędziu albo decyzja o grupie'
-  if (p.checkbox === ' ' || rodzaj === 'zgodne') return null
+  if (p.checkbox === ' ' || rodzaj === 'zgodne' || zamknalAgent(p)) return null
   if (rodzaj === 'zostaw' || rodzaj === 'odloz' || rodzaj === 'odstepstwo') return 'punkt zamknięty decyzją operatora'
   return w.wynik === 'roznica' ? null : 'punkt potwierdzony przez operatora — przyjmuje tylko różnicę'
 }
 
 /**
- * Grupy z jednego wejscia to komplet roznic punktu: grupa z poprzedniej oceny, ktorej w nim nie ma, przestaje byc otwarta
- * (adnotacja bez numeru odcina poprzedni ciag).
+ * Grupy z jednego wejscia to komplet roznic punktu, a nowy werdykt zastepuje wczesniejsze zapisy agenta: inaczej linia rosla o jedna
+ * adnotacje na ocene. Niesprawdzenia pod rzad zostaja, bo ich liczba mowi, czy ponowic ocene.
  * @param {Punkt} p @param {Werdykt[]} werdykty punktu
- * @returns {Kroki}
+ * @returns {Zmiana}
  */
-function krokiWerdyktu(p, werdykty) {
+function zmianaWerdyktu(p, werdykty) {
   const kroki = werdykty.map(({ wynik, grupa, notatka }) => ({ decyzja: /** @type {const} */ (`ocena-${wynik}`), grupa, notatka }))
-  const znika = werdykty[0].grupa !== undefined && otwarteGrupy(p).some((g) => !werdykty.some((w) => w.grupa === g))
-  return znika ? [{ decyzja: 'ocena-roznica' }, ...kroki] : kroki
+  const ponowne = werdykty[0].wynik === 'niesprawdzone' && biezaca(p).rodzaj === 'niesprawdzone'
+  return { kroki, zastepuje: ponowne ? 0 : ilePodRzad(p, zapisAgenta) }
 }
 
 /**
@@ -235,7 +270,7 @@ export async function zapiszWerdykty(cel, werdykty) {
     if (odmowa) return odmowa
     const grupy = otwarteGrupy(p).filter((g) => !w.some((x) => x.grupa === g))
     if (grupy.length) odciete.push({ punkt: p.id, grupy })
-    return krokiWerdyktu(p, w)
+    return zmianaWerdyktu(p, w)
   })
   return { ...wynik, odciete: odciete.filter((o) => wynik.zapisane.includes(o.punkt)) }
 }
@@ -244,29 +279,40 @@ export async function zapiszWerdykty(cel, werdykty) {
 export const punktyGrupy = ({ plik }, grupa) => punktyPliku(plik).filter((p) => otwarteGrupy(p).includes(grupa)).map((p) => p.id)
 
 /**
- * Decyzja operatora: o jednej grupie (`grupa`) albo o wszystkich roznicach wskazanych punktow. Numer grupy odstepstwa pochodzi
+ * Decyzja `kto` (operator albo agent): o jednej grupie (`grupa`) albo o wszystkich roznicach wskazanych punktow. Numer grupy odstepstwa pochodzi
  * z adnotacji punktu, a dla zgloszenia operatora z `grupa` (wiersz tabeli grup). Punkt z inna otwarta grupa zostaje otwarty (`czekaja`).
+ * Decyzje agenta operator moze zmienic albo potwierdzic: jego adnotacja je zastepuje, a odlozenie bez `etykieta` zachowuje etap agenta.
+ * Agent nie zmienia zadnej zamknietej decyzji.
  * @param {Cel} cel
- * @param {{ idPunktow: string[], grupa?: string, decyzja: DecyzjaPunktow, etykieta?: string }} o
+ * @param {{ idPunktow: string[], grupa?: string, decyzja: DecyzjaPunktow, kto: 'operator' | 'agent', etykieta?: string }} o
  * @returns {Promise<WynikZapisow & { czekaja: GrupyPunktu[] }>}
  */
-export async function zamknijPunkty(cel, { idPunktow, grupa, decyzja, etykieta = DOMYSLNA_ETYKIETA }) {
-  if (decyzja === 'odloz' && !oczyscNotatke(etykieta)) throw new BladWejscia('pusta etykieta etapu')
+export async function zamknijPunkty(cel, { idPunktow, grupa, decyzja, kto, etykieta }) {
+  if (etykieta !== undefined && !oczyscNotatke(etykieta)) throw new BladWejscia('pusta etykieta etapu')
   /** @type {GrupyPunktu[]} */
   const czekaja = []
   const wynik = await zastosuj(cel, idPunktow, (p) => {
     const { rodzaj } = biezaca(p)
     const zgloszenie = rodzaj === 'blad'
+    const agenta = kto === 'operator' ? niepotwierdzoneAgenta(p) : []
+    const zmienia = agenta.length > 0
+    // Grupa zmienianej decyzji agenta: z adnotacji odstepstwa, a przy odlozeniu (adnotacja bez numeru) z `grupa`.
+    const poAgencie = agenta.flatMap((a) => a.grupa ?? [])
     const otwarte = zgloszenie ? grupyPodZgloszeniem(p) : otwarteGrupy(p)
-    const rozstrzygane = zgloszenie ? [grupa].filter((g) => g !== undefined) : otwarte.filter((g) => !grupa || g === grupa)
+    const zAdnotacji = zmienia && poAgencie.length ? poAgencie : otwarte
+    const rozstrzygane = zgloszenie || (zmienia && !poAgencie.length) ? [grupa].filter((g) => g !== undefined) : zAdnotacji.filter((g) => !grupa || g === grupa)
     const pozostale = otwarte.filter((g) => !rozstrzygane.includes(g))
-    if (p.checkbox === 'x') return 'punkt jest już zamknięty'
-    if (!zgloszenie && rodzaj !== 'roznica' && rodzaj !== 'niesprawdzone') return 'bieżąca adnotacja to ani różnica, ani niesprawdzone, ani zgłoszenie operatora'
+    if (p.checkbox === 'x' && !zmienia) return 'punkt jest już zamknięty'
+    if (zgloszenie && kto === 'agent') return 'zgłoszenie operatora — decyzję o nim podejmuje operator'
+    if (!zgloszenie && !zmienia && rodzaj !== 'roznica' && rodzaj !== 'niesprawdzone') return 'bieżąca adnotacja to ani różnica, ani niesprawdzone, ani zgłoszenie operatora'
     if (!rozstrzygane.length && (grupa || decyzja === 'zostaw')) return grupa ? `punkt nie ma otwartej różnicy z grupy ${grupa}` : 'bieżąca adnotacja nie ma numeru grupy różnic'
     if (pozostale.length) czekaja.push({ punkt: p.id, grupy: pozostale })
     /** @type {Kroki} */
-    const kroki = decyzja === 'zostaw' ? rozstrzygane.map((g) => ({ decyzja: 'grupa-zostaw', grupa: g })) : [{ decyzja: 'grupa-odloz', etykieta }]
-    return [...kroki, ...pozostale.map((g) => ({ decyzja: /** @type {const} */ ('ocena-roznica'), grupa: g }))]
+    const kroki = decyzja === 'zostaw' ? rozstrzygane.map((g) => ({ decyzja: 'grupa-zostaw', grupa: g, kto })) : [{ decyzja: 'grupa-odloz', etykieta: etykieta ?? agenta.find((a) => a.etykieta)?.etykieta ?? DOMYSLNA_ETYKIETA, kto }]
+    // Decyzje agenta z czola znikaja tylko wtedy, gdy ta decyzja obejmuje je wszystkie: inaczej zniknalby zapis o grupie, o ktorej operator nie mowil.
+    const czolo = ilePodRzad(p, decyzjaAgenta)
+    const objete = p.adnotacje.slice(0, czolo).map(rozpoznaj).every((a) => !a.grupa || rozstrzygane.includes(a.grupa))
+    return { zastepuje: zmienia && objete ? czolo : 0, kroki: [...kroki, ...pozostale.map((g) => ({ decyzja: /** @type {const} */ ('ocena-roznica'), grupa: g }))] }
   })
   return { ...wynik, czekaja: czekaja.filter((c) => wynik.zapisane.includes(c.punkt)) }
 }
@@ -284,7 +330,7 @@ export async function losujProbe(cel, { ziarno = randomUUID() } = {}) {
   if (wczesniejsza.length) return { proba: wczesniejsza, ziarno: null, konflikty: [] }
   const klucz = (/** @type {Punkt} */ p) => skrotSha1(`${ziarno}:${p.id}`)
   const wylosowane = punkty.filter(doProby).sort((a, b) => klucz(a).localeCompare(klucz(b))).slice(0, ROZMIAR_PROBY).map((p) => p.id)
-  const { zapisane, konflikty } = await zastosuj(cel, wylosowane, () => [{ decyzja: 'proba' }])
+  const { zapisane, konflikty } = await zastosuj(cel, wylosowane, () => ({ kroki: [{ decyzja: 'proba' }] }))
   return { proba: zapisane, ziarno, konflikty }
 }
 
@@ -292,7 +338,7 @@ export async function losujProbe(cel, { ziarno = randomUUID() } = {}) {
 export function dogrywka(cel, idPunktow) {
   return zastosuj(cel, idPunktow, (p) => {
     if (probaPunktu(p)) return 'punkt był już w próbie albo dogrywce'
-    return doProby(p) ? [{ decyzja: 'dogrywka' }] : 'bieżący wynik to nie „zgodne — ocena agenta”'
+    return doProby(p) ? { kroki: [{ decyzja: 'dogrywka' }] } : 'bieżący wynik to nie „zgodne — ocena agenta”'
   })
 }
 
@@ -316,7 +362,7 @@ function wynikProby(punkty, rodzaj) {
 
 /**
  * Liczby do podsumowania sesji. Czesc pierwsza z biezacej adnotacji (kazdy punkt raz; w `roznice.grupy` punkt z dwiema grupami
- * stoi w obu; punkt z roznymi decyzjami o grupach liczy sie wedlug ostatniej), `proba` i `dogrywka` z historii.
+ * stoi w obu; `decyzjeAgenta` — czesc `zatwierdzone` i `odlozone`, ktorej nie potwierdzil operator; punkt z roznymi decyzjami o grupach liczy sie wedlug ostatniej), `proba` i `dogrywka` z historii.
  * @param {Punkt[]} punkty
  */
 export function podsumowanieOceny(punkty) {
@@ -325,11 +371,13 @@ export function podsumowanieOceny(punkty) {
   const roznice = wedlug('roznica')
   const powody = Map.groupBy(niesprawdzone, (p) => biezaca(p).powod ?? '')
   const grupy = Map.groupBy(roznice.flatMap(otwarteGrupy), (g) => g)
+  const przezAgenta = punkty.filter((p) => niepotwierdzoneAgenta(p).length)
   return {
     punkty: punkty.length, zgodne: wedlug('zgodne').length,
     niesprawdzone: { punkty: niesprawdzone.length, powody: [...powody].map(([powod, p]) => ({ powod, ile: p.length, punkty: p.map((x) => x.id) })) },
     roznice: { punkty: roznice.length, bezGrupy: roznice.filter((p) => !otwarteGrupy(p).length).length, grupy: Object.fromEntries([...grupy].map(([g, n]) => [g, n.length])) },
-    zatwierdzone: wedlug('zostaw', 'odstepstwo').length, odlozone: wedlug('odloz').length, potwierdzone: wedlug('potwierdzone').length,
+    zatwierdzone: wedlug('zostaw', 'odstepstwo').length, odlozone: wedlug('odloz').length,
+    decyzjeAgenta: { punkty: przezAgenta.length, lista: przezAgenta.map((p) => p.id) }, potwierdzone: wedlug('potwierdzone').length,
     zgloszone: wedlug('blad', 'poprawione').length, wProbie: wedlug('proba', 'dogrywka').length, nieocenione: wedlug('inna').length,
     proba: wynikProby(punkty, 'proba'), dogrywka: wynikProby(punkty, 'dogrywka'),
   }

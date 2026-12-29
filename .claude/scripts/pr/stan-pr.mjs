@@ -19,6 +19,7 @@ import { rozmiarPr } from './rozmiar.mjs'
 const KOD_ZLYCH_ARGUMENTOW = 2
 const KOD_WYJATKU = 3
 const COMMIT_TURY = /^fix\(pr\): tura (\d+)\b/
+const COMMIT_CI = /^fix\(pr\): CI\b/
 const ZNACZNIK = /<!-- dev-pr:(\{[^\n]*?\}) -->/g
 export const DECYZJE = /** @type {const} */ (['naprawione', 'odrzucone', 'operator'])
 /** Ponizej tego ostatnia tura idzie do bramki bez dodatkowego review; aa-exam PR #51: +814 linii z regresja zapisu odpowiedzi. */
@@ -148,8 +149,19 @@ export function koniecRecenzjiCzubka(recenzje, status, czubek) {
 export function ocenaOstatniejTury(pliki) {
   const kod = pliki.filter((p) => !PLIK_TESTOWY.test(p.plik) && !PLIK_POZA_KODEM.test(p.plik))
   const dodane = kod.reduce((s, p) => s + p.dodane, 0)
-  const ryzykowne = kod.map((p) => p.plik).filter((p) => PLIK_RYZYKOWNY.test(p))
-  return { dodane, plikiKodu: kod.map((p) => p.plik), ryzykowne, wymagaReview: dodane > PROG_LINII_TURY || ryzykowne.length > 0 }
+  const ryzykowne = [...new Set(kod.map((p) => p.plik).filter((p) => PLIK_RYZYKOWNY.test(p)))]
+  return { dodane, plikiKodu: [...new Set(kod.map((p) => p.plik))], ryzykowne, wymagaReview: dodane > PROG_LINII_TURY || ryzykowne.length > 0 }
+}
+
+/**
+ * Commity ostatniej rundy: ostatnia tura i naprawy CI po niej (bez tury: wszystkie naprawy CI). Naprawa CI nie jest tura, a zmiana
+ * logowania albo migracji w niej tez wymaga krotkiego review.
+ * @param {{ oid: string, messageHeadline: string }[]} commity od najstarszego
+ * @returns {string[]} sha od najstarszego
+ */
+export function commityOstatniejRundy(commity) {
+  const tura = commity.findLastIndex((c) => COMMIT_TURY.test(c.messageHeadline))
+  return commity.filter((c, i) => i === tura || (i > tura && COMMIT_CI.test(c.messageHeadline))).map((c) => c.oid)
 }
 
 const ZAPYTANIE_WATKOW = `query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
@@ -187,7 +199,7 @@ export function stanPr(projekt, numer) {
   const ostatnia = recenzje.filter((r) => jestPrzodkiemCzubka(projekt, r.commit_id, czubek)).at(-1)
   const plikiPoRecenzji = ostatnia ? rozmiarPr(projekt, ostatnia.commit_id, czubek).doRecenzji : null
   const tematy = pr.commits.map((/** @type {{ messageHeadline: string }} */ c) => c.messageHeadline)
-  const commitTury = pr.commits.filter((/** @type {{ messageHeadline: string }} */ c) => COMMIT_TURY.test(c.messageHeadline)).at(-1)
+  const runda = commityOstatniejRundy(pr.commits)
   /** @type {Watek[]} */
   const otwarte = graf.data.repository.pullRequest.reviewThreads.nodes.filter((/** @type {Watek} */ w) => !w.isResolved)
   const watki = otwarte.map((/** @type {Watek} */ w) => ({
@@ -202,7 +214,7 @@ export function stanPr(projekt, numer) {
   return {
     pr: pr.number, czubek, baza: pr.baseRefName, reviewDecision: pr.reviewDecision ?? null,
     tury: liczbaTur(tematy),
-    ostatniaTura: commitTury ? { sha: commitTury.oid, ...ocenaOstatniejTury(plikiCommitu(projekt, commitTury.oid)) } : null,
+    ostatniaTura: runda.length ? { sha: runda.at(-1), commity: runda, ...ocenaOstatniejTury(runda.flatMap((sha) => plikiCommitu(projekt, sha))) } : null,
     recenzjaCzubka: ocenaRecenzjiCzubka({ statusy, recenzjaCzubka: recenzje.some((r) => r.commit_id === czubek), plikiPoRecenzji }),
     czekanieNaBota,
     watki,

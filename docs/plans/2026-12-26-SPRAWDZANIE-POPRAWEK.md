@@ -172,7 +172,7 @@ PR #27 poprawia tylko test samego szablonu na Windows, w projektach nie ma czego
 | po kilku zadaniach | Czy usunąć zdanie o funkcji wyłączającej indeks (w próbie bez efektu) | uwagi recenzenta wydajności |
 | po ok. 30 fazach | Które osie recenzji zostają (punkt 8 drugiej listy) | raport, sekcja 4 |
 
-## Poprawione po zadaniach z 27–28.12.2026
+## Poprawione po zadaniach z 27–29.12.2026
 
 Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie.
 
@@ -189,22 +189,15 @@ Każdą sprawdź po następnym zadaniu na zsynchronizowanym szablonie.
 | Tabela „Części PR” pokazała 7 części i `--czesc 1`, choć fazy 1–2 były scalone (E6); w Vibersi część 1 liczyła 136 plików zamiast 129, razem z dokumentami | Skrypt liczył od lokalnego `main`, który był za wersją z GitHuba | PR #42: baza zgodna z `origin/main`, scalone części rozpoznane | `node .claude/scripts/pr/czesci.mjs --zadanie docs/completed/<zadanie>`: `pierwsza` to pierwsza niescalona część, scalone mają 0 plików, `baza` zgadza się z `origin/main` |
 | Tester E2E trzy razy od nowa odkrywał limit 60 zapytań na minutę i zły port, a recenzja czekała na niego ok. 32 min (E6) | Przeszkody środowiska nie przechodziły do następnych faz | PR #42: przeszkoda zapisana raz, następne fazy stosują obejście od początku | `node .claude/scripts/e2e/e2e.mjs przeszkody --zadanie docs/completed/<zadanie>`: każda przeszkoda raz. Czas czekania recenzji na testera krótszy niż 32 min. W sekcji 0 smoke'u pozycja „usuń przeszkodę” |
 | Zaplanowane zatrzymanie przed fazą trafiło w raporcie do awarii środowiska E2E (E6) | Raport nie znał kategorii dla blokera operatora | PR #42: nowa kategoria | Raport, sekcja 5: takie zatrzymanie ma kategorię `bloker-operatora`, a nie „E2E-srodowisko” |
-
-## Do poprawy po `/dev-smoke` i `/dev-pr` z 28–29.12.2026
-
-Czeka na zgodę. Projekty miały szablon z PR #32–#34.
-
-| Co się stało | Gdzie | Przyczyna | Propozycja |
-|---|---|---|---|
-| Bot wyczerpał limit recenzji i sam nie wrócił do pominiętej poprawki. Vibersi: postój 1 h 41 min, 44 min i 1 h 38 min, a przy PR z wieczora cała noc. Dashboard: ok. godzina na PR. Exam: 46 min i ok. 70 min, a z czekaniem na odpowiedź operatora 5 h 18 min | wszystkie trzy | `/dev-pr` kończy pracę przy limicie i ma zakaz pisania `@coderabbitai review` | Na starcie `/dev-pr` jedno pytanie o zgodę na prośby do bota. Potem sesja czeka podany czas i prosi sama |
-| Czerwone testy na GitHubie zauważone po kilku godzinach. Vibersi: po nocy. Exam: cztery czerwone biegi z rzędu, naprawa po ok. 2 h | Vibersi, Exam | Etap zbierania widzi czerwone CI i padający test, ale nie przekazuje ich ani naprawie, ani sesji. Liczy się dopiero w bramce merge'a | Naprawa i sesja dostają listę testów, które padły w CI |
-| Strona testowa ok. doby nie pokazywała danych, a po scaleniu raport podał, że działa | Vibersi | Po wdrożeniu sprawdzany był tylko start serwera, nie odczyt danych z bazy. Awaria nie wynikała z kodu zadania | Po scaleniu jeden odczyt prawdziwych danych przez stronę testową |
-| Po naprawie i limicie bota raport nadal mówił „KOLEJNA TURA — 2 wątków do naprawy” (3 razy) | Vibersi | Przy statusie `BOT` zostaje rekomendacja policzona przed naprawą | Przy statusie `BOT` rekomendacja „CZEKAJ NA BOTA” |
-| Migracje bazy testowej, potrzebne przed scaleniem, są oznaczone „(po deployu)”. Tym razem sesja sama o nich pamiętała | Vibersi | Jest tylko jeden dopisek | Osobny dopisek „(przed merge'em)”, o który pyta `/dev-pr` |
-| Uwagi P3 naprawione w turze zostają czasem na liście jako otwarte (Exam: 4 wpisy, trafiły do opisu PR; 2 inne przeniesione) | Exam, dashboard | Polecenie naprawy nie każe przenosić wpisów, więc zależy to od agenta | Tura przenosi naprawiony wpis do „Zamkniete” |
-| Zalecenie „poprawić przed włączeniem” z raportu `/dev-pr` nie trafiło do smoke'u i zostało pominięte | dashboard | Raport zostaje tylko w rozmowie | Takie zalecenie `/dev-pr` dopisuje do pliku smoke'u |
-| Dopisek „decyzja operatora — zatwierdzone” przy 32 pozycjach, które rozstrzygnął agent; kolejne werdykty dokładają dopiski | dashboard | `makieta/zapis-linii.mjs` nie rozróżnia, kto zdecydował | Osobny dopisek dla agenta, nowy werdykt zastępuje poprzedni |
-| Konflikt w samym dokumencie zatrzymał wysyłkę PR na 16 min | dashboard | Każdy konflikt pyta operatora | Konflikt tylko w `docs/` sesja rozwiązuje sama |
+| Bot wyczerpał limit recenzji i sam nie wrócił do pominiętej poprawki. Postoje od 44 min do 5 h 18 min, a raz cała noc (Vibersi, Exam, E6) | `/dev-pr` kończył pracę przy limicie i miał zakaz pisania `@coderabbitai review` | PR #43: na starcie jedno pytanie o zgodę, zapisane dla projektu. Potem sesja czeka podany czas i sama prosi, najwyżej 4 razy na commit, zwykłą prośbą bez dopłaty | Na PR-ze po komentarzu „Review limit reached” jest prośba `@coderabbitai review` bez Twojego udziału, a potem recenzja. Raport podaje, ile było próśb |
+| Czerwone testy na GitHubie zauważone po kilku godzinach (Vibersi, Exam) | Etap zbierania widział padający test, ale nie przekazywał go ani naprawie, ani sesji | PR #43: lista padłych testów z liniami błędów idzie do naprawy i do raportu, także gdy bot milczy | Raport: linia „CI PR”. Przy czerwonym CI commit `fix(pr): CI — …` albo przyczyna poza kodem z tym, co masz zrobić |
+| Strona testowa ok. doby nie pokazywała danych, a raport podał, że działa (Vibersi) | Po wdrożeniu sprawdzany był tylko start serwera | PR #43: po scaleniu sesja otwiera stronę podaną raz przez Ciebie i szuka na niej prawdziwego rekordu z bazy | Raport: linia „Strona po wdrożeniu” z nazwą rekordu, a nie samo „działa” |
+| Po naprawie i limicie bota raport nadal mówił „KOLEJNA TURA — 2 wątków do naprawy” (Vibersi) | Przy statusie `BOT` zostawała rekomendacja policzona przed naprawą | PR #43: przy statusie `BOT` rekomendacja „CZEKAJ NA BOTA” | Pierwszy wiersz raportu, gdy bot nie zrecenzował ostatniego commita |
+| Migracje bazy testowej, potrzebne przed scaleniem, miały dopisek „(po deployu)” (Vibersi) | Był tylko jeden dopisek | PR #43: dopisek „(przed merge'em)”, przy częściach z numerem. Bez Twojego „Zrobione” scalenie nie rusza, także w trybie automatycznym | Zadanie z migracją: pozycja „(przed merge'em)” w smoke'u i pytanie o nią przed pytaniem o scalenie |
+| Uwagi P3 naprawione w turze zostawały na liście jako otwarte (Exam, E6) | Polecenie naprawy nie kazało przenosić wpisów | PR #43: tura przenosi naprawiony wpis do „Zamkniete” | W `known-issues.md` dopisek „naprawione w /dev-pr, tura N”; w opisie PR nie ma naprawionych wpisów |
+| Zalecenie „poprawić przed włączeniem” z raportu `/dev-pr` nie trafiło do smoke'u (E6) | Raport zostawał tylko w rozmowie | PR #43: zalecenie jest pozycją smoke'u, tuż przed krokiem, którego dotyczy | W pliku smoke'u linia „[zalecenie z /dev-pr]”; `/dev-smoke` po wdrożeniu pyta o nią przed włączeniem |
+| Dopisek „decyzja operatora” przy 32 pozycjach, które rozstrzygnął agent; kolejne oceny dokładały dopiski (E6) | Skrypt nie wiedział, kto zdecydował | PR #43: osobny dopisek „decyzja agenta”, nowa ocena zastępuje poprzednią | `makieta.mjs werdykty --smoke <plik> --podsumowanie`: pole `decyzjeAgenta` i tylko te pozycje mają dopisek agenta |
+| Konflikt w samym dokumencie zatrzymał wysyłkę PR na 16 min (E6) | Każdy konflikt pytał operatora | PR #43: konflikt tylko w `docs/*.md` sesja rozwiązuje sama; pyta, gdy treści sobie przeczą albo doszedł kod | Zdanie „połączyłem zmiany w …” zamiast pytania |
 
 ## Wyniki
 

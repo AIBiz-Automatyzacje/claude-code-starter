@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { PLIK_USTAWIEN, projektBezBota, trybRecenzji, ustawTrybRecenzji } from '../tryb-recenzji.mjs'
+import { PLIK_USTAWIEN, odpowiedziOperatora, projektBezBota, trybRecenzji, ustawTrybRecenzji } from '../tryb-recenzji.mjs'
 import { FILTRY_BEZ_BOTA, filtrySciezek, PROG_PLIKOW_PR } from '../rozmiar.mjs'
 import { rozmiarPlanu, sprawdzCzesci } from '../../plan/czesci-pr.mjs'
 import { parsujPlan } from '../../plan/plan-techniczny.mjs'
@@ -76,13 +76,56 @@ test('ustawTrybRecenzji i CLI: zapis zachowuje inne pola, nieczytelnego pliku ni
   })
   wProjekcie({}, (k) => {
     const cli = (/** @type {string[]} */ ...a) => spawnSync(process.execPath, [CLI, '--projekt', k, ...a], { encoding: 'utf8' })
-    assert.deepEqual(JSON.parse(cli().stdout), { recenzjaPr: 'bot', plik: false, konfigBota: false, blad: null, plikUstawien: PLIK_USTAWIEN })
+    assert.deepEqual(JSON.parse(cli().stdout), { recenzjaPr: 'bot', plik: false, konfigBota: false, blad: null, prosbyDoBota: null, stronaPoWdrozeniu: null, plikUstawien: PLIK_USTAWIEN })
     const zapis = cli('--ustaw', 'bez-bota')
     assert.equal(zapis.status, 0)
     assert.equal(JSON.parse(zapis.stdout).recenzjaPr, 'bez-bota')
     assert.equal(readFileSync(join(k, PLIK_USTAWIEN), 'utf8'), BEZ_BOTA)
     assert.equal(JSON.parse(cli('--ustaw', 'bot').stdout).recenzjaPr, 'bot')
     assert.equal(cli('--ustaw', 'moze').status, 2)
+  })
+})
+
+test('stale odpowiedzi operatora: zgoda na prosby do bota i strona po wdrozeniu; zly typ = nie pytano, adres z haslem albo tokenem odrzucony', () => {
+  wProjekcie({ [PLIK_USTAWIEN]: '{ "recenzjaPr": "bot", "inne": 1 }' }, (k) => {
+    const cli = (/** @type {string[]} */ ...a) => spawnSync(process.execPath, [CLI, '--projekt', k, ...a], { encoding: 'utf8' })
+    assert.equal(JSON.parse(cli('--prosby', 'tak').stdout).prosbyDoBota, true)
+    const strona = { adres: 'https://staging.example.com/katalog', widac: 'lista produktów' }
+    assert.deepEqual(JSON.parse(cli('--strona', strona.adres, '--widac', strona.widac).stdout).stronaPoWdrozeniu, strona)
+    assert.deepEqual(JSON.parse(readFileSync(join(k, PLIK_USTAWIEN), 'utf8')), { recenzjaPr: 'bot', inne: 1, prosbyDoBota: true, stronaPoWdrozeniu: strona })
+    for (const zle of ['https://jan:haslo@example.com/', 'https://example.com/?token=abc', 'https://example.com/#abc', 'file:///etc/passwd', 'staging']) {
+      const w = cli('--strona', zle, '--widac', 'lista')
+      assert.equal(w.status, 2, zle)
+    }
+    assert.equal(cli('--strona', strona.adres).status, 2, 'bez --widac')
+    assert.equal(cli('--prosby', 'moze').status, 2)
+    assert.equal(JSON.parse(cli('--prosby', 'nie').stdout).prosbyDoBota, false)
+    assert.equal(JSON.parse(cli('--strona', 'brak').stdout).stronaPoWdrozeniu, 'brak')
+  })
+  wProjekcie({ [PLIK_USTAWIEN]: '{ "prosbyDoBota": "tak", "stronaPoWdrozeniu": { "adres": "https://example.com" } }' }, (k) => {
+    assert.deepEqual(odpowiedziOperatora(k), { prosbyDoBota: null, stronaPoWdrozeniu: null })
+  })
+})
+
+test('odpowiedzi z galezi zadania, gdy nie ma ich w drzewie (PR w czesciach); drzewo ma pierwszenstwo', () => {
+  wProjekcie({ 'a.txt': 'a' }, (k) => {
+    const git = (/** @type {string[]} */ ...a) => {
+      const w = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: k, encoding: 'utf8' })
+      assert.equal(w.status, 0, w.stderr)
+    }
+    git('init', '-q', '-b', 'main')
+    git('add', 'a.txt')
+    git('commit', '-qm', 'start')
+    git('switch', '-qc', 'feature/sklep')
+    spawnSync(process.execPath, [CLI, '--projekt', k, '--prosby', 'tak'])
+    git('add', PLIK_USTAWIEN)
+    git('commit', '-qm', 'zgoda')
+    git('switch', '-q', 'main')
+    assert.equal(odpowiedziOperatora(k).prosbyDoBota, null)
+    assert.equal(odpowiedziOperatora(k, 'sklep').prosbyDoBota, true)
+    assert.equal(odpowiedziOperatora(k, 'innego-nie-ma').prosbyDoBota, null)
+    spawnSync(process.execPath, [CLI, '--projekt', k, '--prosby', 'nie'])
+    assert.equal(odpowiedziOperatora(k, 'sklep').prosbyDoBota, false)
   })
 })
 

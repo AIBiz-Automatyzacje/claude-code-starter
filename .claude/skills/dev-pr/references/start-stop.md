@@ -30,13 +30,20 @@ przelicza indeks z drzewa commitu, kontynuuje rebase i przygotowuje część od 
 Tak samo `supabase/migrations.sum`: workflow scala wpisy obu stron (`bramki.mjs --scal-sume`); ta sama migracja z inną sumą
 po obu stronach albo suma niezgodna z migracjami to `KONFLIKT` z powodem.
 
-`status: "KONFLIKT"` (rebase części) → rebase stoi na konflikcie w plikach `konflikty`. Niepuste `konfliktyZTur` pokaż przed
+`status: "KONFLIKT"` z `tylkoDokumenty: true` (wszystkie konflikty to pliki `docs/*.md`) → rozwiązujesz go sam, bez pytania. Czytasz obie wersje
+każdego pliku i zachowujesz treść obu: wpisy dopisane w tym samym miejscu zostają jeden pod drugim, a pozycja odhaczona albo zamknięta po
+jednej stronie zostaje odhaczona. Potem `git add <pliki>`, `git -c core.editor=true rebase --continue`, a `docs/learned-patterns.md` jak na końcu tej sekcji.
+Kolejny konflikt przechodzi tę samą ocenę od nowa: `git diff --name-only --diff-filter=U` pokazuje plik spoza `docs/*.md` → pytanie jak
+niżej. Pytasz też wtedy, gdy obie strony mówią co innego o tej samej decyzji i nie wiadomo, która jest nowsza. Po rebase'ie znów krok 1
+z tym samym `czesc`, a operatorowi mówisz jednym zdaniem, w których dokumentach połączyłeś zmiany.
+
+`status: "KONFLIKT"` z `tylkoDokumenty: false` (rebase części) → rebase stoi na konflikcie w plikach `konflikty`. Niepuste `konfliktyZTur` pokaż przed
 pytaniem: commit tury PR poprzedniej części zmienił ten plik (np. poprawka po uwadze bota), a ta część go przebudowuje —
 rozwiązanie to zwykle wersja tej części z naniesioną poprawką tury, gdy fragment przeżył. Zapytaj operatora przez
 `AskUserQuestion`: „Rozwiąż w tej sesji” (czytasz oba warianty każdego pliku, proponujesz rozwiązanie, po akceptacji
 `git add <pliki>` i `git rebase --continue`; kolejny konflikt — to samo, aż rebase się skończy; potem znów krok 1 z tym samym
 `czesc`), „Rozwiążę sam” (koniec; operator wraca `/dev-pr 3 --bez-merge --czesc N`) albo „Przerwij” (`git rebase --abort`, koniec). Konfliktu
-nie rozwiązujesz bez tej decyzji. Gdy wśród konfliktów jest też `docs/learned-patterns.md` (plik generowany): zostaw jedną
+w kodzie nie rozwiązujesz bez tej decyzji. Gdy wśród konfliktów jest też `docs/learned-patterns.md` (plik generowany): zostaw jedną
 z jego wersji, a po rebase'ie `node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz` i commit indeksu. Gdy jest wśród
 nich `supabase/migrations.sum`: `node .claude/scripts/bramki/bramki.mjs --scal-sume` przed `git add` (przy `scalony: false`
 pokaż operatorowi `powod`).

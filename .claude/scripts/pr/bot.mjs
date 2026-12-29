@@ -33,11 +33,11 @@ const ZNACZNIKI = /** @type {const} */ ([
 /**
  * @typedef {{ context: string, state: string, description?: string | null, created_at: string }} Status
  * @typedef {{ name: string, status: string, conclusion: string | null, started_at: string, completed_at: string | null, output?: { title?: string | null } }} Przebieg
- * @typedef {{ login: string, updated_at: string, body: string }} Komentarz
+ * @typedef {{ login: string, created_at?: string, updated_at: string, body: string }} Komentarz
  * @typedef {{ login: string, commit_id: string, submitted_at: string }} Recenzja
  * @typedef {{ number: number, state: string, headRefOid: string }} StanPr
- * @typedef {'gotowa' | 'blad' | 'pauza' | 'pominieta' | 'pr-zamkniety' | 'limit' | 'limit-recenzji' | 'blad-gh'} StanBota
- * @typedef {{ stan: StanBota, powod: string, recenzja?: 'jest' | 'brak', czekajMin?: number }} Rozstrzygniecie
+ * @typedef {'gotowa' | 'blad' | 'pauza' | 'pominieta' | 'pr-zamkniety' | 'limit' | 'limit-recenzji' | 'czeka-na-limit' | 'blad-gh'} StanBota
+ * @typedef {{ stan: StanBota, powod: string, recenzja?: 'jest' | 'brak', czekajMin?: number, prosby?: number }} Rozstrzygniecie
  */
 
 /** Wynik zakonczonego check-runu → stan statusu; `skipped` bez statusu (pominiecie rozstrzyga znacznik w komentarzu). */
@@ -91,15 +91,27 @@ function zrecenzowanyCommit(body) {
 }
 
 /**
- * Minuty oczekiwania z komunikatu bota o limicie („wait 12 minutes and 30 seconds”) albo null.
- * @param {Komentarz[]} komentarze
+ * Czas oczekiwania z tresci komunikatu bota („Or wait 15 minutes for your next included review.”, „wait 1 hour and 5 minutes”).
+ * @param {string} tekst
  * @returns {number | null}
  */
-export function minutyLimitu(komentarze) {
+export function minutyZTekstu(tekst) {
+  const m = /wait\W+(?:(\d+)\W+hours?(?:\W+(?:and\W+)?(\d+)\W+min)?|(\d+)\W+min)/i.exec(tekst)
+  return m ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? m[3] ?? 0) : null
+}
+
+/**
+ * Minuty, ktore zostaly do konca limitu wg najnowszego komunikatu bota, albo null. Czas w komunikacie liczy sie od jego edycji,
+ * wiec odczyt pol godziny pozniej nie podaje juz pelnej liczby.
+ * @param {Komentarz[]} komentarze
+ * @param {number} teraz
+ * @returns {number | null}
+ */
+export function minutyLimitu(komentarze, teraz) {
   for (const k of [...komentarze].filter((x) => LOGIN_BOTA.test(x.login)).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))) {
     if (!LIMIT_PLANU.test(k.body)) continue
-    const m = /wait\W+(\d+)\W+min/i.exec(k.body)
-    if (m) return Number(m[1])
+    const minuty = minutyZTekstu(k.body)
+    if (minuty !== null) return Math.max(0, Math.ceil(minuty - (teraz - Date.parse(k.updated_at)) / 60_000))
   }
   return null
 }
@@ -191,16 +203,18 @@ const bezRecenzji = (wynik) => ({
  *     statusy: (sha: string) => Promise<Status[]>,
  *     komentarze: (numer: number) => Promise<Komentarz[]>,
  *     recenzje: (numer: number) => Promise<Recenzja[]>,
+ *     popros?: (numer: number) => Promise<Komentarz>,
  *   },
  *   zegar: { teraz: () => number, spij: (ms: number) => Promise<void> },
  *   sha?: string | null,
  *   limitMin: number,
  *   coS: number,
+ *   planuj?: typeof import('./prosby.mjs').planProsby,
  *   ostrzez?: (tresc: string) => void,
- * }} op
+ * }} op planuj = zgoda operatora na prosby o recenzje po limicie (`--popros`); bez niej limit konczy czekanie od razu
  * @returns {Promise<Rozstrzygniecie & { sha: string | null, minuty: number }>}
  */
-export async function czekajNaBota({ zrodlo, zegar, sha = null, limitMin, coS, ostrzez = () => {} }) {
+export async function czekajNaBota({ zrodlo, zegar, sha = null, limitMin, coS, planuj, ostrzez = () => {} }) {
   const start = zegar.teraz()
   const limitMs = limitMin * 60_000
   const minuty = () => Math.round((zegar.teraz() - start) / 6000) / 10
@@ -213,7 +227,12 @@ export async function czekajNaBota({ zrodlo, zegar, sha = null, limitMin, coS, o
   /** @type {string | null} */
   let czubekPr = null
   let bledyZRzedu = 0
+  // Prosby z tego wywolania: lista komentarzy z API bywa o chwile spozniona, a druga prosba pod rzad zuzylaby kolejna recenzje.
+  /** @type {Komentarz[]} */
+  const wlasne = []
   for (;;) {
+    /** @type {{ termin: number, spijDo: number, prosby: number, powod: string } | null} */
+    let limitTrwa = null
     try {
       const pr = await zrodlo.pr()
       czubek = czubek || pr.headRefOid
@@ -227,15 +246,29 @@ export async function czekajNaBota({ zrodlo, zegar, sha = null, limitMin, coS, o
       const komentarze = pr.state === 'OPEN' && !najnowszyStatus(statusy) && poKarencji ? await zrodlo.komentarze(pr.number) : []
       const wynik = rozstrzygnij({ pr, statusy, komentarze, dataCommita, czubek })
       if (wynik?.stan === 'limit-recenzji') {
-        const czekajMin = minutyLimitu(await zrodlo.komentarze(pr.number))
-        return { ...wynik, ...(czekajMin === null ? {} : { czekajMin }), sha: czubek, minuty: minuty() }
+        const komentarzeLimitu = await zrodlo.komentarze(pr.number)
+        const teraz = zegar.teraz()
+        const czekajMin = minutyLimitu(komentarzeLimitu, teraz)
+        const plan = planuj && zrodlo.popros && pr.headRefOid === czubek && ostatni
+          ? planuj({ komentarze: [...komentarzeLimitu, ...wlasne.filter((w) => !komentarzeLimitu.some((k) => k.created_at === w.created_at && k.login === w.login))], limitOd: ostatni.created_at, teraz })
+          : null
+        if (!plan || plan.wyczerpane) {
+          const powod = plan ? `${wynik.powod}; prosb o recenzje: ${plan.prosby}, wszystkie bez skutku` : wynik.powod
+          return { ...wynik, powod, ...(plan ? { prosby: plan.prosby } : {}), ...(czekajMin === null ? {} : { czekajMin }), sha: czubek, minuty: minuty() }
+        }
+        // Po prosbie odpytujemy co `coS`: check-run bota pojawia sie po kilkunastu sekundach.
+        limitTrwa = { termin: plan.termin, spijDo: plan.czekaNaReakcje ? teraz : plan.termin, prosby: plan.prosby, powod: wynik.powod }
+        if (!plan.czekaNaReakcje && teraz >= plan.termin && zrodlo.popros) {
+          wlasne.push(await zrodlo.popros(pr.number))
+          limitTrwa = { ...limitTrwa, termin: teraz, spijDo: teraz, prosby: plan.prosby + 1 }
+        }
       }
       // Status success: gotowa dopiero z recenzja czubka albo po LIMIT_RECENZJI_MS od statusu (P19).
       const recenzja = wynik?.stan === 'gotowa' ? recenzjaCzubka(await recenzjeBezBledu(zrodlo, pr.number, ostrzez), czubek) : null
       bledyZRzedu = 0
       if (wynik?.stan === 'gotowa' && !recenzja) {
         if (zegar.teraz() - Date.parse(ostatni?.created_at ?? '') >= LIMIT_RECENZJI_MS) return { ...bezRecenzji(wynik), sha: czubek, minuty: minuty() }
-      } else if (wynik) return { ...wynik, ...(recenzja ? { recenzja: 'jest' } : {}), sha: czubek, minuty: minuty() }
+      } else if (wynik && !limitTrwa) return { ...wynik, ...(recenzja ? { recenzja: 'jest' } : {}), sha: czubek, minuty: minuty() }
     } catch (e) {
       bledyZRzedu += 1
       const tresc = (e instanceof Error ? e.message : String(e)).split('\n')[0]
@@ -245,6 +278,10 @@ export async function czekajNaBota({ zrodlo, zegar, sha = null, limitMin, coS, o
       }
     }
     if (zegar.teraz() - start + coS * 1000 > limitMs) {
+      if (limitTrwa) {
+        const zostalo = Math.max(1, Math.ceil((limitTrwa.termin - zegar.teraz()) / 60_000))
+        return { stan: 'czeka-na-limit', powod: `${limitTrwa.powod}; prosb o recenzje: ${limitTrwa.prosby}, nastepny krok za ok. ${zostalo} min`, czekajMin: zostalo, prosby: limitTrwa.prosby, sha: czubek, minuty: minuty() }
+      }
       // Limit w trakcie czekania na recenzje po success: status mowi „gotowa”, brakuje tylko recenzji czubka.
       if (ostatni?.state === 'success') {
         return { ...bezRecenzji({ stan: 'gotowa', powod: `status ${KONTEKST_STATUSU} success „${ostatni.description || ''}” (${ostatni.created_at})` }), sha: czubek, minuty: minuty() }
@@ -256,6 +293,8 @@ export async function czekajNaBota({ zrodlo, zegar, sha = null, limitMin, coS, o
       const rozjazd = czubekPr && czubek && czubekPr !== czubek ? ` (czubek PR to ${czubekPr.slice(0, 8)}, nie ${czubek.slice(0, 8)})` : ''
       return { stan: 'limit', powod: powod + rozjazd, sha: czubek, minuty: minuty() }
     }
-    await zegar.spij(coS * 1000)
+    // Do terminu prosby nic sie nie zmieni, wiec nie odpytujemy GitHuba co pol minuty; okno czekania i tak konczy sen.
+    const doTerminu = limitTrwa ? Math.min(limitTrwa.spijDo - zegar.teraz(), limitMs - (zegar.teraz() - start) - coS * 1000) : 0
+    await zegar.spij(Math.max(coS * 1000, doTerminu))
   }
 }

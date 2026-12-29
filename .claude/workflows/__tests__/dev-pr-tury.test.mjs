@@ -18,8 +18,8 @@ const ZRODLO = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..
 const CZUBEK_1 = 'a'.repeat(40)
 const CZUBEK_2 = 'b'.repeat(40)
 
-/** @param {string} stan @param {Record<string, unknown>} [pola] */
-const czekanie = (stan, pola = {}) => ({ wynik: JSON.stringify({ stan, powod: `status CodeRabbit ${stan}`, sha: CZUBEK_1, minuty: 3, pr: 4, ...(stan === 'gotowa' ? { recenzja: 'jest' } : {}), ...pola }), wywolan: 1 })
+/** @param {string} stan @param {Record<string, unknown>} [pola] @param {string} [ci] wynik ci-pr.mjs */
+const czekanie = (stan, pola = {}, ci = '{"stan":"zielone","padle":[],"wToku":[]}') => ({ ci, wynik: JSON.stringify({ stan, powod: `status CodeRabbit ${stan}`, sha: CZUBEK_1, minuty: 3, pr: 4, ...(stan === 'gotowa' ? { recenzja: 'jest' } : {}), ...pola }), wywolan: 1 })
 
 /** @param {{ tury?: number, otwarte?: number, czekanieNaBota?: unknown }} [p] */
 const stanPr = ({ tury = 0, otwarte = 0, czekanieNaBota = null } = {}) => JSON.stringify({
@@ -44,8 +44,17 @@ const naprawa = (naprawione, pola = {}) => ({
   naprawione, odrzucone: [], nieruszone: [], walidacja: 'PASS', walidacjaDetal: 'tsc, vitest', odpowiedziWyslane: naprawione.length, commit: 'abc1234', push: true, plikiBinarne: [], ...pola,
 })
 
+/** @param {string[]} [przedMergemLista] wynik otwarte.mjs */
+const smoke = (przedMergemLista = []) => JSON.stringify({ ok: true, smoke: { plik: 'docs/operator/x-smoke.md', otwarte: 3, przedMergem: przedMergemLista.length, przedMergemLista } })
+
+const PADLY = { nazwa: 'quality', link: 'https://github.com/o/r/actions/runs/1/job/2', linie: ['FAIL  tests/obrazki.test.tsx > wczytuje obrazki'] }
+/** @param {string} stan @param {typeof PADLY[]} [padle] wynik ci-pr.mjs */
+const stanCi = (stan, padle = stan === 'czerwone' ? [PADLY] : []) => JSON.stringify({ stan, padle, wToku: [] })
 /** @param {Record<string, unknown>} [pola] */
-const stanBramki = (pola = {}) => ({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', ciZielone: true, ciDetal: 'ok', ciBrak: false, ciTylkoBot: false, stanPr: stanPr(), ...pola })
+const naprawaCi = (pola = {}) => ({ naprawione: ['quality: test czeka na wczytanie'], ciNieruszone: [], walidacja: 'PASS', walidacjaDetal: 'vitest', commit: 'ccc1234', push: true, plikiBinarne: [], ...pola })
+
+/** @param {Record<string, unknown>} [pola] */
+const stanBramki = (pola = {}) => ({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', ciZielone: true, ciDetal: 'ok', ciBrak: false, ciTylkoBot: false, stanPr: stanPr(), smoke: smoke(), ...pola })
 
 /**
  * Petla na atrapach: kazda rola (prefiks etykiety) oddaje kolejne odpowiedzi ze swojej kolejki; pusta kolejka = agent padl.
@@ -200,5 +209,152 @@ test('tury: tryb bez bota nie ma tur; zbierz, napraw i merge wolane osobno dzial
   assert.deepEqual([np.wynik.etap, np.wynik.status, np.wynik.naprawione], ['napraw', 'OK', ['T1']])
   const mg = await uruchomWorkflow('dev-pr-wf', { etap: 'merge', zadanie: 'etap-3' }, () => stanBramki())
   assert.deepEqual([mg.wynik.etap, mg.wynik.status], ['merge', 'GOTOWY-DO-MERGE'])
-  assert.match(ZRODLO, /Dozwolone: start, stan, decyzja, tury, zbierz, napraw, merge, claude-md, compound\./)
+  assert.match(ZRODLO, /Dozwolone: start, stan, decyzja, tury, zbierz, napraw, napraw-ci, merge, claude-md, compound\./)
+})
+
+// ── Czerwone CI (aa-exam PR #81: klasyfikator podal padajacy test z linia, a naprawiacz i sesja go nie dostaly) ──
+
+test('czerwone CI: lista padlych checkow idzie do naprawiacza razem z watkami tury i do wyniku sesji', async () => {
+  const { wynik, etykiety, prompty } = await petla({}, {
+    'pr:czekaj': [czekanie('gotowa', {}, stanCi('czerwone')), czekanie('gotowa', { sha: CZUBEK_2 })],
+    'pr:zbierz': [zebrane([watek('T1')], { ciZielone: false, ci: stanCi('czerwone') }), zebrane([], { headRefOid: CZUBEK_2, stanPr: stanPr({ tury: 1 }), ci: stanCi('zielone') })],
+    'pr:napraw:': [naprawa(['T1'], { ciNieruszone: [], zamknieteWpisy: ['- 🟡 [P3/correctness] src/T1.ts:3'], wpisyDoZamkniecia: ['- 🟡 [P3/security] src/T1.ts:9'] })],
+    'pr:merge-stan': [stanBramki()],
+  })
+  assert.deepEqual(etykiety, ['pr:czekaj:etap-3', 'pr:zbierz:tura-1', 'pr:napraw:tura-1', 'pr:czekaj:etap-3', 'pr:zbierz:tura-2', 'pr:merge-stan:etap-3'])
+  const napraw = String(prompty.get('pr:napraw:tura-1'))
+  assert.match(napraw, /=== CZERWONE CI \(1\) ===[\s\S]*FAIL {2}tests\/obrazki\.test\.tsx > wczytuje obrazki/)
+  assert.match(napraw, /DOKLADNIE to,\nco jest na listach ponizej i w bloku CZERWONE CI/)
+  assert.deepEqual([wynik.rekomendacja, wynik.ci.stan], ['MERGUJ', 'zielone'])
+  assert.deepEqual([wynik.rundy[0].zamknieteWpisy, wynik.wpisyDoZamkniecia], [['- 🟡 [P3/correctness] src/T1.ts:3'], ['- 🟡 [P3/security] src/T1.ts:9']])
+  // Zielone CI: polecenie tury bez bloku.
+  const zielone = await petla({}, { 'pr:czekaj': [czekanie('gotowa'), czekanie('gotowa')], 'pr:zbierz': [zebrane([watek('T1')]), zebrane([])], 'pr:napraw:': [naprawa(['T1'])], 'pr:merge-stan': [stanBramki()] })
+  assert.doesNotMatch(String(zielone.prompty.get('pr:napraw:tura-1')), /CZERWONE CI/)
+})
+
+test('czerwone CI bez watkow: osobna naprawa, nowe czekanie i dopiero bramka; commit nie zuzywa limitu tur', async () => {
+  const { wynik, etykiety } = await petla({ tury: 1 }, {
+    'pr:czekaj': [czekanie('gotowa', {}, stanCi('czerwone')), czekanie('gotowa', { sha: CZUBEK_2 })],
+    'pr:zbierz': [zebrane([], { ciZielone: false, ci: stanCi('czerwone'), stanPr: stanPr({ tury: 3 }) }), zebrane([], { headRefOid: CZUBEK_2, ci: stanCi('zielone') })],
+    'pr:napraw-ci': [naprawaCi()],
+    'pr:merge-stan': [stanBramki()],
+  })
+  assert.deepEqual(etykiety.slice(0, 4), ['pr:czekaj:etap-3', 'pr:zbierz:tura-1', 'pr:napraw-ci:etap-3', 'pr:czekaj:etap-3'])
+  assert.deepEqual([wynik.status, wynik.rekomendacja, wynik.rundy], ['OK', 'MERGUJ', []])
+  assert.deepEqual(wynik.ci.naprawy, [{ checki: ['quality'], status: 'OK', naprawione: ['quality: test czeka na wczytanie'], walidacjaDetal: 'vitest', commit: 'ccc1234', push: true }])
+})
+
+test('czerwone CI z przyczyna poza kodem: jedna proba, potem bramka z powodem dla operatora, bez petli', async () => {
+  const czerwone = zebrane([], { ciZielone: false, ciDetal: 'quality: FAILURE', ci: stanCi('czerwone') })
+  const { wynik, etykiety } = await petla({ auto: true }, {
+    'pr:czekaj': [czekanie('gotowa', {}, stanCi('czerwone'))], 'pr:zbierz': [czerwone],
+    'pr:napraw-ci': [naprawaCi({ naprawione: [], ciNieruszone: ['quality: brak sekretu DEPLOY_KEY, dodaj go w ustawieniach repo'], walidacja: 'NIE-DOTYCZY', commit: null, push: false })],
+    'pr:merge-stan': [stanBramki({ ciZielone: false, ciDetal: 'quality: FAILURE' })],
+  })
+  assert.deepEqual(etykiety, ['pr:czekaj:etap-3', 'pr:zbierz:tura-1', 'pr:napraw-ci:etap-3', 'pr:merge-stan:etap-3'])
+  assert.equal(wynik.rekomendacja, 'NIE MERGUJ — CI zielone (jest: quality: FAILURE)')
+  assert.deepEqual(wynik.ci.nieruszone, ['quality: brak sekretu DEPLOY_KEY, dodaj go w ustawieniach repo'])
+})
+
+test('czerwone CI: najwyzej dwie naprawy samego CI na wywolanie; walidacja FAIL konczy petle', async () => {
+  const czerwone = () => zebrane([], { ciZielone: false, ci: stanCi('czerwone') })
+  const { wynik, etykiety } = await petla({}, {
+    'pr:czekaj': Array.from({ length: 5 }, () => czekanie('gotowa', {}, stanCi('czerwone'))), 'pr:zbierz': Array.from({ length: 5 }, czerwone),
+    'pr:napraw-ci': [naprawaCi(), naprawaCi(), naprawaCi()], 'pr:merge-stan': [stanBramki({ ciZielone: false, ciDetal: 'quality: FAILURE' })],
+  })
+  assert.equal(etykiety.filter((e) => e.startsWith('pr:napraw-ci')).length, 2)
+  assert.match(wynik.rekomendacja, /^NIE MERGUJ — CI zielone/)
+  const fail = await petla({}, { 'pr:czekaj': [czekanie('gotowa', {}, stanCi('czerwone'))], 'pr:zbierz': [czerwone()], 'pr:napraw-ci': [naprawaCi({ walidacja: 'FAIL', walidacjaDetal: 'vitest: 1 failed', commit: null, push: false })] })
+  assert.deepEqual([fail.wynik.status, fail.wynik.rekomendacja], ['STOP', `NIE MERGUJ — ${fail.wynik.powod}`])
+})
+
+// ── Limit planu bota (28.12: PR-y staly od 1 do 5 godzin, bo o recenzje mial poprosic czlowiek) ──
+
+test('limit bota bez zgody: koniec bez prosby, a rekomendacja mowi o czekaniu na bota i niesie stan CI', async () => {
+  const { wynik, etykiety, prompty } = await petla({}, { 'pr:czekaj': [czekanie('limit-recenzji', { czekajMin: 15 })] })
+  assert.deepEqual(etykiety, ['pr:czekaj:etap-3'])
+  assert.doesNotMatch(String(prompty.get('pr:czekaj:etap-3')), /--popros|czeka-na-limit/)
+  assert.deepEqual([wynik.status, wynik.rekomendacja, wynik.bot.czekajMin, wynik.ci.stan], ['BOT', `CZEKAJ NA BOTA — ${wynik.powod}`, 15, 'zielone'])
+  const zamkniety = await petla({}, { 'pr:czekaj': [czekanie('pr-zamkniety')] })
+  assert.match(zamkniety.wynik.rekomendacja, /^NIE MERGUJ — /)
+})
+
+test('limit bota ze zgoda: skrypt dostaje --popros, petla czeka dalej, az bot zrecenzuje', async () => {
+  const { wynik, etykiety, prompty } = await petla({ prosby: true }, {
+    'pr:czekaj': [czekanie('czeka-na-limit', { czekajMin: 30 }), czekanie('czeka-na-limit', { czekajMin: 5 }), czekanie('gotowa')],
+    'pr:zbierz': [zebrane([])], 'pr:merge-stan': [stanBramki()],
+  })
+  assert.deepEqual(etykiety, ['pr:czekaj:etap-3', 'pr:czekaj:etap-3', 'pr:czekaj:etap-3', 'pr:zbierz:tura-1', 'pr:merge-stan:etap-3'])
+  assert.match(String(prompty.get('pr:czekaj:etap-3')), /--limit-min 8 --popros`[\s\S]*stan "czeka-na-limit"[\s\S]*lacznie najwyzej 6 razy/)
+  assert.equal(wynik.rekomendacja, 'MERGUJ')
+  const bezKonca = await petla({ prosby: true }, { 'pr:czekaj': Array.from({ length: 9 }, () => czekanie('czeka-na-limit', { czekajMin: 30 })) })
+  assert.deepEqual([bezKonca.etykiety.length, bezKonca.wynik.status], [4, 'BOT'])
+  assert.match(bezKonca.wynik.rekomendacja, /^CZEKAJ NA BOTA — /)
+})
+
+test('limit bota i czerwone CI: naprawa idzie w czasie czekania, a nie po recenzji', async () => {
+  const { etykiety } = await petla({ prosby: true }, {
+    'pr:czekaj': [czekanie('czeka-na-limit', { czekajMin: 30 }, stanCi('czerwone')), czekanie('gotowa', { sha: CZUBEK_2 })],
+    'pr:napraw-ci': [naprawaCi()], 'pr:zbierz': [zebrane([], { headRefOid: CZUBEK_2 })], 'pr:merge-stan': [stanBramki()],
+  })
+  assert.deepEqual(etykiety, ['pr:czekaj:etap-3', 'pr:napraw-ci:etap-3', 'pr:czekaj:etap-3', 'pr:zbierz:tura-1', 'pr:merge-stan:etap-3'])
+})
+
+// ── Pozycje smoke'u „(przed merge'em)” ──
+
+test("pozycje (przed merge'em): bramka zatrzymuje takze auto, dopoki operator ich nie potwierdzi; nieczytelny wynik to nie brak pozycji", async () => {
+  const kolejki = (/** @type {string} */ s) => ({ 'pr:czekaj': [czekanie('gotowa')], 'pr:zbierz': [zebrane([])], 'pr:merge-stan': [stanBramki({ smoke: s })], 'pr:merge:': [{ zmergowany: true, detal: 'squash' }] })
+  const pozycja = "(przed merge'em) Uruchom migracje 0042 na produkcji"
+  const stoi = await petla({ auto: true }, kolejki(smoke([pozycja])))
+  assert.ok(!stoi.etykiety.includes('pr:merge:etap-3'))
+  assert.deepEqual(stoi.wynik.merge.niespelnione.map((/** @type {any} */ w) => [w.nazwa, w.jest]), [["pozycje smoke'u (przed merge'em) zrobione", 'do zrobienia: 1']])
+  assert.deepEqual(stoi.wynik.merge.stan.przedMergem.lista, [pozycja])
+  assert.equal((await petla({ auto: true, przedMergemZrobione: true }, kolejki(smoke([pozycja])))).wynik.merge.status, 'ZMERGOWANY')
+  assert.equal((await petla({ auto: true }, kolejki('Error: brak pliku'))).wynik.merge.status, 'GOTOWY-DO-DECYZJI')
+  const czesc = await petla({ czesc: 2, czesci: 3 }, kolejki(smoke()))
+  assert.match(String(czesc.prompty.get('pr:merge-stan:etap-3')), /otwarte\.mjs --zadanie etap-3 --czesc 2`/)
+})
+
+test('limit bota: gdy okna zuzylo czekanie na limit, a bot wlasnie recenzuje, petla czeka jeszcze raz na ten sam czubek', async () => {
+  const recenzuje = { ...czekanie('limit'), wywolan: 7 }
+  const { wynik, etykiety } = await petla({ prosby: true }, { 'pr:czekaj': [recenzuje, czekanie('gotowa')], 'pr:zbierz': [zebrane([])], 'pr:merge-stan': [stanBramki()] })
+  assert.deepEqual(etykiety.filter((e) => e.startsWith('pr:czekaj')).length, 2)
+  assert.equal(wynik.rekomendacja, 'MERGUJ')
+  const dwaRazy = await petla({ prosby: true }, { 'pr:czekaj': [recenzuje, recenzuje, czekanie('gotowa')] })
+  assert.deepEqual([dwaRazy.wynik.status, dwaRazy.etykiety.length], ['BOT', 2], 'ponowienie jest jedno')
+  const bezLimitu = await petla({ prosby: true }, { 'pr:czekaj': [{ ...czekanie('limit'), wywolan: 3 }, czekanie('gotowa')] })
+  assert.deepEqual([bezLimitu.wynik.status, bezLimitu.etykiety.length], ['BOT', 1], 'zwykly brak odpowiedzi konczy jak dotad')
+})
+
+test('tura bez commita i bez wyslanych odpowiedzi idzie do bramki, zamiast zbierac to samo od nowa', async () => {
+  const { wynik, etykiety } = await petla({ tury: 3 }, {
+    'pr:czekaj': [czekanie('gotowa')], 'pr:zbierz': [zebrane([watek('a')]), zebrane([watek('a')])],
+    'pr:napraw': [naprawa([], { nieruszone: ['a: wymaga dostepu'], commit: null, push: false, odpowiedziWyslane: 0 })], 'pr:merge-stan': [stanBramki({ stanPr: stanPr({ otwarte: 1 }) })],
+  })
+  assert.equal(etykiety.filter((e) => e.startsWith('pr:zbierz')).length, 1)
+  assert.deepEqual([wynik.status, wynik.merge.status], ['OK', 'GOTOWY-DO-DECYZJI'])
+})
+
+test('czerwone CI: check z przyczyna poza kodem nie blokuje naprawy innego', async () => {
+  const inny = { ...PADLY, nazwa: 'e2e' }
+  const { etykiety, prompty } = await petla({}, {
+    'pr:czekaj': [czekanie('gotowa', {}, stanCi('czerwone')), czekanie('gotowa', {}, stanCi('czerwone', [PADLY, inny])), czekanie('gotowa')],
+    'pr:zbierz': [zebrane([]), zebrane([]), zebrane([])],
+    'pr:napraw-ci': [naprawaCi({ ciNieruszone: ['quality: brak sekretu w ustawieniach repo'] }), naprawaCi()], 'pr:merge-stan': [stanBramki()],
+  })
+  const naprawy = etykiety.filter((e) => e.startsWith('pr:napraw-ci'))
+  assert.equal(naprawy.length, 2)
+  const druga = prompty.get(naprawy[1]) ?? ''
+  assert.ok(druga.includes('"e2e"') && !druga.includes('"quality"'))
+})
+
+test('known-issues: tura czesci nieostatniej pliku nie zmienia, tylko oddaje wpisy sesji; jeden PR i czesc ostatnia przenosza je same', async () => {
+  const prompt = async (/** @type {Record<string, unknown>} */ args) => {
+    const w = await petla({ tury: 1, ...args }, { 'pr:czekaj': [czekanie('gotowa')], 'pr:zbierz': [zebrane([watek('a')])], 'pr:napraw': [naprawa(['a'])] })
+    return w.prompty.get(w.etykiety.find((e) => e.startsWith('pr:napraw')) ?? '') ?? ''
+  }
+  const nieostatnia = await prompt({ czesc: 1, czesci: 2 })
+  assert.match(nieostatnia, /pliku w tej czesci PR NIE zmieniasz/)
+  assert.doesNotMatch(nieostatnia, /przenies linie do "## Zamkniete"/)
+  for (const args of [{}, { czesc: 2, czesci: 2 }]) assert.match(await prompt(args), /przenies linie do "## Zamkniete"/)
 })

@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Czekanie na recenzje bota CodeRabbit dla czubka pull requesta (PLAN-POPRAWY P18) — pod Monitor skilla /dev-pr, krok 2.
-// Tylko odczyt GitHuba przez `gh`; niczego nie pisze w PR.
+// Odczyt GitHuba przez `gh`. Pisze w PR tylko z `--popros`: komentarz `@coderabbitai review` po limicie planu (prosby.mjs).
 //
 // Uzycie:
-//   node .claude/scripts/pr/czekaj-na-bota.mjs [--pr <numer>] [--sha <oid>] [--limit-min 20, najwyzej 25] [--co-s 30]
+//   node .claude/scripts/pr/czekaj-na-bota.mjs [--pr <numer>] [--sha <oid>] [--limit-min 20, najwyzej 25] [--co-s 30] [--popros]
 //   bez --pr: PR biezacej galezi; bez --sha: headRefOid PR z pierwszego odpytania.
 //
 // Wynik: DOKLADNIE jedna linia JSON na stdout, potem koniec procesu (jedno zdarzenie Monitora):
-//   { stan, powod, sha, minuty, pr, recenzja? }
-//   stan: gotowa | blad | pauza | pominieta | pr-zamkniety | limit | limit-recenzji | blad-gh | blad-argumentow
+//   { stan, powod, sha, minuty, pr, recenzja?, czekajMin?, prosby? }
+//   stan: gotowa | blad | pauza | pominieta | pr-zamkniety | limit | limit-recenzji | czeka-na-limit | blad-gh | blad-argumentow
 //   limit = minal czas czekania; limit-recenzji = bot wyczerpal limit planu i NIE zrecenzowal czubka (czekajMin, gdy podal)
+//   czeka-na-limit (tylko z --popros) = minelo okno czekania, a limit planu trwa: ta sama komenda jeszcze raz (terminy sa w PR)
 //   recenzja (tylko przy gotowa): jest — recenzja bota z commit_id = czubek; brak — 2 min po statusie success jej nie ma (P19)
 // Bledy pojedynczych odpytan ida na stderr (nie sa zdarzeniami). Kod wyjscia: 0 = stan ustalony, 2 = zle argumenty.
 
@@ -18,6 +19,7 @@ import { setTimeout as spij } from 'node:timers/promises'
 import { parseArgs, promisify } from 'node:util'
 
 import { czekajNaBota, statusZPrzebiegu } from './bot.mjs'
+import { planProsby, PROSBA } from './prosby.mjs'
 
 const KOD_ZLYCH_ARGUMENTOW = 2
 const LIMIT_MIN_DOMYSLNY = 20
@@ -73,8 +75,13 @@ function zrodloGh(numer) {
     async komentarze(nr) {
       // --paginate z --jq daje jeden obiekt na linie (wyjscie nie jest terminalem) — bez sklejania tablic stron.
       const linie = await gh(['api', '--paginate', `repos/{owner}/{repo}/issues/${nr}/comments?per_page=100`,
-        '--jq', '.[] | {login: .user.login, updated_at, body}'])
+        '--jq', '.[] | {login: .user.login, created_at, updated_at, body}'])
       return linie.split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    },
+    /** @param {number} nr */
+    async popros(nr) {
+      return JSON.parse(await gh(['api', '--method', 'POST', `repos/{owner}/{repo}/issues/${nr}/comments`, '-f', `body=${PROSBA}`,
+        '--jq', '{login: .user.login, created_at, updated_at, body}']))
     },
     /** @param {number} nr */
     async recenzje(nr) {
@@ -102,7 +109,7 @@ function liczbaDodatnia(tekst, domyslnie) {
 }
 
 async function glowna() {
-  /** @type {{ pr?: string, sha?: string, limitMin: number, coS: number }} */
+  /** @type {{ pr?: string, sha?: string, limitMin: number, coS: number, popros: boolean }} */
   let op
   try {
     const { values } = parseArgs({
@@ -111,6 +118,7 @@ async function glowna() {
         sha: { type: 'string' },
         'limit-min': { type: 'string' },
         'co-s': { type: 'string' },
+        popros: { type: 'boolean' },
       },
     })
     if (values.pr !== undefined && !/^\d+$/.test(values.pr)) throw new Error(`--pr: oczekiwany numer, jest „${values.pr}”`)
@@ -123,6 +131,7 @@ async function glowna() {
       sha: values.sha,
       limitMin: liczbaDodatnia(values['limit-min'], LIMIT_MIN_DOMYSLNY),
       coS: liczbaDodatnia(values['co-s'], CO_S_DOMYSLNIE),
+      popros: values.popros === true,
     }
   } catch (e) {
     wypisz({ stan: 'blad-argumentow', powod: e instanceof Error ? e.message : String(e) })
@@ -138,6 +147,7 @@ async function glowna() {
     sha: op.sha ?? null,
     limitMin: op.limitMin,
     coS: op.coS,
+    ...(op.popros ? { planuj: planProsby } : {}),
     ostrzez: (tresc) => process.stderr.write(`czekaj-na-bota: ${tresc}\n`),
   })
   wypisz({ ...wynik, pr: numer })

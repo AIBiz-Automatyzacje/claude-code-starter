@@ -482,9 +482,13 @@ test('smoke: pozycje czekajace na merge albo wdrozenie dostaja w linii checkboxa
   const plaski = (/** @type {string} */ t) => t.replace(/\n\s*/g, ' ')
   const p = plaski(smokePrompt('zadanie-x'))
   const skill = plaski(readFileSync(resolve(KATALOG, '../../skills/dev-docs-complete/SKILL.md'), 'utf8'))
-  const regula = 'Pozycja, której nie da się sprawdzić przed wysłaniem PR, bo czeka na merge albo wdrożenie (migracje na dev i produkcji, zmienne w ustawieniach deployu, staging, produkcja), ma w linii checkboxa dopisek „(po deployu)”: skrypt otwartych spraw liczy ją osobno, a /dev-pr nie pyta o nią przed wysłaniem PR.'
+  const regula = 'Pozycja, której nie da się sprawdzić przed wysłaniem PR, bo czeka na merge albo wdrożenie (przejście flow na stagingu albo produkcji, krok, który ma sens dopiero na wdrożonej wersji), ma w linii checkboxa dopisek „(po deployu)”: skrypt otwartych spraw liczy ją osobno, a /dev-pr nie pyta o nią przed wysłaniem PR.'
   assert.ok(p.includes(regula), 'workflow: regula dopisku')
   assert.ok(skill.includes(regula), 'skill: regula dopisku')
+  // aa-exam i vibersi (28.12): wdrozenie ruszalo samo po merge'u, a migracja byla opisana jako „po deployu”.
+  const regulaPrzed = "Czynność, którą trzeba wykonać PRZED merge'em, bo środowisko wdraża się samo z gałęzi głównej, a nowa wersja bez niej nie zadziała (migracja na bazie tego środowiska, nowa zmienna w jego ustawieniach), dostaje zamiast tego dopisek „(przed merge'em)”, przy PR w częściach „(przed merge'em, część <n>)”"
+  assert.ok(p.includes(regulaPrzed), "workflow: regula „(przed merge'em)”")
+  assert.ok(skill.includes(regulaPrzed), "skill: regula „(przed merge'em)”")
   assert.match(p, /Sam naglowek sekcji .* nie wystarcza: skrypt czyta tylko linie checkboxow/)
 })
 
