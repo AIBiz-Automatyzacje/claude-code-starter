@@ -51,6 +51,9 @@ Całość jest zestrojona pod stack **React 19 + TypeScript + Supabase + Vite + 
 6. **`/dev-pr`** - tworzy PR, czeka na recenzję bota, prowadzi tury poprawek i zapisuje, czego nasze review nie złapało.
    Raporty podają gotową komendę `/dev-pr 3 --bez-merge`: tury idą same, a gdy wszystkie warunki merge'a są spełnione,
    komenda kończy się jednym pytaniem, czy mergować.
+   Przy pierwszym PR zapyta Cię o dwie rzeczy i zapisze odpowiedzi dla projektu: czy po limicie bota ma sama odczekać i poprosić go
+   o recenzję (zwykłą prośbą, która nie kupuje recenzji ponad plan) i na jakiej stronie po wdrożeniu widać dane z bazy. Czerwone testy na GitHubie naprawia od razu,
+   a przed merge'em pyta o kroki, które musisz zrobić wcześniej, np. migrację.
    Bot recenzji (CodeRabbit, konfiguruje go `/coderabbit-setup`) jest opcjonalny: `/dev-pr --bez-bota` prowadzi PR do merge'a bez niego
    (PR, CI, krótkie review zmian po archiwizacji, merge).
    Opis PR i pytanie o merge mówią, co wrażliwego zmienia PR (migracje, logowanie, płatności, reguły sprawdzania) i jak to cofnąć.

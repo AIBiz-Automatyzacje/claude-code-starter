@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { koniecRecenzjiCzubka, LIMIT_CZEKANIA_NA_BOTA_MIN, liczbaTur, ocenaCzekaniaNaBota, ocenaOstatniejTury, ocenaRecenzjiCzubka, odczytajZnacznik, PROG_LINII_TURY, stanWatku, znacznikDecyzji } from '../stan-pr.mjs'
+import { commityOstatniejRundy, koniecRecenzjiCzubka, LIMIT_CZEKANIA_NA_BOTA_MIN, liczbaTur, ocenaCzekaniaNaBota, ocenaOstatniejTury, ocenaRecenzjiCzubka, odczytajZnacznik, PROG_LINII_TURY, stanWatku, znacznikDecyzji } from '../stan-pr.mjs'
 
 const BOT = { author: { login: 'coderabbitai' }, body: 'Zarzut' }
 /** @param {string} body */
@@ -89,4 +89,12 @@ test('koniecRecenzjiCzubka: najpozniejsza recenzja czubka albo zakonczony check-
   assert.equal(koniecRecenzjiCzubka(recenzje, sukces, 'B'), '2026-11-14T10:40:00Z')
   assert.equal(koniecRecenzjiCzubka([], { ...sukces, state: 'pending' }, 'B'), null)
   assert.equal(koniecRecenzjiCzubka(recenzje, null, 'C'), null)
+})
+
+test('commityOstatniejRundy: tura i naprawy CI po niej; naprawa CI sprzed tury i zwykle commity poza runda', () => {
+  const k = (/** @type {string} */ oid, /** @type {string} */ messageHeadline) => ({ oid, messageHeadline })
+  const commity = [k('1', 'feat: x'), k('2', 'fix(pr): CI — testy'), k('3', 'fix(pr): tura 1 — poprawki'), k('4', 'docs: y'), k('5', 'fix(pr): CI — lint')]
+  assert.deepEqual(commityOstatniejRundy(commity), ['3', '5'])
+  assert.deepEqual(commityOstatniejRundy(commity.slice(0, 2)), ['2'], 'bez tury liczy sie sama naprawa CI')
+  assert.deepEqual(commityOstatniejRundy(commity.slice(0, 1)), [])
 })

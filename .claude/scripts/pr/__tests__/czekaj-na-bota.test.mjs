@@ -4,14 +4,14 @@
 // Oferty: znaczniki `review paused`, `skip review`, `failure` w podsumowaniu bota.
 
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test, { describe } from 'node:test'
 
-import { czekajNaBota, KARENCJA_ODPYTAN, recenzjaCzubka, rozstrzygnij, statusZPrzebiegu, znacznikSpecjalny } from '../bot.mjs'
+import { czekajNaBota, KARENCJA_ODPYTAN, minutyZTekstu, recenzjaCzubka, rozstrzygnij, statusZPrzebiegu, znacznikSpecjalny } from '../bot.mjs'
 
 const KATALOG = dirname(fileURLToPath(import.meta.url))
 const CLI = join(KATALOG, '..', 'czekaj-na-bota.mjs')
@@ -268,16 +268,20 @@ function uruchomZAtrapa({ statusy, komentarze, dataCommita, recenzje = [], check
       `else if (a.includes("/commits/${CZUBEK_2}/status --jq .statuses")) w(${JSON.stringify(JSON.stringify(statusy))})`,
       `else if (a.includes("/commits/${CZUBEK_2}/check-runs --jq .check_runs")) w(${JSON.stringify(JSON.stringify(checkRuns))})`,
       `else if (a.includes("/commits/${CZUBEK_2} --jq")) w(${JSON.stringify(dataCommita + '\n')})`,
+      // Prosba: gh oddaje utworzony komentarz, a plik post.txt mowi, co poszlo na GitHuba.
+      'else if (a.includes("--method POST") && a.includes("/issues/1/comments")) { require("node:fs").appendFileSync(__dirname + "/post.txt", a.split(" -f ")[1].split(" --jq")[0] + "\\n"); w(JSON.stringify({ login: "operator", created_at: new Date().toISOString(), updated_at: new Date().toISOString(), body: "@coderabbitai review" })) }',
       `else if (a.includes("/issues/1/comments")) w(${JSON.stringify(ndjson)})`,
       `else if (a.includes("/pulls/1/reviews?per_page=100 --jq .[] | {login: .user.login, commit_id, submitted_at}")) w(${JSON.stringify(recenzjeNdjson)})`,
       'else { process.stderr.write("nieznane: " + a); process.exit(1) }',
     ].join('\n')
     writeFileSync(join(katalog, 'gh'), atrapa)
     chmodSync(join(katalog, 'gh'), 0o755)
-    return spawnSync(process.execPath, [CLI, ...argumentyCli], {
+    const wynik = spawnSync(process.execPath, [CLI, ...argumentyCli], {
       encoding: 'utf8',
       env: { ...process.env, PATH: `${katalog}:${process.env.PATH}` },
     })
+    const post = join(katalog, 'post.txt')
+    return { ...wynik, post: existsSync(post) ? readFileSync(post, 'utf8') : '' }
   } finally {
     rmSync(katalog, { recursive: true, force: true })
   }
@@ -312,6 +316,18 @@ describe('CLI', () => {
     assert.equal(zdarzenie.recenzja, 'jest')
     assert.equal(zdarzenie.sha, CZUBEK_2)
     assert.equal(zdarzenie.pr, 1)
+  })
+
+  test('--popros: po terminie z komunikatu jedna prosba przez gh i stan czeka-na-limit; bez flagi nic nie idzie na GitHuba', () => {
+    const godzineTemu = new Date(Date.now() - 60 * 60_000).toISOString()
+    const checkRuns = [{ name: 'CodeRabbit', status: 'completed', conclusion: 'neutral', started_at: godzineTemu, completed_at: godzineTemu, output: { title: 'Review rate limited' } }]
+    const komentarze = [{ login: 'coderabbitai[bot]', created_at: godzineTemu, updated_at: godzineTemu, body: '## Review limit reached\n> **Or wait 15 minutes for your next included review.**' }]
+    const odpowiedzi = { statusy: [], checkRuns, komentarze, dataCommita: godzineTemu }
+    const cli = ['--pr', '1', '--co-s', '0.05', '--limit-min', '0.005']
+    const zeZgoda = uruchomZAtrapa(odpowiedzi, [...cli, '--popros'])
+    assert.deepEqual([jednoZdarzenie(zeZgoda).stan, jednoZdarzenie(zeZgoda).prosby, zeZgoda.post], ['czeka-na-limit', 1, 'body=@coderabbitai review\n'])
+    const bez = uruchomZAtrapa(odpowiedzi, cli)
+    assert.deepEqual([jednoZdarzenie(bez).stan, jednoZdarzenie(bez).czekajMin, bez.post], ['limit-recenzji', 0, ''])
   })
 
   test('brak statusu i znacznik „skip review” w podsumowaniu → jedna linia „pominieta” (sciezka komentarzy przez gh)', () => {
@@ -381,6 +397,19 @@ describe('dashboard PR #110 — check-run „Review rate limited” to nie recen
     const komentarze = [{ login: 'coderabbitai[bot]', updated_at: '2026-11-02T10:00:04Z', body: '## Review limit reached\nPlease wait 12 minutes and 30 seconds' }]
     const os = odtworzenie({ start: '2026-11-02T10:01:00Z', statusy, komentarze, recenzje: [], commity: { [CZUBEK_2]: '2026-11-02T09:59:00Z' } })
     const wynik = await czekajNaBota({ ...os, limitMin: 20, coS: 30 })
+    // Czas liczy sie od edycji komunikatu (10:00:04), a odpytanie jest o 10:01.
     assert.deepEqual([wynik.stan, wynik.czekajMin, wynik.sha], ['limit-recenzji', 12, CZUBEK_2])
+    const pozniej = odtworzenie({ start: '2026-11-02T10:09:04Z', statusy, komentarze, recenzje: [], commity: { [CZUBEK_2]: '2026-11-02T09:59:00Z' } })
+    assert.equal((await czekajNaBota({ ...pozniej, limitMin: 20, coS: 30 })).czekajMin, 3)
   })
+})
+
+describe('minuty z komunikatu bota o limicie', () => {
+  for (const [tekst, minuty] of /** @type {[string, number | null][]} */ ([
+    ['## Review limit reached\n> **Or wait 15 minutes for your next included review.**', 15],
+    ['Please wait 1 hour and 5 minutes', 65],
+    ['Please wait 2 hours', 120],
+    ['Reviews wait for a slot. **Or wait 7 minutes**', 7],
+    ['Review limit reached', null],
+  ])) test(`${minuty}`, () => assert.equal(minutyZTekstu(tekst), minuty))
 })

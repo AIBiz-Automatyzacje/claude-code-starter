@@ -22,6 +22,9 @@ export const meta = {
 // Dopisek, ktorym /dev-smoke zamyka wiersz sekcji „## Decyzje operatora” w known-issues (punkt 40, krok 4). Ten sam napis
 // w skillu /dev-smoke — pilnuje dev-pr.test.mjs.
 const ZNACZNIK_ROZSTRZYGNIETEJ = '→ ROZSTRZYGNIĘTA'
+// Pozycja smoke'u dopisana z raportu /dev-pr. Zalecenie „poprawic przed wlaczeniem” znikalo z sesja, a smoke po wdrozeniu szedl prosto do
+// wlaczenia automatu (dashboard, 28.12). Ten sam napis w skillu /dev-smoke — pilnuje dev-pr.test.mjs.
+const ZNACZNIK_ZALECENIA = '[zalecenie z /dev-pr]'
 
 // Stempel sprawdzenia przy commicie kodu (punkt 7 paczki usprawnien testow, 2026-12-20): przy bledzie wykrytym pozniej widac,
 // jak sprawdzono commit, ktory go wprowadzil, a `git log --grep "^Sprawdzono: nie"` znajduje zmiany wpuszczone bez sprawdzenia.
@@ -98,6 +101,27 @@ const BLOK_STANU_PR = `
 Check w stanie PENDING/QUEUED/IN_PROGRESS => false (nie "jeszcze zobaczymy" — false). Brak jakiegokolwiek
 CI => ciZielone=true i \`ciDetal\` = "brak CI". Wypisz w \`ciDetal\` nazwy checkow z ich stanem.
 === KONIEC STANU PR ===`
+
+// Lista padlych testow szla tylko do pola ciDetal klasyfikatora: naprawiacz i sesja jej nie dostawali, a PR stal czerwony, dopoki
+// operator nie zajrzal (aa-exam PR #81, vibersi PR #59, 28.12). Checki i linie bledow z logow daje skrypt.
+const KOMENDA_CI = 'node .claude/scripts/pr/ci-pr.mjs'
+
+/** Naprawa czerwonego CI: jedna tresc dla tury z watkami i dla osobnej naprawy. @param {any[]} padle */
+function blokCzerwoneCi(padle) {
+  return `
+=== CZERWONE CI (${padle.length}) ===
+${JSON.stringify(padle, null, 2)}
+Dla kazdego checku z listy:
+a) PRZYCZYNA z pola linie (koniec logu padlego kroku). Pusta lista albo za malo tresci: numery run i job sa w link,
+   \`gh run view <run> --job <job> --log-failed\`.
+b) ODTWORZ ja lokalnie tym samym skryptem, ktory uruchamia CI. Lokalnie zielono, w CI czerwono = porownaj srodowisko: zmienne i kroki
+   z .github/workflows/ (aa-exam PR #81: numer wydania ustawiany tylko w CI zmienial liczbe wysylanych zdarzen).
+c) NAPRAW PRZYCZYNE. Zakaz: pominiecie albo usuniecie testu, slabsza asercja, wiecej powtorzen, dluzszy limit czasu, wylaczenie kroku CI.
+   Test, ktory raz pada, a raz przechodzi bez zmiany kodu, naprawiasz tak, zeby czekal na warunek, od ktorego zalezy.
+d) PRZYCZYNA POZA KODEM (siec, runner, brak sekretu albo uprawnien, limit uslugi, check anulowany): nie zmieniasz kodu, wpis
+   "<check>: <przyczyna i co ma zrobic operator>" do ciNieruszone. Nie uruchamiasz CI ponownie i nie robisz pustego commita.
+=== KONIEC CZERWONEGO CI ===`
+}
 
 // ── Schematy ──────────────────────────────────────────────────────────────
 
@@ -274,6 +298,7 @@ const ZEBRANE = {
     mergeStateStatus: { type: ['string', 'null'] },
     ciZielone: { type: 'boolean' },
     ciDetal: { type: 'string' },
+    ci: { type: 'string', description: 'stdout ci-pr.mjs 1:1 (JSON w jednej linii)' },
     plikiPr: { type: ['integer', 'null'], description: 'liczba zmienionych plikow PR (gh pr view --json changedFiles) — mianownik miary jakosci' },
     recenzjaAktualna: { type: 'boolean', description: 'czy pobrana recenzja dotyczy biezacego headRefOid' },
     potwierdzone: {
@@ -288,7 +313,7 @@ const ZEBRANE = {
     },
     uwagi: { type: ['string', 'null'], description: 'cokolwiek, co operator powinien wiedziec o samym zbieraniu (np. ucieta lista watkow)' },
   },
-  required: ['watki', 'stanPr', 'headRefOid', 'mergeable', 'mergeStateStatus', 'ciZielone', 'ciDetal', 'recenzjaAktualna', 'plikiPr', 'potwierdzone'],
+  required: ['watki', 'stanPr', 'headRefOid', 'mergeable', 'mergeStateStatus', 'ciZielone', 'ciDetal', 'ci', 'recenzjaAktualna', 'plikiPr', 'potwierdzone'],
 }
 
 const NAPRAWA = {
@@ -304,8 +329,26 @@ const NAPRAWA = {
     commit: { type: ['string', 'null'], description: 'krotki hash commita poprawek albo null' },
     push: { type: 'boolean' },
     plikiBinarne: { type: 'array', items: { type: 'string' }, description: 'pliki zrodlowe, ktore po naprawie git widzi jako binarne (numstat "-")' },
+    ciNieruszone: { type: 'array', items: { type: 'string' }, description: '"<check>: <przyczyna i co ma zrobic operator>" dla padlych checkow z przyczyna poza kodem; bez czerwonego CI = []' },
+    zamknieteWpisy: { type: 'array', items: { type: 'string' }, description: 'wpisy known-issues.md przeniesione w commicie tury do sekcji Zamkniete' },
+    wpisyDoZamkniecia: { type: 'array', items: { type: 'string' }, description: 'czesc nieostatnia PR: naprawione wpisy known-issues 1:1, do zamkniecia na galezi zadania' },
   },
-  required: ['naprawione', 'odrzucone', 'nieruszone', 'walidacja', 'odpowiedziWyslane', 'push', 'plikiBinarne'],
+  required: ['naprawione', 'odrzucone', 'nieruszone', 'walidacja', 'odpowiedziWyslane', 'push', 'plikiBinarne', 'ciNieruszone', 'zamknieteWpisy', 'wpisyDoZamkniecia'],
+}
+
+const NAPRAWA_CI = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    naprawione: { type: 'array', items: { type: 'string' }, description: '"<check>: <przyczyna i co zmieniono>"' },
+    ciNieruszone: { type: 'array', items: { type: 'string' }, description: '"<check>: <przyczyna i co ma zrobic operator>"' },
+    walidacja: { type: 'string', enum: ['PASS', 'FAIL', 'BRAK-KOMEND', 'NIE-DOTYCZY'], description: 'NIE-DOTYCZY = bez zmian w kodzie' },
+    walidacjaDetal: { type: 'string', description: 'po polsku: ktore komendy uruchomiono i z jakim wynikiem' },
+    commit: { type: ['string', 'null'], description: 'krotki hash commita albo null (bez zmian w kodzie)' },
+    push: { type: 'boolean' },
+    plikiBinarne: { type: 'array', items: { type: 'string' }, description: 'pliki zrodlowe, ktore po naprawie git widzi jako binarne (numstat "-")' },
+  },
+  required: ['naprawione', 'ciNieruszone', 'walidacja', 'walidacjaDetal', 'commit', 'push', 'plikiBinarne'],
 }
 
 const MERGE_STAN = {
@@ -321,8 +364,9 @@ const MERGE_STAN = {
     stanPr: { type: 'string', description: 'stdout stan-pr.mjs 1:1 (JSON w jednej linii)' },
     // Poza required: brak skryptu albo blad nie moze zatrzymac bramki — ryzyko jest informacja do pytania o merge, nie warunkiem.
     ryzyko: { type: 'string', description: 'stdout ryzyko.mjs 1:1 (JSON w jednej linii); "" gdy komenda nic nie wypisala' },
+    smoke: { type: 'string', description: 'stdout otwarte.mjs 1:1 (JSON w jednej linii)' },
   },
-  required: ['mergeable', 'mergeStateStatus', 'ciZielone', 'ciDetal', 'ciBrak', 'stanPr'],
+  required: ['mergeable', 'mergeStateStatus', 'ciZielone', 'ciDetal', 'ciBrak', 'stanPr', 'smoke'],
 }
 
 const MERGE_WYNIK = {
@@ -433,6 +477,7 @@ const COMPOUND_PR = {
     },
     plikPropozycji: { type: ['string', 'null'], description: 'docs/reviews/propozycje-do-reviewerow.md, gdy dopisano sekcje' },
     odlozoneZapisane: { type: 'integer', description: 'ile watkow odlozonych dopisano do known-issues.md zadania (E5-5)' },
+    zaleceniaZapisane: { type: 'integer', description: "ile zalecen z raportu PR jest w pliku smoke'u zadania" },
     commit: { type: ['string', 'null'] },
     ciGlownej: POLE_CI_GLOWNEJ,
     push: { type: 'boolean' },
@@ -559,6 +604,9 @@ function warunkiMerge(stan) {
       ? { nazwa: 'CI istnieje albo zgoda operatora (tryb bez bota)', ok: stan.ciBrak === false || stan.zgodaBezCi === true, jest: stan.ciBrak === false ? 'PR ma checki CI' : stan.zgodaBezCi === true ? 'brak CI, zgoda operatora' : 'brak CI i brak bota — merge wymaga decyzji operatora', watki: false }
       : { nazwa: 'recenzja bota dla czubka', ok: stan.recenzjaCzubka?.ok !== false, jest: stan.recenzjaCzubka?.powod ?? 'nie sprawdzono', watki: false },
     { nazwa: 'krotkie review duzej ostatniej tury', ok: stan.krotkieReview?.wymagane !== true, jest: stan.krotkieReview?.powod ?? 'nie dotyczy', watki: false },
+    // Pozycja smoke'u, ktora ma byc zrobiona, zanim kod trafi na glowna (vibersi PR #58: sprawdzenia poprawek decyzji czekaly z dopiskiem
+    // „po deployu” az na produkcje; PR #59: migracja musiala isc przed scaleniem i pamietala o tym tylko sesja).
+    { nazwa: "pozycje smoke'u (przed merge'em) zrobione", ok: stan.przedMergem?.ok !== false, jest: stan.przedMergem?.powod ?? 'nie dotyczy', watki: false },
     // Punkt 64 (vibersi PR #24): poprawka czeka na ocene bota do 10 min po recenzji czubka (decyzja operatora); potem adnotacja.
     { nazwa: 'poprawki czekajace na odpowiedz bota', ok: stan.czekanieNaBota?.czekaj !== true, jest: stan.czekanieNaBota?.powod ?? 'nie dotyczy', watki: true },
   ]
@@ -582,6 +630,38 @@ function odczytRyzyka(stdout) {
   } catch {
     return null
   }
+}
+
+// Wynik ci-pr.mjs. Nieczytelny wynik to `nieznane`: ani zielone, ani czerwone — o bramce rozstrzyga wtedy odczyt agenta.
+/** @param {unknown} stdout @returns {{ stan: string, padle: any[], wToku: string[], powod?: string }} */
+function odczytCi(stdout) {
+  let ci
+  try {
+    ci = JSON.parse(String(stdout || '').trim().split('\n').pop() || 'null')
+  } catch {
+    ci = null
+  }
+  if (!ci || !['zielone', 'czerwone', 'w-toku', 'brak'].includes(ci.stan)) {
+    return { stan: 'nieznane', padle: [], wToku: [], powod: String((ci && ci.powod) || stdout || 'brak wyniku ci-pr.mjs').slice(0, 200) }
+  }
+  return { stan: ci.stan, padle: Array.isArray(ci.padle) ? ci.padle : [], wToku: Array.isArray(ci.wToku) ? ci.wToku : [] }
+}
+
+const nazwyPadlych = (ci) => ci.padle.map((p) => p.nazwa).join(', ')
+
+// Pozycje „(przed merge'em)” z otwarte.mjs. Brak wyniku nie moze przejsc za brak pozycji: w trybie autonomicznym merge idzie bez pytania.
+/** @param {unknown} stdout @param {boolean} zrobione odpowiedz operatora z sesji */
+function bramkaPrzedMergem(stdout, zrobione) {
+  if (zrobione) return { ok: true, powod: 'operator potwierdzil zrobienie', lista: [] }
+  let w
+  try {
+    w = JSON.parse(String(stdout || '').trim().split('\n').pop() || 'null')
+  } catch {
+    w = null
+  }
+  if (!w || w.ok !== true) return { ok: false, powod: `nie sprawdzono (otwarte.mjs: ${String((w && w.wyjatek) || stdout || 'brak wyniku').slice(0, 200)})`, lista: [] }
+  const lista = (w.smoke && w.smoke.przedMergemLista) || []
+  return lista.length ? { ok: false, powod: `do zrobienia: ${lista.length}`, lista } : { ok: true, powod: 'brak takich pozycji', lista }
 }
 
 // Decyzje i poprawki czekajace na bota nie sa kolejna tura ani pytaniem do operatora (aa-exam PR #48, #51). Nowy zarzut bota wraca.
@@ -609,18 +689,20 @@ function turaZeStanu(tura, stan) {
 function krotkieReviewTury(stan, wykonane) {
   const t = stan?.ostatniaTura
   if (!t || !t.wymagaReview || wykonane === true) return { wymagane: false }
-  return { wymagane: true, commit: t.sha, plikiKodu: t.plikiKodu, powod: `tura ${t.sha.slice(0, 8)}: +${t.dodane} linii kodu${t.ryzykowne.length ? `, pliki wrazliwe: ${t.ryzykowne.join(', ')}` : ''} — krotkie review przed bramka` }
+  return { wymagane: true, commit: t.sha, commity: t.commity || [t.sha], plikiKodu: t.plikiKodu, powod: `tura ${t.sha.slice(0, 8)}: +${t.dodane} linii kodu${t.ryzykowne.length ? `, pliki wrazliwe: ${t.ryzykowne.join(', ')}` : ''} — krotkie review przed bramka` }
 }
 
 // Bramka zwracala liste faktow bez werdyktu i zaden epizod nie doszedl do merge'a (ETAP1B §4). Werdykt rozroznia warunek
 // naprawialny kolejna tura (watki napraw) od wymagajacego czlowieka (watki do-operatora, sufit tur, CI, konflikt).
 // Watek `odrzuc` bez naszej odpowiedzi (P19, vibersi PR #2): bramka merge'a widzi go jako nierozwiazany defekt (napraw), wiec
 // `zbierz` nie moze dac MERGUJ — tura z samymi odpowiedziami odblokowuje merge. `watkiOdrzucBezOdpowiedzi` liczy tylko zbierz.
+const REK_CZERWONE_CI = 'KOLEJNA TURA (czerwone CI)'
+
 function rekomendacja(stan, turyWykonane) {
   if (stan.watkiDoOperatora > 0) return `DECYZJA OPERATORA — ${stan.watkiDoOperatora} watkow wymaga decyzji produktowej`
   if (stan.watkiNapraw > 0) {
     return turyWykonane < SUFIT_TUR
-      ? `KOLEJNA TURA — ${stan.watkiNapraw} watkow do naprawy (tura ${turyWykonane + 1} z ${SUFIT_TUR})`
+      ? `KOLEJNA TURA — ${stan.watkiNapraw} watkow do naprawy (tura ${turyWykonane + 1} z ${SUFIT_TUR})${stan.ciPadle ? `; czerwone CI: ${stan.ciPadle}` : ''}`
       : `DECYZJA OPERATORA — sufit ${SUFIT_TUR} tur wyczerpany, ${stan.watkiNapraw} watkow do naprawy zostalo`
   }
   const bezOdpowiedzi = stan.watkiOdrzucBezOdpowiedzi || 0
@@ -629,6 +711,8 @@ function rekomendacja(stan, turyWykonane) {
       ? `KOLEJNA TURA (tylko odpowiedzi) — ${bezOdpowiedzi} watkow odrzuc bez naszej odpowiedzi; bramka merge'a liczy je jako napraw (tura ${turyWykonane + 1} z ${SUFIT_TUR})`
       : `DECYZJA OPERATORA — sufit ${SUFIT_TUR} tur wyczerpany, ${bezOdpowiedzi} watkow odrzuc bez naszej odpowiedzi — odpowiedz w nich recznie z dokumentem decyzji`
   }
+  // Czerwone CI bez uwag bota tez jest do naprawy. Nie zuzywa sufitu: sufit ogranicza rundy z botem, a CI ma jednoznaczny wynik.
+  if (stan.ciPadle) return `${REK_CZERWONE_CI} — ${stan.ciPadle}`
   const blokady = warunkiMerge(stan).filter((w) => !w.ok && !w.watki)
   if (blokady.length) return `NIE MERGUJ — ${blokady.map((w) => `${w.nazwa} (jest: ${w.jest})`).join('; ')}`
   if (stan.czekanieNaBota?.czekaj === true) return `CZEKAJ NA BOTA — ${stan.czekanieNaBota.powod}; po ${stan.czekanieNaBota.resztaMin} min etap merge jeszcze raz`
@@ -874,6 +958,31 @@ function oknaCzekania(limitMin) {
   return Math.max(1, Math.ceil(limitMin / OKNO_CZEKANIA_MIN))
 }
 
+// Zgoda operatora na prosby `@coderabbitai review` po limicie planu bota (28.12: trzy PR-y staly od 1 do 5 godzin, bo czekaly na czlowieka).
+// Jedno wywolanie agenta to najwyzej OKNA_LIMITU okien, potem petla sprawdza CI i czeka dalej. Na jeden czubek najwyzej ok. 3 h.
+const OKNA_LIMITU = 6
+const MAKS_CZEKAN_NA_LIMIT = 4
+// Naprawy samego czerwonego CI na jedno wywolanie petli.
+const MAKS_NAPRAW_CI = 2
+// Bot nie zrecenzowal czubka, ale PR jest otwarty i GitHub odpowiada: czerwone CI da sie naprawiac bez recenzji.
+const STANY_CZEKANIA_NA_BOTA = ['limit', 'limit-recenzji', 'czeka-na-limit', 'pauza', 'pominieta', 'blad']
+
+// Pierwszy wiersz raportu dla sesji. Pole trzymalo rekomendacje ostatniego zebrania, wiec przy statusie BOT raport zaczynal sie od
+// „KOLEJNA TURA”, choc naprawiac nie bylo czego (vibersi PR #59).
+/** @param {string} status @param {{ powod?: string, stanBota?: string | null, zZbierania: string | null, zBramki?: string | null }} fakty */
+function rekomendacjaPetli(status, { powod, stanBota, zZbierania, zBramki }) {
+  if (status === 'BOT' && STANY_CZEKANIA_NA_BOTA.concat('gotowa').includes(stanBota || '')) return `CZEKAJ NA BOTA — ${powod}`
+  if (status !== 'OK') return `NIE MERGUJ — ${powod}`
+  // Bramka liczy po zebraniu i zna wiecej (CI z tej chwili, pozycje „przed merge'em”, krotkie review); nie zna tylko watkow do operatora.
+  if (String(zZbierania || '').startsWith('DECYZJA OPERATORA')) return zZbierania
+  return zBramki || "NIE MERGUJ — bramka merge'a bez wyniku"
+}
+
+/** Padle checki bez tych, ktore naprawiacz uznal za przyczyne poza kodem („<check>: <przyczyna>”). @param {any[]} padle @param {string[]} nieruszone */
+function padleDoNaprawy(padle, nieruszone) {
+  return padle.filter((p) => !nieruszone.some((n) => n.startsWith(`${p.nazwa}:`)))
+}
+
 // Wynik czekaj-na-bota.mjs (ostatnia linia stdout agenta). Nieczytelny wynik to stan, ktory konczy petle bez zmian w kodzie.
 // `limit` po kilku oknach niesie w powodzie minuty ostatniego okna, wiec JS podaje laczny czas czekania.
 function odczytCzekania(stdout, limitMin) {
@@ -897,12 +1006,20 @@ function dolaczWatki(zebrane, watki) {
   return zebrane
 }
 
+// Konflikt rebase'u wylacznie w dokumentach: sesja laczy obie tresci bez pytania (dashboard 28.12: operator dostal pytanie o dwa wpisy
+// dopisane w tym samym miejscu known-issues). Kod i pliki sterujace poza docs/ zostaja decyzja operatora.
+/** @param {string[]} konflikty */
+function tylkoDokumenty(konflikty) {
+  return Array.isArray(konflikty) && konflikty.length > 0 && konflikty.every((k) => /^docs\/.+\.md$/.test(k))
+}
+
 // Skrot tury do wyniku petli: liczby zamiast list id (sesja glowna dostaje tabele tury, nie surowe wyniki agentow).
 function skrotTury(tura, naprawa) {
   const ile = (pole) => (Array.isArray(naprawa[pole]) ? naprawa[pole].length : 0)
   return {
     tura, status: naprawa.status, naprawione: ile('naprawione'), odrzucone: ile('odrzucone'), nieruszone: ile('nieruszone'),
     walidacja: naprawa.walidacja ?? null, walidacjaDetal: naprawa.walidacjaDetal ?? null, commit: naprawa.commit ?? null, push: naprawa.push ?? null,
+    ...(naprawa.zamknieteWpisy && naprawa.zamknieteWpisy.length ? { zamknieteWpisy: naprawa.zamknieteWpisy } : {}),
   }
 }
 
@@ -972,6 +1089,12 @@ const bezBota = !!(args && args.bezBota)
 // Etap merge w trybie bez bota: operator zgodzil sie na merge PR bez zadnego checka CI.
 const zgodaBezCi = !!(args && args.zgodaBezCi)
 const reviewOstatniejTury = !!(args && args.reviewOstatniejTury)
+// Etap merge i tury: operator zrobil pozycje smoke'u z dopiskiem „(przed merge'em)” i potwierdzil to w sesji.
+const przedMergemZrobione = !!(args && args.przedMergemZrobione)
+// Etap tury: zgoda operatora na prosby o recenzje po limicie planu bota (zapisana w .claude/projekt.json albo dana dla tego PR).
+const prosby = !!(args && args.prosby)
+// Etap compound: zalecenia z raportu PR („poprawic przed wlaczeniem”), ktore maja wrocic jako pozycje smoke'u.
+const zalecenia = (args && Array.isArray(args.zalecenia)) ? args.zalecenia : []
 const decyzje = (args && Array.isArray(args.decyzje)) ? args.decyzje : []
 
 if (zadanie && !/^[\w.-]+$/.test(zadanie)) {
@@ -1131,7 +1254,7 @@ Rebase zakonczony = status OK. Nie zmieniasz innych plikow i nie pushujesz. Zwro
       const zTur = przyg.konfliktyZTur || []
       log(`/dev-pr czesc ${cz.czesc}: KONFLIKT rebase'u — ${przyg.konflikty.join(', ')}${zTur.length ? `; pliki zmienione przez tury PR czesci ${cz.czesc - 1}: ${zTur.join('; ')}` : ''}`)
       return {
-        status: 'KONFLIKT', etap, czesc: cz.czesc, czesci: cz.czesci, konflikty: przyg.konflikty, konfliktyZTur: zTur, powod: przyg.powod,
+        status: 'KONFLIKT', etap, czesc: cz.czesc, czesci: cz.czesci, konflikty: przyg.konflikty, konfliktyZTur: zTur, tylkoDokumenty: tylkoDokumenty(przyg.konflikty), powod: przyg.powod,
         naprawa: `Rebase zatrzymany na konflikcie (drzewo w trakcie rebase'u). Rozwiaz pliki, \`git add\` i \`git rebase --continue\` (do konca rebase'u), potem /dev-pr 3 --bez-merge --czesc ${cz.czesc}; albo \`git rebase --abort\`.`,
       }
     }
@@ -1339,7 +1462,7 @@ ${Object.entries(KLASY_BLEDOW).map(([k, v]) => `   - \`${k}\` [os: ${v.os}] — 
 6. KLASTRUJ watki o wspolnej przyczynie: nadaj im ten sam \`klaster\` (krotki identyfikator, np.
    "brak-limitu-czasu-http"). Jedna naprawa zamyka wtedy kilka komentarzy i tak tez zostana policzone.
 7. Odczytaj stan PR i CI wg bloku stanu nizej (\`mergeable\`, \`mergeStateStatus\`, \`ciZielone\`, \`ciDetal\`) — z niego
-   i z klas orkiestrator liczy rekomendacje tury.
+   i z klas orkiestrator liczy rekomendacje tury. ci = stdout 1:1 komendy \`${KOMENDA_CI}\` (z niej ida do naprawy padle checki).
 
 Nie zgaduj tresci watku z samego tytulu — przeczytaj komentarze i zajrzyj do wskazanego pliku.
 Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
@@ -1375,8 +1498,10 @@ Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
     licznik['do-operatora'] += odrzuconeBezCytatu.length
     log(`/dev-pr: ${odrzuconeBezCytatu.length}x klasa "odrzuc" bez cytatu ze zrodla decyzji -> przeklasyfikowane na "do-operatora"`)
   }
+  const ci = odczytCi(wynik.ci)
+  if (ci.stan === 'czerwone') log(`/dev-pr tura ${turaBiezaca}: czerwone CI — ${ci.padle.map((p) => `${p.nazwa}${p.linie?.length ? ` (${p.linie.slice(0, 3).join(' | ')})` : ''}`).join('; ')}`)
   const rek = rekomendacja({
-    mergeable: wynik.mergeable, mergeStateStatus: wynik.mergeStateStatus, ciZielone: wynik.ciZielone, ciDetal: wynik.ciDetal,
+    mergeable: wynik.mergeable, mergeStateStatus: wynik.mergeStateStatus, ciZielone: wynik.ciZielone, ciDetal: wynik.ciDetal, ciPadle: nazwyPadlych(ci),
     watkiNapraw: licznik['napraw'] + licznik['napraw-szerzej'], watkiDoOperatora: licznik['do-operatora'],
     // Uwaga z recenzji ogolnej nie ma watku, wiec odpowiedzi nie dostanie: nie liczy sie jako „odrzuc bez odpowiedzi” (punkt 63).
     watkiOdrzucBezOdpowiedzi: watki.filter((w) => w.klasa === 'odrzuc' && w.naszaOdpowiedz !== true && !czyOgolna(w)).length,
@@ -1387,7 +1512,7 @@ Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
   log(`/dev-pr tura ${turaBiezaca}: ${watki.length} nierozwiazanych watkow (napraw ${licznik['napraw']}, szerzej ${licznik['napraw-szerzej']}, odrzuc ${licznik['odrzuc']}, do-operatora ${licznik['do-operatora']}), klastrow: ${klastry.length}${wynik.recenzjaAktualna ? '' : ' — UWAGA: recenzja NIE dotyczy biezacego czubka galezi'}`)
   // plikiPr i prNumer ida do wyniku runu — z niego telemetria buduje run.pr (miara: P1/P2 bota na 100 plikow PR);
   // headRefOid — czubek, na ktorym telemetria liczy blame linii watku (ucieczki do bota, E5-20).
-  return { status: 'OK', etap: 'zbierz', tura: turaBiezaca, rekomendacja: rek, token, watki, licznik, klastry, potwierdzone, rozstrzygniete: poStanie.rozstrzygniete, czekajaNaBota: poStanie.czekajaNaBota, stareOgolne: ogolne.stareOgolne, rozstrzygnieteOgolne: ogolne.rozstrzygnieteOgolne, recenzjaAktualna: wynik.recenzjaAktualna, plikiPr: wynik.plikiPr, prNumer: wynik.prNumer ?? null, czesc, uwagi: wynik.uwagi || null, headRefOid: wynik.headRefOid ?? null }
+  return { status: 'OK', etap: 'zbierz', tura: turaBiezaca, rekomendacja: rek, token, watki, ci, licznik, klastry, potwierdzone, rozstrzygniete: poStanie.rozstrzygniete, czekajaNaBota: poStanie.czekajaNaBota, stareOgolne: ogolne.stareOgolne, rozstrzygnieteOgolne: ogolne.rozstrzygnieteOgolne, recenzjaAktualna: wynik.recenzjaAktualna, plikiPr: wynik.plikiPr, prNumer: wynik.prNumer ?? null, czesc, uwagi: wynik.uwagi || null, headRefOid: wynik.headRefOid ?? null }
 }
 if (etap === 'zbierz') return etapZbierz(tura)
 
@@ -1396,8 +1521,10 @@ if (etap === 'zbierz') return etapZbierz(tura)
 /**
  * Krok 5: naprawa watkow tury, odpowiedzi, commit i push. Wola go etap `napraw` i petla `tury`.
  * @param {number} tura @param {string | null} tokenZbierz @param {any[]} watkiZbierz @param {string[] | null} wybor
+ * @param {any[]} [padleCi] padle checki CI z etapu zbierz: ida do tego samego commita co watki
  */
-async function etapNapraw(tura, tokenZbierz, watkiZbierz, wybor) {
+async function etapNapraw(tura, tokenZbierz, watkiZbierz, wybor, padleCi = []) {
+  const nieostatnia = Boolean(czesc && czesci && czesc < czesci)
   if (tura > SUFIT_TUR) {
     return { status: 'STOP', etap: 'napraw', tura, powod: `sufit ${SUFIT_TUR} tur — tura ${tura} nie startuje`, naprawa: "Zamknij PR bramka merge'a (etap merge) i oddaj decyzje operatorowi." }
   }
@@ -1424,7 +1551,7 @@ async function etapNapraw(tura, tokenZbierz, watkiZbierz, wybor) {
 
   const wynik = await agent(
     `Jestes agentem naprawczym tury ${tura} pull requesta zadania "${zadanie}". Naprawiasz DOKLADNIE to,
-co jest na listach ponizej — ani mniej, ani wiecej. Rozszerzanie zakresu poza te listy jest zabronione:
+co jest na listach ponizej${padleCi.length ? ' i w bloku CZERWONE CI' : ''} — ani mniej, ani wiecej. Rozszerzanie zakresu poza te listy jest zabronione:
 kazda dodatkowa zmiana wraca do Ciebie jako kolejny komentarz bota w nastepnej turze.
 
 DO NAPRAWY (${doNaprawy.length}):
@@ -1456,6 +1583,15 @@ poprawka lamiaca ktorakolwiek z nich wraca jako kolejny komentarz bota albo jako
    (np. transformacje obrazow Supabase), ktorej nie ma ani w planie zadania, ani w kodzie sprzed zadania; uzycie dodane w tym zadaniu nie jest
    zgoda operatora. Zwykle uzycie uslugi, ktora projekt juz ma (tabela, plik w Storage, Edge Function, kolejny mail), nia nie jest.
    Nie wiesz, czy funkcja jest platna: traktujesz ja jak platna.
+${nieostatnia ? `1a. KNOWN-ISSUES: pliku w tej czesci PR NIE zmieniasz, takze gdy lezy w drzewie (zmiana daje konflikt przy starcie nastepnej czesci). Czytasz go przez
+   \`git show 'feature/${zadanie}:docs/completed/${zadanie}/known-issues.md'\` i sprawdzasz otwarte wpisy \`- 🟡\` i \`- 🟠\` spoza sekcji "## Zamkniete"
+   i "## Decyzje operatora", ktore wskazuja pliki zmienione w tej turze. Linie, ktorych usterki po Twojej zmianie nie ma juz w kodzie (sprawdz w pliku,
+   nie z pamieci), wpisujesz 1:1 do wpisyDoZamkniecia: przeniesie je sesja. zamknieteWpisy = [].` : `1a. KNOWN-ISSUES (\`docs/completed/${zadanie}/known-issues.md\`, brak = \`docs/active/${zadanie}/known-issues.md\`): otwarte wpisy
+   \`- 🟡\` i \`- 🟠\` spoza sekcji "## Zamkniete" i "## Decyzje operatora", ktore wskazuja pliki zmienione w tej turze. Wpis, ktorego
+   usterki po Twojej zmianie nie ma juz w kodzie (sprawdz w pliku, nie z pamieci): przenies linie do "## Zamkniete" (brak sekcji = dodaj ja na koncu
+   pliku) z dopiskiem \` — naprawione w /dev-pr, tura ${tura}\` i wpisz ja do zamknieteWpisy. Plik jedzie w commicie tury. Naprawiony
+   czesciowo zostaje otwarty. wpisyDoZamkniecia = []. Otwarty wpis o usterce, ktorej juz nie ma, trafial do opisu PR i do przegladu nastepnych
+   zadan (aa-exam: 4 takie).`}
 2. WALIDACJA przed commitem: typecheck, testy, build. Wynik zapisz w \`walidacjaDetal\` (ktore komendy,
    z jakim skutkiem). Walidacja FAIL => NIE commituj i NIE pushuj, zwroc walidacja="FAIL" z detalem.
 3. COMMIT: przed nim \`node .claude/scripts/bramki/formatowanie.mjs --pliki <zmienione pliki po przecinku>\` (CI projektu sprawdza format jako
@@ -1474,7 +1610,7 @@ poprawka lamiaca ktorakolwiek z nich wraca jako kolejny komentarz bota albo jako
    wpisane do pliku zrodlowego zamiast sekwencji ucieczki — kazdy kolejny agent padnie na jego Read.
 
 Watek, ktorego nie zamknales, wpisz do nieruszone[] — nie udawaj, ze zostal zaadresowany.
-${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
+${padleCi.length ? `${blokCzerwoneCi(padleCi)}\n` : ''}${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
     { schema: NAPRAWA, agentType: 'klasa-naprawiacz', effort: 'high', label: `pr:napraw:tura-${tura}` }
   )
   if (!wynik) return { status: 'BLAD', etap: 'napraw', tura, powod: 'Agent naprawczy zwrocil null — zmiany moga byc czesciowo na dysku, sprawdz `git status`.' }
@@ -1503,7 +1639,42 @@ ${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
   log(`/dev-pr tura ${tura}: naprawiono ${wynik.naprawione.length}, odrzucono ${wynik.odrzucone.length}, nieruszone ${wynik.nieruszone.length}, odpowiedzi ${wynik.odpowiedziWyslane}, commit ${wynik.commit || 'brak'}, push ${wynik.push ? 'tak' : 'NIE'}`)
   return { status: 'OK', etap: 'napraw', tura, ...wynik, tabela, doOperatora: doOperatora.map((w) => w.id) }
 }
-if (etap === 'napraw') return etapNapraw(tura, tokenWejsciowy, watkiWejsciowe, wybor)
+const ciWejsciowe = (args && args.ci && Array.isArray(args.ci.padle)) ? args.ci.padle : []
+if (etap === 'napraw') return etapNapraw(tura, tokenWejsciowy, watkiWejsciowe, wybor, ciWejsciowe)
+
+/**
+ * Czerwone CI bez watkow do naprawy (albo bez recenzji bota). Commit nie ma tematu „tura N”, wiec nie zuzywa sufitu tur.
+ * @param {any[]} padle
+ */
+async function etapNaprawCi(padle) {
+  if (!padle.length) return { status: 'STOP', etap: 'napraw-ci', powod: 'brak args.ci.padle — przekaz pole ci z etapu zbierz', naprawa: 'Wywolaj etap zbierz, potem napraw-ci z jego polem ci.' }
+  const wynik = await agent(
+    `Jestes agentem naprawczym czerwonego CI pull requesta zadania "${zadanie}". Naprawiasz tylko to, przez co padly checki z listy:
+kazda dodatkowa zmiana wraca jako kolejny komentarz bota. W watkach nie odpowiadasz.
+${blokCzerwoneCi(padle)}
+
+REGULY PROJEKTU przed naprawa: \`node .claude/scripts/wiedza/wiedza.mjs wycinek --pliki <pliki, ktore zmienisz, po przecinku>\` (pole tresc).
+1. WALIDACJA przed commitem: skrypty, ktore padly w CI, oraz typecheck i testy. FAIL => NIE commituj i NIE pushuj, walidacja "FAIL" z detalem.
+   Bez zmian w kodzie (wszystko w ciNieruszone) => walidacja "NIE-DOTYCZY", commit null, push false.
+2. COMMIT: przed nim \`node .claude/scripts/bramki/formatowanie.mjs --pliki <zmienione pliki po przecinku>\`. Potem commit jawnym pathspec
+   (ZAKAZ \`git add -A\` i \`git add .\`), komunikat \`fix(pr): CI — <co naprawiono, kilka slow>\`. ${BLOK_STEMPLA}
+   Potem \`git push origin "$(git branch --show-current)"\`.
+3. GUARD PLIKOW BINARNYCH: \`git diff --numstat HEAD~1..HEAD\`; plik tekstowy z "-" zamiast liczb wpisz do plikiBinarne[].
+Zwroc obiekt zgodny ze schematem.
+${BLOK_KOMEND_PROJEKTU}${BLOK_GH}`,
+    { schema: NAPRAWA_CI, agentType: 'klasa-naprawiacz', effort: 'high', label: `pr:napraw-ci:${zadanie}` }
+  )
+  if (!wynik) return { status: 'BLAD', etap: 'napraw-ci', powod: 'Agent naprawy CI zwrocil null — zmiany moga byc czesciowo na dysku, sprawdz `git status`.' }
+  if ((wynik.plikiBinarne || []).length) {
+    return { status: 'STOP', etap: 'napraw-ci', ...wynik, powod: `Po naprawie CI git widzi jako BINARNE pliki, ktore powinny byc tekstem: ${wynik.plikiBinarne.join(', ')}`, naprawa: 'Cofnij zmiane tych plikow (`git checkout HEAD~1 -- <plik>`) i nie otwieraj ich Readem.' }
+  }
+  if (wynik.walidacja === 'FAIL') {
+    return { status: 'STOP', etap: 'napraw-ci', ...wynik, powod: `Naprawa czerwonego CI: walidacja FAIL, nic nie zostalo wypchniete. ${wynik.walidacjaDetal || ''}`, naprawa: 'Doprowadz walidacje do zieleni (zmiany sa w drzewie roboczym), zacommituj, wypchnij i wroc do /dev-pr.' }
+  }
+  log(`/dev-pr: naprawa CI — naprawione ${wynik.naprawione.length}, poza kodem ${wynik.ciNieruszone.length}, commit ${wynik.commit || 'brak'}, push ${wynik.push ? 'tak' : 'NIE'}`)
+  return { status: 'OK', etap: 'napraw-ci', ...wynik }
+}
+if (etap === 'napraw-ci') return etapNaprawCi(ciWejsciowe)
 
 // ── Etap: merge (Faza 6 — bramka merge'a) ─────────────────────────────────
 
@@ -1517,6 +1688,7 @@ nie zmieniaj kodu i nie odpowiadaj w watkach — masz TYLKO odczytac fakty.
    ciTylkoBot = true, gdy jedynym checkiem PR jest check bota recenzji (CodeRabbit), inaczej false.
 2. stanPr = stdout 1:1 komendy \`${KOMENDA_STANU}\`. Watkow nie liczysz i nie oceniasz: robi to orkiestrator.
 3. ryzyko = stdout 1:1: \`node .claude/scripts/pr/ryzyko.mjs --baza origin/<glowna>\` (glowna = galaz bazowa PR).
+4. smoke = stdout 1:1: \`node .claude/scripts/smoke/otwarte.mjs --zadanie ${zadanie}${czesc ? ` --czesc ${czesc}` : ''}\`.
 
 Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
     { schema: MERGE_STAN, agentType: 'klasa-orkiestracyjny', effort: 'medium', label: `pr:merge-stan:${zadanie}` }
@@ -1526,13 +1698,14 @@ Zwroc obiekt zgodny ze schematem.${BLOK_STANU_PR}${BLOK_GH}`,
   const stanPr = odczytStanuPr(stan.stanPr)
   const tury = stanPr ? stanPr.tury : turyWykonane
   const krotkieReview = krotkieReviewTury(stanPr, reviewOstatniejTury)
+  const przedMergem = bramkaPrzedMergem(stan.smoke, przedMergemZrobione)
   const faktyBramki = {
     mergeable: stan.mergeable, mergeStateStatus: stan.mergeStateStatus, ciZielone: stan.ciZielone, ciDetal: stan.ciDetal,
     // Nieznany stan nie moze dac MERGUJ: otwarty watek bez naszej decyzji liczy sie jak defekt do naprawy.
     watkiNapraw: stanPr ? stanPr.liczniki.otwarty : 1, watkiDoOperatora: 0,
     recenzjaCzubka: stanPr ? stanPr.recenzjaCzubka : { ok: false, powod: `stan-pr.mjs nieczytelny: ${String(stan.stanPr).slice(0, 200)}` },
     czekanieNaBota: stanPr?.czekanieNaBota ?? null,
-    krotkieReview,
+    krotkieReview, przedMergem,
     bezBota, ciBrak: stan.ciBrak, ciTylkoBot: stan.ciTylkoBot === true, zgodaBezCi,
   }
   const informacje = stanPr ? {
@@ -1584,8 +1757,9 @@ const CZEKANIE = {
   properties: {
     wynik: { type: 'string', description: 'ostatnia linia stdout ostatniego uruchomienia czekaj-na-bota.mjs 1:1 (JSON w jednej linii); "" gdy skrypt nic nie wypisal' },
     wywolan: { type: 'integer', description: 'ile razy komenda zostala uruchomiona' },
+    ci: { type: 'string', description: 'ostatnia linia stdout ostatniego uruchomienia ci-pr.mjs 1:1 (JSON w jednej linii)' },
   },
-  required: ['wynik', 'wywolan'],
+  required: ['wynik', 'wywolan', 'ci'],
 }
 const ODCZEKANIE = {
   type: 'object',
@@ -1595,25 +1769,29 @@ const ODCZEKANIE = {
 }
 // Dwa powroty z bramki „CZEKAJ NA BOTA” mieszcza sie w 10 minutach, po ktorych bramka przepuszcza merge (punkt 64).
 const MAKS_POWROTOW_Z_BRAMKI = 2
-// Bezpiecznik petli: 3 tury z commitem, tury z samymi odpowiedziami, powroty na ten sam czubek i z bramki.
-const MAKS_OBROTOW_PETLI = 12
+// Bezpiecznik petli: 3 tury z commitem, 2 naprawy CI, tury z samymi odpowiedziami, powroty na ten sam czubek i z bramki, czekanie na limit bota.
+const MAKS_OBROTOW_PETLI = 24
 
 /** Krok 2: czekanie na recenzje bota dla czubka galezi, oknami po OKNO_CZEKANIA_MIN. @param {number} limitMin */
 async function czekajNaRecenzje(limitMin) {
   const okna = oknaCzekania(limitMin)
   const o = await agent(
-    `Czekasz na recenzje bota dla czubka pull requesta biezacej galezi (zadanie "${zadanie}"). Niczego nie zmieniasz i nie piszesz na PR.
-Komenda, w korzeniu repo, na pierwszym planie (nie w tle):
-\`timeout 570 node .claude/scripts/pr/czekaj-na-bota.mjs --sha "$(git rev-parse HEAD)" --limit-min ${OKNO_CZEKANIA_MIN}\`
+    `Czekasz na recenzje bota dla czubka pull requesta biezacej galezi (zadanie "${zadanie}"), potem na jego CI. Niczego nie zmieniasz i sam nie piszesz na PR.
+1. Komenda, w korzeniu repo, na pierwszym planie (nie w tle):
+\`timeout 570 node .claude/scripts/pr/czekaj-na-bota.mjs --sha "$(git rev-parse HEAD)" --limit-min ${OKNO_CZEKANIA_MIN}${prosby ? ' --popros' : ''}\`
 ${LIMIT_BASH}
 Komenda milczy do konca, nawet ${OKNO_CZEKANIA_MIN} minut, i wypisuje jedna linie JSON z polem stan. To nie zwis: nie przerywaj jej i nie
-uruchamiaj drugiej obok. stan "limit" = uruchom te sama komende jeszcze raz, lacznie najwyzej ${okna} razy. Kazdy inny stan konczy
-czekanie od razu. Komenda bez linii JSON (kod 124 = limit czasu powloki) = wynik "" i koniec.
-wynik = ostatnia linia stdout ostatniego uruchomienia 1:1; wywolan = ile razy uruchomiles komende. Zwroc obiekt zgodny ze schematem.`,
+uruchamiaj drugiej obok. stan "limit" = uruchom te sama komende jeszcze raz, lacznie najwyzej ${okna} razy.${prosby ? `
+stan "czeka-na-limit" = bot ma limit planu, a skrypt sam poprosi o recenzje, gdy limit minie (operator sie zgodzil): ta sama komenda jeszcze raz,
+lacznie najwyzej ${OKNA_LIMITU} razy. Oba stany liczysz osobno: po "czeka-na-limit" wyniki "limit" licza sie od zera, bo bot dopiero zaczal recenzje.` : ''} Kazdy inny stan konczy
+czekanie od razu. Komenda bez linii JSON (kod 124 = limit czasu powloki) = wynik "" i koniec tego kroku.
+wynik = ostatnia linia stdout ostatniego uruchomienia 1:1; wywolan = ile razy uruchomiles komende.
+2. Potem, takze gdy bot nie zrecenzowal: \`timeout 570 ${KOMENDA_CI} --czekaj-min 9\`, tak samo na pierwszym planie i z tym samym parametrem timeout.
+stan "w-toku" = jeszcze raz, lacznie najwyzej 3 razy. ci = ostatnia linia stdout ostatniego uruchomienia 1:1. Zwroc obiekt zgodny ze schematem.`,
     { schema: CZEKANIE, agentType: 'klasa-mechaniczny-pomiar', label: `pr:czekaj:${zadanie}` }
   )
-  const czekanie = odczytCzekania(o && o.wynik, limitMin)
-  log(`/dev-pr: czekanie na bota — ${czekanie.stan}${czekanie.recenzja ? `, recenzja czubka: ${czekanie.recenzja}` : ''} (${czekanie.powod || 'bez powodu'})`)
+  const czekanie = { ...odczytCzekania(o && o.wynik, limitMin), wywolan: (o && o.wywolan) || 0, ci: odczytCi(o && o.ci) }
+  log(`/dev-pr: czekanie na bota — ${czekanie.stan}${czekanie.recenzja ? `, recenzja czubka: ${czekanie.recenzja}` : ''} (${czekanie.powod || 'bez powodu'}); CI: ${czekanie.ci.stan}${czekanie.ci.padle.length ? ` (${nazwyPadlych(czekanie.ci)})` : ''}`)
   return czekanie
 }
 
@@ -1650,10 +1828,26 @@ if (etap === 'tury') {
   let powrotyZBramki = 0
   /** @type {Set<string>} */
   const czubkiPowtorzone = new Set()
-  /** @param {string} status @param {Record<string, unknown>} pola */
+  /** @type {any} */
+  let ci = null
+  /** @type {any[]} */
+  const naprawyCi = []
+  /** @type {string[]} */
+  const ciNieruszone = []
+  /** @type {string[]} */
+  const wpisyDoZamkniecia = []
+  /** @type {Map<string, number>} */
+  const czekaniaNaLimit = new Map()
+  /** @type {Set<string>} */
+  const ponowionePoLimicie = new Set()
+  /** @param {string} status @param {Record<string, any>} pola */
   const wynikPetli = (status, pola) => ({
-    status, etap, tura: ostatnie ? ostatnie.tura : tura, rekomendacja: ostatnie ? ostatnie.rekomendacja : null,
+    status, etap, tura: ostatnie ? ostatnie.tura : tura,
+    rekomendacja: rekomendacjaPetli(status, { powod: pola.powod, stanBota: czekanie && czekanie.stan, zZbierania: ostatnie ? ostatnie.rekomendacja : null, zBramki: pola.merge && pola.merge.rekomendacja }),
     rundy, tabele, watki: [...zebrane.values()],
+    // Stan CI trafia do sesji przy kazdym statusie, takze gdy bot nie zrecenzowal czubka: padle checki z liniami bledow i co zrobiono.
+    ci: { ...(ci || { stan: 'nieznane', padle: [], wToku: [] }), naprawy: naprawyCi, nieruszone: ciNieruszone },
+    wpisyDoZamkniecia,
     doOperatora: ostatnie ? ostatnie.watki.filter((/** @type {any} */ w) => w.klasa === 'do-operatora').map((/** @type {any} */ w) => ({ id: w.id, plik: w.plik, wplywNaProjekt: w.wplywNaProjekt, url: w.url })) : [],
     licznik: ostatnie ? ostatnie.licznik : null,
     pozaTura: ostatnie ? { rozstrzygniete: ostatnie.rozstrzygniete.length, czekajaNaBota: ostatnie.czekajaNaBota.length, stareOgolne: ostatnie.stareOgolne.length, rozstrzygnieteOgolne: ostatnie.rozstrzygnieteOgolne.length, bledyPotwierdzonych: ostatnie.potwierdzone.bledy } : null,
@@ -1663,11 +1857,46 @@ if (etap === 'tury') {
     ...pola,
   })
 
+  /**
+   * Naprawa samego czerwonego CI. `dalej: true` = nowy commit na GitHubie, petla czeka na bota i CI od nowa.
+   * @returns {Promise<{ dalej: boolean, wynik?: Record<string, unknown> }>}
+   */
+  const naprawCi = async () => {
+    // Przyczyna poza kodem nie zniknie po kolejnej probie; pozostale padle checki naprawiamy dalej.
+    const padle = ci && ci.stan === 'czerwone' ? padleDoNaprawy(ci.padle, ciNieruszone) : []
+    if (!padle.length || naprawyCi.length >= MAKS_NAPRAW_CI) return { dalej: false }
+    const n = await etapNaprawCi(padle)
+    naprawyCi.push({ checki: padle.map((/** @type {any} */ p) => p.nazwa), status: n.status, naprawione: n.naprawione || [], walidacjaDetal: n.walidacjaDetal ?? null, commit: n.commit ?? null, push: n.push ?? null })
+    ciNieruszone.push(...(n.ciNieruszone || []))
+    if (n.status !== 'OK') return { dalej: false, wynik: wynikPetli(n.status, { powod: n.powod, naprawa: n.naprawa || null, plikiBinarne: n.plikiBinarne || [] }) }
+    if (!n.commit) return { dalej: false }
+    if (n.push !== true) return { dalej: false, wynik: wynikPetli('NIEWYPCHNIETA', { powod: `naprawa CI niewypchnieta: commit ${n.commit} nie dotarl na GitHub`, naprawa: 'Wypchnij galaz i wroc do /dev-pr.' }) }
+    return { dalej: true }
+  }
+
   for (let obrot = 0; obrot < MAKS_OBROTOW_PETLI; obrot += 1) {
     // Krok 2. Tura bez commita (same odpowiedzi w watkach) nie ma czego recenzowac, wiec petla od razu zbiera.
     if (!pominCzekanie) {
       czekanie = await czekajNaRecenzje(limitMin)
+      ci = czekanie.ci
       if (czekanie.stan !== 'gotowa') {
+        // Czerwone CI nie czeka na bota: nowy commit i tak wymaga recenzji, a limit planu mija w tym samym czasie.
+        if (STANY_CZEKANIA_NA_BOTA.includes(czekanie.stan)) {
+          const n = await naprawCi()
+          if (n.wynik) return n.wynik
+          if (n.dalej) continue
+        }
+        const czekan = (czekaniaNaLimit.get(String(czekanie.sha)) || 0) + 1
+        if (czekanie.stan === 'czeka-na-limit' && czekan < MAKS_CZEKAN_NA_LIMIT) {
+          czekaniaNaLimit.set(String(czekanie.sha), czekan)
+          continue
+        }
+        // Bot przyjal prosbe i recenzuje, a okna zuzylo czekanie na limit: jeszcze jedno czekanie na ten czubek, zamiast oddac PR czlowiekowi.
+        const poLimicie = czekan > 1 || czekanie.wywolan > oknaCzekania(limitMin)
+        if (prosby && czekanie.stan === 'limit' && poLimicie && !ponowionePoLimicie.has(String(czekanie.sha))) {
+          ponowionePoLimicie.add(String(czekanie.sha))
+          continue
+        }
         return wynikPetli('BOT', { powod: `bot nie zrecenzowal czubka: ${czekanie.stan} — ${czekanie.powod}`, naprawa: 'Kodu nie zmieniamy bez recenzji czubka. Po odpowiedzi bota: /dev-pr od nowa (stan PR jest na GitHubie).' })
       }
     }
@@ -1677,6 +1906,7 @@ if (etap === 'tury') {
     const z = await etapZbierz(nastepnaTura)
     if (z.status !== 'OK') return wynikPetli('BLAD', { powod: z.powod })
     ostatnie = z
+    if (z.ci.stan !== 'nieznane') ci = z.ci
     nastepnaTura = z.tura
     dolaczWatki(zebrane, z.watki)
     // Recenzja nie dotyczy czubka: czekamy na przyrostowa, na ten sam czubek najwyzej raz. `recenzja: brak` nie odsyla do czekania
@@ -1692,12 +1922,16 @@ if (etap === 'tury') {
 
     // Kroki 4–5: tryb autonomiczny bierze `napraw` i `napraw-szerzej`; watek `do-operatora` daje rekomendacje DECYZJA OPERATORA
     // i konczy petle na bramce. Limit tur wywolania liczy tury z commitem, jak sufit.
-    if (String(z.rekomendacja).startsWith('KOLEJNA TURA') && turyZCommitem < limitTur) {
-      const n = await etapNapraw(z.tura, z.token, z.watki, null)
+    const samoCi = String(z.rekomendacja).startsWith(REK_CZERWONE_CI)
+    if (String(z.rekomendacja).startsWith('KOLEJNA TURA') && !samoCi && turyZCommitem < limitTur) {
+      const n = await etapNapraw(z.tura, z.token, z.watki, null, padleDoNaprawy(z.ci.padle, ciNieruszone))
       if (n.tabela) tabele.push(n.tabela)
       rundy.push(skrotTury(z.tura, n))
+      ciNieruszone.push(...(n.ciNieruszone || []))
+      wpisyDoZamkniecia.push(...(n.wpisyDoZamkniecia || []))
       if (n.status !== 'OK') return wynikPetli(n.status, { powod: n.powod, naprawa: n.naprawa || null, plikiBinarne: n.plikiBinarne || [] })
-      if (!n.pusta) {
+      // Tura bez commita i bez odpowiedzi niczego nie zmienila: drugie zebranie daloby to samo, wiec idziemy do bramki.
+      if (!n.pusta && (n.commit || n.odpowiedziWyslane > 0)) {
         if (!n.commit) {
           pominCzekanie = true
           continue
@@ -1710,6 +1944,11 @@ if (etap === 'tury') {
         continue
       }
     }
+
+    // Watki nie wymagaja tury albo wymagaja operatora, a CI jest czerwone: naprawa idzie przed bramka, zeby operator dostal zielony PR.
+    const poCi = await naprawCi()
+    if (poCi.wynik) return poCi.wynik
+    if (poCi.dalej) continue
 
     // Krok 6: bramka merge'a. „CZEKAJ NA BOTA” = poprawka czeka na ocene bota do 10 min po recenzji czubka; potem zbierz jeszcze raz.
     const m = await etapMerge(auto)
@@ -1873,8 +2112,15 @@ ${JSON.stringify(odlozone, null, 2)}
    z naglowkiem \`# Known issues — ${zadanie}\`) po jednej linii na watek: \`- 🟡 [bot] <plik> — <streszczenie> (watek: <url>)\`,
    powyzej sekcji "## Zamkniete", i dolacz plik do commitu w pkt 5. odlozoneZapisane = liczba dopisanych linii. Katalogu nie ma
    (czesc nieostatnia) = odlozoneZapisane 0 — start kolejnej czesci zbierze je z PR.
+` : ''}${zalecenia.length ? `4b. ZALECENIA Z RAPORTU PR (do zrobienia przed wlaczeniem funkcji albo przed kolejnym krokiem operatora):
+${JSON.stringify(zalecenia, null, 2)}
+   Plik = najnowszy \`docs/operator/<data>-${zadanie}-smoke.md\` w drzewie. Dla kazdego zalecenia jedna linia
+   \`- [ ] (po deployu) ${ZNACZNIK_ZALECENIA} <tresc> (PR #<numer>)\`, wstawiona bezposrednio PRZED nieodhaczona pozycja, ktorej dotyczy
+   (pole przedPozycja; brak takiej pozycji = na poczatku sekcji z pozycjami po deployu, bez tej sekcji na koncu pliku). Zalecenie, ktore plik juz ma,
+   pomijasz, ale liczysz. Dolacz plik do commitu w pkt 5. zaleceniaZapisane = ile zalecen jest w pliku. Pliku nie ma w drzewie = zaleceniaZapisane 0,
+   niczego nie tworzysz: zapisze je sesja na galezi zadania.
 ` : ''}5. Zacommituj artefakty bazy wiedzy jawnym pathspec (docs/solutions/, docs/learned-patterns.md,
-   docs/CONCEPTS.md, docs/reviews/propozycje-do-reviewerow.md, docs/completed/${zadanie}/known-issues.md — te, ktore realnie zmieniles), bez \`git add -A\` i \`git add .\`.
+   docs/CONCEPTS.md, docs/reviews/propozycje-do-reviewerow.md, docs/completed/${zadanie}/known-issues.md, plik smoke'u z pkt 4b — te, ktore realnie zmieniles), bez \`git add -A\` i \`git add .\`.
    Przed commitem uruchom na tych plikach \`node .claude/scripts/bramki/formatowanie.mjs --pliki <pliki po przecinku>\`.
    commit = krotki hash; bez zmian do zacommitowania commit null, push false, pushDetal "brak commita"${bezPusha ? '' : ' i pomin pkt 7 (pkt 6 robisz)'}.
 ${krokiPoCommicie(6)}${bezPusha ? '' : `
@@ -1892,10 +2138,12 @@ Zwroc obiekt zgodny ze schematem.`,
   if (wynik.propozycjeDoReviewerow.length && !wynik.plikPropozycji) log('/dev-pr compound: UWAGA — propozycje bez zapisu do docs/reviews/propozycje-do-reviewerow.md')
   if (wynik.indeks === 'bramka') log(`/dev-pr compound: ${INDEKS_PELNY}`)
   if (odlozone.length) log(`/dev-pr compound: watki odlozone ${odlozone.length}, w known-issues.md: ${wynik.odlozoneZapisane || 0}`)
+  const zaleceniaDoZapisu = zalecenia.length > (wynik.zaleceniaZapisane || 0)
+  if (zaleceniaDoZapisu) log(`/dev-pr compound: UWAGA — zalecenia ${zalecenia.length}, w pliku smoke'u: ${wynik.zaleceniaZapisane || 0}; dopisz brakujace na galezi feature/${zadanie}`)
   if (wynik.commit && !wynik.push) log(`/dev-pr compound: UWAGA — commit ${wynik.commit} bez pusha (${wynik.pushDetal}); wypchnij go przed kolejnym PR i krokiem CLAUDE.md`)
   logCiGlownej('compound', wynik.ciGlownej)
   const naruszenie = await pushMimoBezPusha('compound', wynik)
-  return { status: 'OK', etap, ...wynik, propozycjeBramek: bramki, bramkiWdrozone: wdrozone, uwagaIndeksu: wynik.indeks === 'bramka' ? INDEKS_PELNY : '', pushMimoBezPusha: naruszenie }
+  return { status: 'OK', etap, ...wynik, propozycjeBramek: bramki, bramkiWdrozone: wdrozone, uwagaIndeksu: wynik.indeks === 'bramka' ? INDEKS_PELNY : '', pushMimoBezPusha: naruszenie, zaleceniaDoZapisu }
 }
 
-return { status: 'BLAD', powod: `Nieznany etap "${etap}". Dozwolone: start, stan, decyzja, tury, zbierz, napraw, merge, claude-md, compound.` }
+return { status: 'BLAD', powod: `Nieznany etap "${etap}". Dozwolone: start, stan, decyzja, tury, zbierz, napraw, napraw-ci, merge, claude-md, compound.` }

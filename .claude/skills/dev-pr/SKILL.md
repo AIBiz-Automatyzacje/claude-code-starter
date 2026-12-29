@@ -29,6 +29,9 @@ poprawek dopiero następnego dnia o 08:58. Czekanie na bota biegnie w sesji (w w
 w `Monitor`), więc **tryb autonomiczny ma sens wyłącznie w sesji, którą operator zostawia otwartą**. Powiedz to wprost przy starcie trybu
 autonomicznego — jednym zdaniem, nie akapitem.
 
+**Bot ma limit recenzji na godzinę** i do pominiętego commita sam nie wraca. Za zgodą operatora (krok 1, „Stałe odpowiedzi operatora”)
+sesja odczekuje limit i sama prosi bota o recenzję.
+
 Jeśli limit czasu minie bez recenzji, kończysz raportem „bot nie odpowiedział" i **nie ruszasz kodu**.
 
 ## Tryby
@@ -105,7 +108,8 @@ zadania, a jej commity po cięciu jadą z ostatnią częścią. Stasha nie używ
 nie zdejmie. Po commicie sprawdzasz drzewo jeszcze raz; czyste → dalsza część kroku 1, do pytania o wysłanie.
 
 **Smoke przed PR.** Na czystym drzewie: `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>`. Otwarte pozycje smoke'u
-to `smoke.otwarte − smoke.poDeployu` (pozycje z dopiskiem „po deployu” czekają z definicji na wdrożenie). Liczba większa od
+to `smoke.otwarte − smoke.poDeployu − smoke.przedMergem` (pozycje z dopiskiem „(po deployu)” czekają na wdrożenie, a o te z dopiskiem
+„(przed merge'em)” pytasz w kroku 6, przed samym merge'em). Liczba większa od
 zera → przed pytaniem o zgodę podajesz ją i pytasz, czy wysyłać mimo to. To miękka bramka: decyduje operator. `smoke: null`
 (zadanie bez pliku smoke'u) → bez pytania; `ok: false` albo nieczytelny wynik → podajesz błąd i pytasz jak przy otwartych pozycjach.
 
@@ -139,6 +143,23 @@ klasy błędów, które bot PR znalazł w poprzednich częściach: <reguly, po l
 w których może wystąpić, i zwróć finding P1/P2/P3 tylko tam, gdzie kod ją łamie: plik:linia, scenariusz błędu, poprawka. Bez zmian
 w plikach.” Wynik obsługujesz jak findingi krótkiego review niżej. `sprawdz: false` → bez wywołania. Kod wyjścia 3 → podaj `wyjatek`
 jednym zdaniem i idź dalej.
+
+**Stałe odpowiedzi operatora.** Uruchom `node .claude/scripts/pr/tryb-recenzji.mjs --zadanie <zadanie>`. Puste (`null`) pole
+`prosbyDoBota` albo `stronaPoWdrozeniu` = operator jeszcze nie odpowiedział: pytasz go teraz, jednym wywołaniem `AskUserQuestion`
+razem z pytaniem o wysłanie (gdy zgoda na wysłanie już jest, samymi tymi pytaniami), z nagłówkiem PR:
+
+- `prosbyDoBota: null`, projekt z botem → „Bot ma limit recenzji na godzinę. Gdy go wyczerpie, mam odczekać i sam poprosić go o recenzję? To zwykła
+  prośba, która nie kupuje recenzji ponad plan (chyba że w CodeRabbicie masz włączone dopłaty „Automatic”: wtedy bot dolicza je sam).” Opcje: „Tak, w tym projekcie (Recommended)”, „Tylko w tym PR” i „Nie, poproszę
+  bota sam”. Pierwsza → `--prosby tak`, trzecia → `--prosby nie`, druga bez zapisu.
+- `stronaPoWdrozeniu: null` → „Na jakiej stronie po wdrożeniu widać dane z bazy? Otworzę ją po merge'u i sprawdzę, czy dane są.” Pierwsza
+  opcja to adres, który znalazłeś w pliku smoke'u, `README.md` albo `CLAUDE.md`, z opisem, co na nim widać; druga „Nie mam takiej strony”;
+  inny adres operator wpisuje przez „Other”. Wybieraj stronę bez logowania. Zapis: `--strona <adres> --widac "<jakie dane>"` albo
+  `--strona brak`.
+
+Zapis robi ten sam skrypt, w pliku `.claude/projekt.json`: na gałęzi `feature/<zadanie>`, commit jawną ścieżką przed etapem `start`.
+PR gałęzi już istnieje → pytasz tylko o prośby, z opcjami „Tak, w tym PR” i „Nie”, i niczego nie zapisujesz: nowy commit wymagałby
+kolejnej recenzji. Zgodę („tak” z pliku albo z odpowiedzi) przekazujesz jako `prosby: true` każdemu wywołaniu etapu `tury`. Innego
+komentarza niż `@coderabbitai review` nie wysyłasz, a pola „Review with credits” i opcji `--use-credits` nie używasz nigdy: to płatne recenzje.
 
 **Zgoda na wysłanie.** Etap `start` wypycha gałąź i tworzy PR, czyli publikuje zmiany na zewnątrz. Przed nim zawsze pytasz
 operatora przez `AskUserQuestion`: „Wysłać PR <zadanie>[, część N]?” z opcjami „Wyślij PR” i „Jeszcze nie”. Przy plikach
@@ -184,6 +205,8 @@ przekazujesz je **w każdym** kolejnym etapie (`tury`, `zbierz`, `napraw`, `merg
 z tabelą „Części PR” wywołane bez `--czesc` → czytasz `.claude/skills/dev-pr/references/start-stop.md` i idziesz według niego:
 każdy z tych przypadków ma tam swoje pytanie do operatora. Konfliktu nie rozwiązujesz i niczego nie wysyłasz bez tej decyzji.
 
+Wyjątek: `KONFLIKT` z `tylkoDokumenty: true` (konflikt tylko w plikach `docs/*.md`) rozwiązujesz sam, według tego samego pliku.
+
 `status: "STOP"` → wypisz `powod` i **zakończ**. Nie obchodź bramki: po STOP-ie nie commituj zmian na własną rękę, nie
 przełączaj gałęzi, nie twórz PR z gałęzi głównej. Brudne drzewo ma drogę przed startem (akapit „Czyste drzewo”): commit
 plików pokazanych operatorowi, za jego zgodą. Po STOP-ie z tego powodu operator wraca `/dev-pr 3 --bez-merge` (z `--czesc N` przy części) i przechodzi ją od początku.
@@ -200,11 +223,12 @@ i powtarza to do limitu tur, a na końcu liczy bramkę merge'a. Wątek `do-opera
 nie zgaduj decyzji produktowej.
 
 ```
-Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js", args: {etap: "tury", zadanie, tury, auto, czesc, czesci}})
+Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js", args: {etap: "tury", zadanie, tury, auto, prosby, czesc, czesci}})
 ```
 
 `tury` = liczba z komendy. `auto: true` tylko bez `--bez-merge`. `limitMin` dodajesz tylko wtedy, gdy operator podał inny limit
-czekania na bota niż 20 minut. Wywołanie trwa tyle, ile bot recenzuje, zwykle kilkanaście minut na turę: nie przerywasz go,
+czekania na bota niż 20 minut. `prosby: true` tylko za zgodą operatora z kroku 1. Wywołanie trwa tyle, ile bot recenzuje, zwykle
+kilkanaście minut na turę, a przy limicie bota do ok. 3 godzin na jeden commit (po turze napraw nowy commit może czekać od nowa): nie przerywasz go,
 nie wołasz obok innych etapów i nie odpytujesz PR w tym czasie. Kroków 2–5 nie prowadzisz w tym trybie etapami `zbierz`
 i `napraw` ani nie czekasz na bota przez `Monitor`: w telemetrii sesja prowadząca tury etapami kosztowała prawie dwa razy
 tyle co workflow, który robił właściwą robotę.
@@ -214,13 +238,22 @@ KOLEJNA TURA / DECYZJA OPERATORA — liczy ją JS). Pod nim `tabele` (po jednej 
 (`bledyPotwierdzonych` w całości) i wątki `doOperatora`, po wierszu na wątek z `wplywNaProjekt`. `watki` to wszystkie wątki
 wszystkich tur: przekazujesz je bez zmian etapowi `compound`.
 
+**CI PR** (pole `ci`) opisujesz przy każdym statusie, zaraz pod rekomendacją. Workflow sam przekazuje listę padłych checków naprawie, także
+wtedy, gdy bot nie zrecenzował czubka. `stan: "czerwone"` → wymień każdy check z `padle` (nazwa, padły test z `linie`, link) i co z nim
+zrobiono (`naprawy`). `nieruszone` to przyczyny poza kodem z tym, co ma zrobić operator: podajesz je w całości. `w-toku` → napisz, które
+checki trwają. `nieznane` → napisz, że stanu CI nie udało się odczytać. Czerwonego CI nigdy nie zostawiasz do odkrycia operatorowi.
+
 - `status: "OK"` → pole `merge` jest wynikiem bramki merge'a. Idziesz do kroku 6 i czytasz je jak wynik etapu `merge`;
   samego etapu `merge` nie wołasz przed pytaniem operatora drugi raz.
-- `status: "BOT"` → bot nie zrecenzował czubka (`bot.stan`: `limit`, `limit-recenzji`, `pauza`, `pominieta`, `blad`,
+- `status: "BOT"` → bot nie zrecenzował czubka (`bot.stan`: `limit`, `limit-recenzji`, `czeka-na-limit`, `pauza`, `pominieta`, `blad`,
   `pr-zamkniety`, `blad-gh`) albo status bota i recenzja się nie zgadzają. Raport z `powod` i stanem PR, **koniec bez zmian
-  w kodzie**. Nie zgaduj, co bot by powiedział. Przy `limit-recenzji` podaj `bot.czekajMin`: operator wraca po resecie limitu
-  (`/dev-pr 3 --bez-merge`, z `--czesc N` przy części, albo komentarz `@coderabbitai review`). Przy `pauza` dopisz, że operator
-  może wznowić bota komentarzem `@coderabbitai review`. Nie pisz tego komentarza sam.
+  w kodzie**. Nie zgaduj, co bot by powiedział. Przy stanach czekania (`limit`, `limit-recenzji`, `czeka-na-limit`, `pauza`,
+  `pominieta`, `blad`) rekomendacja brzmi „CZEKAJ NA BOTA”, przy `pr-zamkniety`, `blad-gh` i `blad-odczytu` „NIE MERGUJ”. Obie kończą sesję:
+  etapu `tury` drugi raz nie wołasz. Przy `pominieta` samo czekanie nic nie da: operator prosi bota komentarzem `@coderabbitai review`.
+  Przy `limit-recenzji` i `czeka-na-limit` podaj `bot.czekajMin`, a przy zgodzie na prośby także `bot.prosby` (ile razy sesja prosiła).
+  Operator wraca po resecie limitu (`/dev-pr 3 --bez-merge`, z `--czesc N` przy części). Bez zgody na prośby dopisz, że może też sam
+  napisać na PR komentarz `@coderabbitai review`. Przy `pauza` ten sam komentarz wznawia bota. Poza prośbami, które wysyła skrypt
+  z `prosby: true`, nie piszesz tego komentarza sam.
 - `status: "STOP"` (walidacja FAIL albo plik binarny) → wypisz `powod` i `naprawa`, **zakończ**. Nic nie zostało wypchnięte;
   kolejna tura na zepsutym drzewie tylko pogłębi problem.
 - `status: "NIEWYPCHNIETA"` → commit tury nie dotarł na GitHub, więc bot go nie zrecenzuje. Raport „tura <N> niewypchnięta”
@@ -246,8 +279,12 @@ Przed krokiem 2 czytasz `.claude/skills/dev-pr/references/tury-interaktywne.md` 
 **Bramka merge'a** (JS liczy warunki, nie Ty):
 
 ```
-Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js", args: {etap: "merge", zadanie, auto, turyWykonane}})
+Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js", args: {etap: "merge", zadanie, auto, turyWykonane, czesc, czesci,
+  bezBota, reviewOstatniejTury, przedMergemZrobione, zgodaBezCi}})
 ```
+
+Pola z drugiego wiersza dodajesz, gdy już obowiązują, i od tej chwili przekazujesz je w **każdym** następnym wywołaniu etapu `merge`, także z `auto: true`:
+workflow nie pamięta poprzednich odpowiedzi, więc pominięte pole cofa warunek do niespełnionego. `czesc` i `czesci` tylko przy PR w częściach.
 
 Tryb autonomiczny: pierwszy wynik bramki masz już w polu `merge` wyniku etapu `tury` (`auto` poszło tam z komendy), więc etap
 `merge` wołasz dopiero po odpowiedzi operatora albo po krótkim review ostatniej tury.
@@ -259,7 +296,7 @@ CI zielone, recenzja bota dotyczy czubka i krótkie review dużej ostatniej tury
 - `GOTOWY-DO-DECYZJI` → raport z `rekomendacja` i listą `niespelnione` (co nie przeszło, jaka jest aktualna wartość).
 - `rekomendacja` zaczyna się od „CZEKAJ NA BOTA” → nasza poprawka czeka na ocenę bota, a od jego recenzji czubka minęło mniej
   niż 10 minut (decyzja operatora, punkt 64). Pętla `tury` odczekuje ten czas sama i zbiera wątki jeszcze raz; gdy jej wynik
-  mimo to niesie tę rekomendację, wołasz etap `tury` jeszcze raz, bez pytania. Tryb interaktywny: `Monitor` z poleceniem
+  ze `status: "OK"` mimo to niesie tę rekomendację, wołasz etap `tury` jeszcze raz, bez pytania. Tryb interaktywny: `Monitor` z poleceniem
   `sleep <resztaMin × 60>; echo koniec` (`resztaMin` z `stan.czekanieNaBota`), potem etap `zbierz` tej samej tury i dalej jak
   w kroku 3. Bot odrzucił poprawkę → wątek wraca do tury; odpowiedział potwierdzeniem albo milczy → etap `merge` jeszcze raz. Po 10 minutach bez odpowiedzi bramka
   przepuszcza merge, a `informacje.poLimicieBota` wymieniasz w raporcie w linii `Merge:` („bot nie ocenił poprawki w <plik> w 10 min”).
@@ -267,6 +304,15 @@ CI zielone, recenzja bota dotyczy czubka i krótkie review dużej ostatniej tury
 - `niespelnione` zawiera krótkie review (pole `krotkieReview`: `commit`, `plikiKodu`) → dwa wywołania `Agent` (`correctness-reviewer`, `security-sentinel`) na `git show <commit> -- <plikiKodu>`, jak w kroku 1.
   P1/P2 → `AskUserQuestion`: naprawa poza turami bota albo decyzja o merge'u mimo to. Potem etap `merge` z `reviewOstatniejTury: true`. Zmiany, których nie dało się sprawdzić testem (współbieżność na prawdziwej bazie, przeglądarka),
   podajesz w raporcie jako gotowe polecenie dla sesji: przejście lokalnie przed merge'em, a nie samą uwagę.
+- `niespelnione` zawiera „pozycje smoke'u (przed merge'em) zrobione” → pytasz o nie dopiero wtedy, gdy to jedyny niespełniony warunek: przy
+  czerwonym CI albo otwartym wątku najpierw domykasz tamto, bo operator zmieniłby bazę pod wersję, która jeszcze nie wchodzi. Pytasz w każdym
+  trybie, zanim cokolwiek zmergujesz: wdrożenie rusza samo po merge'u, a nowa wersja bez tych kroków nie zadziała. Każda pozycja z `stan.przedMergem.lista` to osobne pytanie `AskUserQuestion`:
+  po ludzku, co trzeba zrobić i co się zepsuje bez tego, pełna komenda albo miejsce do kliknięcia, odpowiedzi „Zrobione”, „Nie udało się”
+  i „Odłóż”. Wszystkie „Zrobione” → etap `merge` jeszcze raz z `przedMergemZrobione: true`. „Nie udało się” → pomóż operatorowi i zapytaj ponownie.
+  „Odłóż” → raport bez merge'a. Pusta lista z powodem „nie sprawdzono” → pokaż powód i przeczytaj plik smoke'u sam. Odhaczanie:
+  przy części nieostatniej od razu po „Zrobione” oznaczasz pozycję `[x]` z dopiskiem „ → zrobione (część <N>, <data>)” na gałęzi `feature/<zadanie>`
+  (`git switch`, commit jawną ścieżką, bez pushu, powrót na gałąź części), bo inaczej następna część zapyta o nią drugi raz. Przy jednym PR
+  i przy części ostatniej pozycji nie odhaczasz: commit na gałęzi PR wymagałby nowej recenzji, a odhaczy je `/dev-smoke` po wdrożeniu.
 - `stan.ciTylkoBot: true` → na GitHubie działa tylko check bota recenzji, testów tam nie ma: tak to mówisz operatorowi i w raporcie,
   nigdy „zielone testy na GitHubie”. Testy uruchamiały tylko tury napraw lokalnie (`walidacjaDetal`).
 - `MERGE-NIEUDANY` → komenda merge'a zawiodła (`merge.detal`): raport z treścią błędu, bez innej strategii. Bramka przeszła, więc to nie jest pytanie o warunki.
@@ -277,13 +323,20 @@ CI zielone, recenzja bota dotyczy czubka i krótkie review dużej ostatniej tury
   ma opcje „Merguj” (ten sam etap z `auto: true`) i „Jeszcze nie” (raport końcowy; merge zostaje operatorowi).
 - `ZMERGOWANY` → idź dalej.
 
+**Zalecenia.** Przed compoundem zbierz każde zdanie, w którym radzisz operatorowi coś poprawić albo sprawdzić, zanim włączy funkcję lub
+zrobi kolejny krok (z krótkiego review, wątków, `ci.nieruszone`, własnych ustaleń). Przekazujesz je compoundowi jako `zalecenia`:
+`[{tresc, przedPozycja}]`, gdzie `tresc` mówi, co jest źle, w którym pliku i co zobaczy użytkownik, a `przedPozycja` to początek pozycji
+smoke'u, przed którą trzeba to zrobić (np. włączenie automatu), albo `null`. Raport zostaje w rozmowie, a kolejną sesję prowadzi plik smoke'u:
+zalecenie, którego w nim nie ma, przepada (dashboard 28.12).
+
 **Compound** — uruchom **zawsze**, także gdy merge nie doszedł do skutku. To jest część, która zamienia
 komentarze bota w wiedzę projektu, i jest niezależna od tego, czy PR wylądował na głównej gałęzi:
 
 ```
 Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js",
           args: {etap: "compound", zadanie, watki: <wszystkie wątki ze wszystkich tur; tryb autonomiczny: `watki` z etapu tury>,
-                 odlozone: <wątki otwarte po suficie albo odłożone do kolejnej części: {plik, streszczenie, url}>}})
+                 odlozone: <wątki otwarte po suficie albo odłożone do kolejnej części: {plik, streszczenie, url}>,
+                 zalecenia: <lista z akapitu „Zalecenia”>}})
 ```
 
 Workflow zapisuje do `docs/solutions/` **klasy błędów**, które bot znalazł po naszym własnym review, z polami wiedzy
@@ -301,6 +354,9 @@ uruchamia CI od nowa, a CI z `concurrency: cancel-in-progress` anulowałby przeb
 `ciGlownej` i to jedyne źródło linii o CI i deployu w raporcie: `success` = przebieg (z deployem, jeśli projekt go ma) przeszedł;
 `failure` / `cancelled` = deploy commitu merge'a NIE jest potwierdzony — napisz to wprost; `w-toku` = commit niewypchnięty, wypchnij
 po zakończeniu przebiegu; `brak-ci` = repo nie ma CI na push. Nie pisz „deploy ruszył”, gdy `ciGlownej` tego nie mówi.
+
+**Po merge'u.** Po compoundzie, a przed krokiem CLAUDE.md, czytasz `.claude/skills/dev-pr/references/po-mergu.md` i wykonujesz jego kroki:
+odczyt danych na stronie po wdrożeniu, zalecenia, których compound nie zapisał, i zamknięcie naprawionych wpisów known-issues.
 
 **Propozycji bramek nie wdrażasz.** Typ albo reguła lint to zmiana kodu projektu — decyzja operatora; zapis zostaje
 w samym solution (`szczebel`, `szczebel_powod`). Do wdrożenia bramki lekcja działa jak reguła (indeks, wycinek); po wdrożeniu
@@ -356,10 +412,13 @@ Rekomendacja: <rekomendacja z ostatniego etapu zbierz albo merge, 1:1; po merge'
    Tury: <N wykonanych> / <limit albo "interaktywnie"> (sufit 3)
    Wątki: naprawione <a> · odrzucone z dokumentem decyzji <b> · do operatora <c> · nieruszone <d>
    Walidacja ostatniej tury: PASS/FAIL/BRAK-KOMEND
+   CI PR: <zielone / czerwone: check i padły test, co zrobiono / w toku: które / nie odczytano>
    Merge: <zmergowany / gotowy do decyzji: lista niespełnionych warunków / warunki spełnione, operator: „Jeszcze nie”>
    CI po merge'u: <ciGlownej z compoundu albo kroku CLAUDE.md, 1:1; failure/cancelled = „deploy commitu merge'a niepotwierdzony”>
+   Strona po wdrożeniu: <wynik z `references/po-mergu.md`; bez merge'a „nie dotyczy”>
    CLAUDE.md: <uzgodniony (przed → po zn, commit, push) / STOP: powód / nie dotyczy — PR niezmergowany>
    Otwarte sprawy: <pole `zdanie` z `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>`, 1:1>
+   Zalecenia: <każde w jednym wierszu z dopiskiem „w pliku smoke'u”; „brak”>
    Po wdrożeniu: <pole `smoke.poDeployuLista` tego skryptu, jedna pozycja na wiersz; puste = „brak”>
 
 <tabela każdej tury, w kolejności tur: pole `tabele` etapu tury, a w trybie interaktywnym `tabela` każdego etapu napraw>
@@ -385,7 +444,7 @@ Przy zmergowanej części nieostatniej raport kończy linia „Następny krok: /
 często deploy, zostaje decyzją operatora. Część albo PR niezmergowany kończy linia z akapitu „Część albo PR niezmergowany”
 (krok 6): ta sama komenda z `--czesc <N>`, która dokończy i zapyta o merge. Tryb interaktywny (`/dev-pr --czesc <N+1>`) wspomnij tylko wtedy, gdy są wątki `do-operatora`.
 
-Zmergowany PR (bez części albo część ostatnia) z niepustą `smoke.poDeployuLista` kończy linia „Następny krok: po wdrożeniu
+Zmergowany PR (bez części albo część ostatnia) z niepustą `smoke.poDeployuLista` albo `smoke.przedMergemLista` kończy linia „Następny krok: po wdrożeniu
 /clear, potem /dev-smoke <zadanie>”: sesja smoke'u w trybie po wdrożeniu przechodzi te pozycje i je odhacza. Nie wypisujesz
 ich z `docs/operator/odlozone.md`: tam są sprawy na inny etap projektu, nie sprawdzenia tego zadania.
 
@@ -412,10 +471,11 @@ reviewerów" to informacja; brak sekcji to luka, której operator nie zauważy.
 
 ## Referencje kontekstowe
 
+- `.claude/scripts/pr/ci-pr.mjs` — checki CI PR i linie błędów z logów; `.claude/scripts/pr/tryb-recenzji.mjs` — tryb z botem albo bez i stałe odpowiedzi operatora
 - `.claude/scripts/pr/stan-pr.mjs` — tury, decyzje o wątkach i recenzja czubka z PR; `.claude/scripts/pr/kontrakt-bota.mjs` — kontrakt `.coderabbit.yaml`
-- `.claude/workflows/dev-pr-wf.js` — mechanika; etapy `start` / `stan` / `decyzja` / `tury` / `zbierz` / `napraw` / `merge` / `claude-md` / `compound`
+- `.claude/workflows/dev-pr-wf.js` — mechanika; etapy `start` / `stan` / `decyzja` / `tury` / `zbierz` / `napraw` / `napraw-ci` / `merge` / `claude-md` / `compound`
 - `.claude/skills/dev-pr/references/bez-bota.md` — projekt bez bota recenzji; `references/start-stop.md` — etap `start` zatrzymany
-  (STOP z polem, konflikt rebase'u części); `references/tury-interaktywne.md` — kroki 2–5 etapami w trybie interaktywnym
+  (STOP z polem, konflikt rebase'u części); `references/po-mergu.md` — strona po wdrożeniu, zalecenia i known-issues; `references/tury-interaktywne.md` — kroki 2–5 etapami w trybie interaktywnym
 - `.claude/rules/coding-rules.md` i `.claude/rules/stack.md` — reguły kodu i mechanizmy stacku, których naprawy muszą przestrzegać
 - `.claude/skills/dev-compound/SKILL.md` — procedura bazy wiedzy używana przez etap `compound`
 - `.coderabbit.yaml` w repo projektu — gdy ma `auto_incremental_review: true`, każda tura poprawek

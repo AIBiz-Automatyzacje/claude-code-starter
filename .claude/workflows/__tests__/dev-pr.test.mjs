@@ -36,7 +36,7 @@ function wytnij(kotwica, koniec) {
 // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
 const P = new Function(
   `${wytnij('// ── Decyzje dev-pr (P5)', '// ── Koniec decyzji dev-pr')}
-   return { czyOgolna, podzialOgolnych, wpisDecyzji, bramkaStartu, watkiPoStanie, turaZeStanu, krotkieReviewTury, odczytStanuPr, warunkiMerge, odrzucenieUzasadnione, tokenTury, watkiTury, rekomendacja, SUFIT_TUR, tabelaTury, bramkaClaudeMd, PRZYROST_CLAUDE_MD, komendaUzgodnienia, wagaWatku, KLASY_NIE_DEFEKT, czesciZTabeli, planCzesci, claudeMdCzesci, tylkoPlikiGenerowane }`,
+   return { czyOgolna, podzialOgolnych, wpisDecyzji, bramkaStartu, watkiPoStanie, turaZeStanu, krotkieReviewTury, odczytStanuPr, warunkiMerge, odrzucenieUzasadnione, tokenTury, watkiTury, rekomendacja, SUFIT_TUR, tabelaTury, bramkaClaudeMd, PRZYROST_CLAUDE_MD, komendaUzgodnienia, wagaWatku, KLASY_NIE_DEFEKT, czesciZTabeli, planCzesci, claudeMdCzesci, tylkoPlikiGenerowane, odczytCi, bramkaPrzedMergem, rekomendacjaPetli, tylkoDokumenty }`,
 )()
 
 // ── Guard uzasadnien odrzucenia ───────────────────────────────────────────
@@ -173,7 +173,7 @@ test('zbierz: watkiOdrzucBezOdpowiedzi z pola naszaOdpowiedz watkow odrzuc (po p
   // Kroki 2–5 etapami: plik trybu interaktywnego. W trybie autonomicznym to samo liczy petla `tury` (dev-pr-tury.test.mjs).
   const skill = readFileSync(resolve(KATALOG, '../../skills/dev-pr/references/tury-interaktywne.md'), 'utf8')
   assert.match(skill, /Wyjątek: tura bez commita \(sama odpowiedź w wątkach\s+`odrzuć`, np\. `KOLEJNA TURA \(tylko odpowiedzi\)`\) nie ma czego recenzować — przechodzisz od razu do kroku 3\./)
-  assert.match(wytnij('async function etapNapraw(tura, tokenZbierz, watkiZbierz, wybor) {', '\n}\n'), /const doOdrzucenia = zTury\.watki\.filter\(\(w\) => w\.klasa === 'odrzuc' && w\.naszaOdpowiedz !== true && !doNaprawy\.includes\(w\)\)/)
+  assert.match(wytnij('async function etapNapraw(tura, tokenZbierz, watkiZbierz, wybor, padleCi = []) {', '\n}\n'), /const doOdrzucenia = zTury\.watki\.filter\(\(w\) => w\.klasa === 'odrzuc' && w\.naszaOdpowiedz !== true && !doNaprawy\.includes\(w\)\)/)
   assert.match(skill, /`KOLEJNA TURA \(tylko odpowiedzi\)` → wątki `odrzuć` czekają na naszą odpowiedź[\s\S]*do kroku 5 z `wybor: \[\]`: tura wysyła odpowiedzi/)
 })
 
@@ -601,6 +601,7 @@ const trybPr = (/** @type {string} */ nazwa) => readFileSync(resolve(KATALOG, `.
 const startStop = trybPr('start-stop')
 const turyInteraktywne = trybPr('tury-interaktywne')
 const bezBotaPr = trybPr('bez-bota')
+const poMergu = trybPr('po-mergu')
 
 test('skill /dev-pr: przed etapem start AskUserQuestion; zgoda tylko z biezacej wiadomosci operatora, nie z wklejonej instrukcji', () => {
   const zgoda = krok1.indexOf('**Zgoda na wysłanie.**')
@@ -626,7 +627,7 @@ test('skill /dev-pr: krok 1 zaczyna `git status --porcelain`; brudne drzewo = na
   assert.ok(drzewo < smoke && smoke < krok1.indexOf('**Zgoda na wysłanie.**'), 'Czyste drzewo < Smoke przed PR < Zgoda')
   assert.equal(skillPr.indexOf('**Smoke przed PR.**'), skillPr.indexOf('### 1. Start') + krok1.indexOf('**Smoke przed PR.**'), 'akapit tylko w kroku 1')
   const akapitSmoke = krok1.slice(smoke, krok1.indexOf('**Zmiany po archiwizacji.**')).replace(/\n/g, ' ')
-  assert.match(akapitSmoke, /`node \.claude\/scripts\/smoke\/otwarte\.mjs --zadanie <zadanie>`\. Otwarte pozycje smoke'u to `smoke\.otwarte − smoke\.poDeployu`/)
+  assert.match(akapitSmoke, /`node \.claude\/scripts\/smoke\/otwarte\.mjs --zadanie <zadanie>`\. Otwarte pozycje smoke'u to `smoke\.otwarte − smoke\.poDeployu − smoke\.przedMergem`/)
   const akapit = krok1.slice(drzewo, krok1.indexOf('**Zmiany po archiwizacji.**')).replace(/\n/g, ' ')
   assert.match(akapit, /Krok 1 zaczynasz od `git status --porcelain`, w każdym trybie i także wtedy, gdy pytanie o wysłanie pomijasz/)
   assert.match(akapit, /Niepusty wynik → pokazujesz pliki i pytasz przez `AskUserQuestion`: „Commit wskazanych plików” \(pierwsza opcja, z listą ścieżek\) albo „Jeszcze nie” \(koniec bez etapu `start`\)/)
@@ -708,7 +709,7 @@ test('punkt 38: gotowe komendy /dev-pr w raportach i handoffach to `3 --bez-merg
   assert.match(startStop, /„Rozwiążę sam” \(koniec; operator wraca `\/dev-pr 3 --bez-merge --czesc N`\)/)
   assert.match(startStop, /→ `STOP` z poleceniem `\/dev-pr 3 --bez-merge --czesc <numer>` \(pierwsza część do wysłania\)/)
   assert.match(skillPr, /operator wraca `\/dev-pr 3 --bez-merge` \(z `--czesc N` przy części\) i przechodzi ją od początku/)
-  for (const tekst of [skillPr, turyInteraktywne]) assert.match(tekst, /operator wraca po resecie limitu\s+\(`\/dev-pr 3 --bez-merge`, z `--czesc N` przy części, albo komentarz/)
+  for (const tekst of [skillPr, turyInteraktywne]) assert.match(tekst, /[Oo]perator wraca po resecie limitu\s+\(`\/dev-pr 3 --bez-merge`, z `--czesc N` przy części/)
   // Tryb interaktywny jako komenda czesci zostaje w jednym miejscu: przy watkach do-operatora.
   const interaktywne = [...teksty['skills/dev-pr/SKILL.md'].matchAll(/`\/dev-pr --czesc [^`]*`[^\n]*/g)].map((m) => m[0])
   assert.deepEqual(interaktywne, ['`/dev-pr --czesc <N+1>`) wspomnij tylko wtedy, gdy są wątki `do-operatora`.'])
@@ -988,7 +989,7 @@ test('compound z odlozonymi: known-issues.md zadania w pathspec commitu (inaczej
 const STAN_PR = { pr: 51, czubek: 'c'.repeat(40), reviewDecision: 'CHANGES_REQUESTED', tury: 3, ostatniaTura: null, recenzjaCzubka: { ok: true, powod: 'recenzja bota dotyczy czubka' },
   watki: [{ id: 'T1', plik: 'a.ts:1', stan: 'rozstrzygniety', decyzja: 'operator' }, { id: 'T2', plik: 'b.ts:2', stan: 'naprawiony-czeka-na-bota', decyzja: 'naprawione' }, { id: 'T3', plik: 'c.ts:3', stan: 'otwarty', decyzja: null }],
   liczniki: { otwarty: 1, rozstrzygniety: 1, 'naprawiony-czeka-na-bota': 1 } }
-const MERGE_CZYSTY = { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', ciZielone: true, ciDetal: 'ok' }
+const MERGE_CZYSTY = { smoke: '{"ok":true,"smoke":null}', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', ciZielone: true, ciDetal: 'ok' }
 
 test('aa-exam PR #51: rozstrzygniete i czekajace na bota wypadaja z tury, nowy zarzut bota wraca', () => {
   const watki = [{ id: 'T1', plik: 'a' }, { id: 'T2', plik: 'b' }, { id: 'T3', plik: 'c' }]
@@ -1163,7 +1164,7 @@ test('tryb bez bota: bramka merge bez recenzji czubka; PR bez zadnego checka CI 
   const zBotem = await uruchom({ etap: 'merge', zadanie: 'z', auto: true }, [{ ...MERGE_CZYSTY, ciBrak: false, stanPr: STAN_BEZ_BOTA }])
   assert.equal(zBotem.wynik.status, 'GOTOWY-DO-DECYZJI', 'bez flagi brak recenzji czubka nadal blokuje')
   assert.match(zBotem.wynik.rekomendacja, /recenzja bota dla czubka/)
-  assert.match(wytnij('const MERGE_STAN = {', '\n}'), /required: \['mergeable', 'mergeStateStatus', 'ciZielone', 'ciDetal', 'ciBrak', 'stanPr'\]/)
+  assert.match(wytnij('const MERGE_STAN = {', '\n}'), /required: \['mergeable', 'mergeStateStatus', 'ciZielone', 'ciDetal', 'ciBrak', 'stanPr', 'smoke'\]/)
 })
 
 test('tryb bez bota: compound pominiety bez agenta (nie ma uwag bota do opisania)', async () => {
@@ -1311,4 +1312,77 @@ test('ryzyko: start dopisuje sekcje skryptem do opisu PR, merge zwraca obszary, 
   assert.equal(odczytRyzyka(undefined), null)
   assert.equal(odczytRyzyka('{"ok":false,"wyjatek":"x"}'), null)
   assert.match(skillPr, /`null` = „Ryzyka nie policzono\.”/)
+})
+
+// ── Dziewiec bledow z /dev-smoke i /dev-pr z 28–29.12.2026 ──
+
+test('odczytCi: ostatnia linia JSON; nieczytelny wynik albo blad skryptu to „nieznane”, nigdy zielone', () => {
+  assert.deepEqual(P.odczytCi('uwaga\n{"stan":"zielone","padle":[],"wToku":[]}\n'), { stan: 'zielone', padle: [], wToku: [] })
+  assert.equal(P.odczytCi('{"stan":"czerwone","padle":[{"nazwa":"quality"}]}').padle.length, 1)
+  for (const zly of [undefined, '', 'Error: gh', '{"stan":"blad","powod":"gh: 401"}', 'null']) assert.equal(P.odczytCi(zly).stan, 'nieznane', String(zly))
+  assert.equal(P.odczytCi('{"stan":"blad","powod":"gh: 401"}').powod, 'gh: 401')
+})
+
+test("bramkaPrzedMergem: brak pozycji i brak pliku smoke'u przechodza, otwarta pozycja i blad skryptu nie", () => {
+  assert.equal(P.bramkaPrzedMergem('{"ok":true,"smoke":null}', false).ok, true)
+  assert.equal(P.bramkaPrzedMergem('{"ok":true,"smoke":{"przedMergemLista":[]}}', false).ok, true)
+  assert.deepEqual(P.bramkaPrzedMergem('{"ok":true,"smoke":{"przedMergemLista":["a","b"]}}', false), { ok: false, powod: 'do zrobienia: 2', lista: ['a', 'b'] })
+  assert.match(P.bramkaPrzedMergem('{"ok":false,"wyjatek":"brak git"}', false).powod, /^nie sprawdzono \(otwarte\.mjs: brak git\)$/)
+  assert.equal(P.bramkaPrzedMergem('', true).ok, true, 'odpowiedz operatora')
+})
+
+test('rekomendacjaPetli: status BOT = CZEKAJ NA BOTA, a nie rekomendacja sprzed naprawy (vibersi PR #59)', () => {
+  const stara = 'KOLEJNA TURA — 2 watkow do naprawy (tura 2 z 3)'
+  assert.equal(P.rekomendacjaPetli('BOT', { powod: 'limit', stanBota: 'limit-recenzji', zZbierania: stara }), 'CZEKAJ NA BOTA — limit')
+  assert.equal(P.rekomendacjaPetli('BOT', { powod: 'gh', stanBota: 'blad-gh', zZbierania: stara }), 'NIE MERGUJ — gh')
+  assert.equal(P.rekomendacjaPetli('STOP', { powod: 'FAIL', stanBota: 'gotowa', zZbierania: stara }), 'NIE MERGUJ — FAIL')
+  // Zebranie nie zna pozycji „przed merge'em” ani krotkiego review, a w chwili zebrania CI moglo jeszcze trwac: w obie strony liczy bramka.
+  assert.equal(P.rekomendacjaPetli('OK', { zZbierania: 'MERGUJ', zBramki: "NIE MERGUJ — pozycje smoke'u" }), "NIE MERGUJ — pozycje smoke'u")
+  assert.equal(P.rekomendacjaPetli('OK', { zZbierania: 'NIE MERGUJ — CI w toku', zBramki: 'MERGUJ' }), 'MERGUJ')
+  assert.match(P.rekomendacjaPetli('OK', { zZbierania: 'MERGUJ', zBramki: null }), /^NIE MERGUJ/)
+  assert.equal(P.rekomendacjaPetli('OK', { zZbierania: 'DECYZJA OPERATORA — 1', zBramki: 'NIE MERGUJ — x' }), 'DECYZJA OPERATORA — 1')
+  // Naprawa CI juz byla, wiec pierwszy wiersz to wynik bramki, a nie zacheta do kolejnej tury.
+  assert.equal(P.rekomendacjaPetli('OK', { zZbierania: 'KOLEJNA TURA (czerwone CI) — quality', zBramki: 'NIE MERGUJ — CI zielone (jest: x)' }), 'NIE MERGUJ — CI zielone (jest: x)')
+})
+
+test('konflikt tylko w docs/*.md rozwiazuje sesja; kod albo plik sterujacy obok = pytanie do operatora', async () => {
+  assert.equal(P.tylkoDokumenty(['docs/completed/z/known-issues.md', 'docs/operator/odlozone.md']), true)
+  for (const k of [[], ['docs/a.md', 'src/a.ts'], ['README.md'], ['docs/skrypt.mjs'], ['.claude/docs/a.md'], undefined]) assert.equal(P.tylkoDokumenty(k), false, String(k))
+  const konflikt = async (/** @type {string[]} */ konflikty) => (await uruchom({ etap: 'start', zadanie: 'etap-3', czesc: 2 }, [
+    { tabela: TABELA_ETAPU_3, galazZadania: true }, POMIAR(121), { ...PRZYG_OK, status: 'KONFLIKT', konflikty, powod: 'CONFLICT (content)', push: false, pushDetal: '' }])).wynik
+  assert.equal((await konflikt(['docs/completed/etap-3/known-issues.md'])).tylkoDokumenty, true)
+  assert.equal((await konflikt(['docs/completed/etap-3/known-issues.md', 'src/a.ts'])).tylkoDokumenty, false)
+  const plaski = startStop.replace(/\n\s*/g, ' ')
+  assert.match(plaski, /z `tylkoDokumenty: true` .* → rozwiązujesz go sam, bez pytania\. Czytasz obie wersje każdego pliku i zachowujesz treść obu/)
+  assert.match(plaski, /Pytasz też wtedy, gdy obie strony mówią co innego o tej samej decyzji/)
+})
+
+test("zalecenia z raportu: compound dopisuje je do smoke'u ze znacznikiem, ktory /dev-smoke bierze przed wlaczeniem; brak zapisu wraca do sesji", async () => {
+  const pusty = { wpisy: [], odmowy: [], indeks: 'bez zmian', propozycjeDoReviewerow: [], plikPropozycji: null, commit: null, push: false, pushDetal: 'brak commita' }
+  const zalecenia = [{ tresc: 'facts.py: zla data przy pustej liscie', przedPozycja: 'Wlacz automat' }]
+  const bez = await uruchom({ etap: 'compound', zadanie: 'etap-5', watki: [], zalecenia }, [{ ...pusty, zaleceniaZapisane: 0 }])
+  assert.equal(bez.wynik.zaleceniaDoZapisu, true)
+  assert.match(bez.prompty[0], /`- \[ \] \(po deployu\) \[zalecenie z \/dev-pr\] <tresc> \(PR #<numer>\)`, wstawiona bezposrednio PRZED nieodhaczona pozycja/)
+  assert.equal((await uruchom({ etap: 'compound', zadanie: 'etap-5', watki: [], zalecenia }, [{ ...pusty, zaleceniaZapisane: 1 }])).wynik.zaleceniaDoZapisu, false)
+  const brak = await uruchom({ etap: 'compound', zadanie: 'etap-5', watki: [] }, [pusty])
+  assert.equal(brak.wynik.zaleceniaDoZapisu, false)
+  assert.doesNotMatch(brak.prompty[0], /ZALECENIA Z RAPORTU PR/)
+  const znacznik = String(/const ZNACZNIK_ZALECENIA = '([^']+)'/.exec(zrodlo)?.[1])
+  const skillSmoke = readFileSync(resolve(KATALOG, '../../skills/dev-smoke/SKILL.md'), 'utf8')
+  assert.ok(skillSmoke.includes(`Linie ze znacznikiem \`${znacznik}\` bierzesz w tym trybie jako pierwsze`), '/dev-smoke')
+  assert.ok(poMergu.includes(`- [ ] (po deployu) ${znacznik} <treść> (PR #<numer>)`), 'references/po-mergu.md')
+})
+
+test('skill /dev-pr: zgoda na prosby pytana raz i bez platnych recenzji; po merge\'u odczyt danych ze strony, nie sam start serwera', () => {
+  const t = skillPr.replace(/\n\s*/g, ' ')
+  assert.match(t, /Uruchom `node \.claude\/scripts\/pr\/tryb-recenzji\.mjs --zadanie <zadanie>`\. Puste \(`null`\) pole `prosbyDoBota` albo `stronaPoWdrozeniu`/)
+  assert.match(t, /zwykła prośba, która nie kupuje recenzji ponad plan \(chyba że w CodeRabbicie masz włączone dopłaty „Automatic”/)
+  assert.match(t, /bezBota, reviewOstatniejTury, przedMergemZrobione, zgodaBezCi\}\}\) ``` .* w \*\*każdym\*\* następnym wywołaniu etapu `merge`/)
+  assert.match(t, /pytasz o nie dopiero wtedy, gdy to jedyny niespełniony warunek/)
+  assert.match(t, /przekazujesz jako `prosby: true` każdemu wywołaniu etapu `tury`/)
+  assert.match(t, /args: \{etap: "tury", zadanie, tury, auto, prosby, czesc, czesci\}/)
+  assert.match(turyInteraktywne, /czekaj-na-bota\.mjs --pr <numer> --sha \$\(git rev-parse HEAD\) --limit-min 20 --popros"/)
+  assert.match(t, /Wszystkie „Zrobione” → etap `merge` jeszcze raz z `przedMergemZrobione: true`/)
+  assert.match(t, /czytasz `\.claude\/skills\/dev-pr\/references\/po-mergu\.md` i wykonujesz jego kroki/)
+  assert.match(poMergu.replace(/\n\s*/g, ' '), /Szkielet ładowania, pusta lista, komunikat błędu, sam nagłówek i menu oraz adres typu `\/healthz` nie są danymi\./)
 })

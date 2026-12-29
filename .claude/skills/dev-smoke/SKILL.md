@@ -33,7 +33,8 @@ czasu raport telemetrii liczy, ile razy i na jak długo sesja czekała na człow
 3. Gałąź: `feature/<zadanie>`. Inna gałąź i czyste drzewo → `git switch feature/<zadanie>`; brudne drzewo → pokaż pliki
    i zapytaj operatora, zanim cokolwiek zmienisz. PR zadania już zmergowany (`gh pr list --state merged --head feature/<zadanie>`
    niepusty) → **tryb po wdrożeniu**: zostajesz na gałęzi głównej (`git pull --ff-only`), decyzje są już rozstrzygnięte,
-   przechodzisz tylko otwarte pozycje z dopiskiem „(po deployu)” (sekcja 3, punkt 6).
+   przechodzisz tylko otwarte pozycje z dopiskiem „(po deployu)” oraz te z dopiskiem „(przed merge'em)”, których nikt nie odhaczył
+   (sekcja 3, punkty 6 i 7).
 4. Przeczytaj cały plik smoke'u i `docs/completed/<zadanie>/known-issues.md` (sekcja `## Decyzje operatora`). Pozycje
    odhaczone `[x]` i wiersze decyzji z dopiskiem `→ ROZSTRZYGNIĘTA` pomijasz: sesja mogła być przerwana i wznowiona.
    Stan punktów wizualnych, także odhaczonych, czytasz według slotu `references/stack.md`, sekcja „Punkty wizualne”.
@@ -97,6 +98,10 @@ czy test po niej sprawdza mniej niż przedtem. „Popraw” = `git revert <sha>`
 **Rzadka utrata danych** (wiersz z dopiskiem `[rzadka utrata danych: …]`): błąd wymaga zbiegu zdarzeń, ale gubi albo cofa coś, co użytkownik zapisał
 lub dostał. W pytaniu podaj, co traci i kiedy, na przykładzie z aplikacji. Polecaj „Popraw”; w poprawce jest test, który odtwarza ten zbieg.
 
+**Kto zdecydował.** „Decyzja operatora” piszesz tylko przy odpowiedzi, którą operator sam wybrał. Gdy kazał Ci zdecydować, w każdym
+śladzie stoi „decyzja agenta” z powodem, a w podsumowaniu sesji wymieniasz te pozycje osobno (dashboard 28.12: 32 pozycje rozstrzygnięte
+przez agenta miały podpis operatora).
+
 Po każdej decyzji zapisz ślad w dwóch miejscach:
 - plik smoke'u: linia `- [ ] D<n> …` → `- [x] D<n> … → <poprawione w <sha 12 znaków> | zostaw jak jest | odłożone | sprawdzone: <co widać>>`;
 - `docs/completed/<zadanie>/known-issues.md`, sekcja `## Decyzje operatora`: na końcu wiersza tej decyzji dopisz
@@ -151,14 +156,23 @@ Pozostałe pozycje smoke'u przechodzisz po kolei, sam, narzędziem sesji z `refe
 5. Operator może odłożyć pozycję listy na inny etap projektu (np. sprawdzenie wymaga funkcji, której jeszcze nie ma). Wtedy wpis w
    `docs/operator/odlozone.md`: `- [ ] [etap: <etykieta>] <zadanie> smoke: <treść pozycji> — \`<plik smoke'u>\` (smoke <YYYY-MM-DD>)`,
    a w pliku smoke'u pozycja `- [x] … → odłożone do <etykieta>`. Etykieta jak w sekcji 1 (brak = „następny etap”).
-6. Pozycja, która czeka na merge albo wdrożenie tego zadania (dopisek „(po deployu)”; bez dopisku: zmienne w ustawieniach
-   deployu, migracje na dev i produkcji, staging, produkcja), nie jest sprawą odłożoną: przed PR jej nie wykonujesz i nie
+6. Pozycja, którą operator musi wykonać tuż przed merge'em, bo wdrożenie rusza samo zaraz po nim, a nowa wersja bez niej nie zadziała
+   (migracja na bazie wdrożonej wersji, nowa zmienna w ustawieniach deployu), ma dopisek „(przed merge'em)”, a przy kilku częściach PR
+   „(przed merge'em, część <n>)”. Zostaje `[ ]` i nie trafia do `docs/operator/odlozone.md`: `/dev-pr` pyta o nią operatora przed samym
+   merge'em. Pozycję oznaczoną „(po deployu)”, która naprawdę musi być przed merge'em, przenosisz na ten dopisek. W trybie po wdrożeniu
+   sprawdzasz, czy jest wykonana, i odhaczasz ją z tym, co widać.
+7. Pozycja, która czeka na merge albo wdrożenie tego zadania (dopisek „(po deployu)”; bez dopisku: staging, produkcja,
+   migracja albo zmienna środowiska, które nie wdraża się samo po merge'u), nie jest sprawą odłożoną: przed PR jej nie wykonujesz i nie
    wpisujesz do `docs/operator/odlozone.md`. Zostaje `[ ]`; bez dopisku „(po deployu)” w linii dopisz go. `/dev-pr` nie liczy
    jej jako otwartej, raport po merge'u ją wypisuje, a po wdrożeniu przechodzi ją `/dev-smoke <zadanie>` w trybie po wdrożeniu.
-   W trybie po wdrożeniu wykonujesz tylko takie pozycje i odhaczasz jak w punkcie 2; wdrożenie i zmiany na produkcji robi
+   W trybie po wdrożeniu wykonujesz tylko takie pozycje i te z punktu 6, i odhaczasz jak w punkcie 2; wdrożenie i zmiany na produkcji robi
    operator (sekcja 4), a jego odpowiedź „Odłóż” zostawia pozycję `[ ]`.
    (vibersi audyt-paczki-1-2: 8 takich pozycji poszło do `odlozone.md` z etykietą „po merge'u”, smoke pokazał „0 otwartych”,
    a nikt nie miał ich potem odhaczyć).
+   Linie ze znacznikiem `[zalecenie z /dev-pr]` bierzesz w tym trybie jako pierwsze, zanim operator cokolwiek włączy albo uruchomi na
+   produkcji: to błędy, które `/dev-pr` radził poprawić przed włączeniem. Każdą pokazujesz jak decyzję z sekcji 1: co użytkownik
+   zobaczy, jeżeli błąd zostanie, i trzy wyjścia „Popraw”, „Zostaw jak jest”, „Odłóż”. „Popraw” idzie na nową gałąź
+   `fix/<zadanie>-<krótki opis>` i osobny PR, a krok włączenia czeka, aż ta poprawka będzie wdrożona.
 
 Po ostatniej pozycji wróć do slotu, sekcja „Punkty wizualne”: zanim przejdziesz do sekcji 5, wykonaj kroki przewidziane po
 reszcie listy (nie w trybie po wdrożeniu).
@@ -202,7 +216,8 @@ Wynik podajesz operatorowi jednym zdaniem w podsumowaniu (punkt 2). W trybie po 
    Tuż przed tym commitem uruchom `node .claude/scripts/bramki/formatowanie.mjs --pliki <te pliki tekstowe, po przecinku>`: CI projektu może sprawdzać format.
 2. Zdanie o otwartych sprawach: pole `zdanie` z `node .claude/scripts/smoke/otwarte.mjs --zadanie <zadanie>` 1:1 (liczy pliki po
    commicie), potem ile poprawek w sesji. Nie piszesz, że wszystko zamknięte, dopóki zdanie nie brzmi „Otwarte: brak …”.
-   Pozycje z pola `smoke.poDeployuLista` wymień krótko jako „Czeka na wdrożenie”: nie blokują PR. Zdanie, które do podsumowania
+   Pozycje z pola `smoke.przedMergemLista` wymień jako „Do zrobienia przed merge'em (zapyta o nie /dev-pr)”, a z pola
+   `smoke.poDeployuLista` krótko jako „Czeka na wdrożenie”: jedne i drugie nie blokują wysłania PR. Zdanie, które do podsumowania
    dopisuje slot `references/stack.md`, sekcja „Punkty wizualne”, stoi tutaj.
 3. Ostatnia linia: „Następny krok: /clear, potem /dev-pr 3 --bez-merge --czesc <numer>”, gdy podsumowanie zadania
    (`docs/completed/<zadanie>/<zadanie>-podsumowanie.md`) ma sekcję „Części PR”. Numer bierzesz z linii „Wysyłka po smoke'u” pod

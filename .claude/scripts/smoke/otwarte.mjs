@@ -2,7 +2,9 @@
 // Otwarte sprawy po automacie (punkt 40, krok 6; punkt 45). Raport konczyl sie zdaniem modelu „zamkniete w calosci”, choc smoke
 // mial nieodhaczone pozycje, a sprawy odlozone w smoke'u nie trafialy nigdzie dalej. Skrypt liczy z plikow, nie z pamieci sesji:
 // - pozycje smoke'u zadania: nieodhaczone checkboxy najnowszego `docs/operator/<data>-<zadanie>-smoke.md` (osobno te z dopiskiem
-//   „po deployu”, ktore z definicji czekaja na wdrozenie; ich tresc w `poDeployuLista` dla raportu po merge'u — punkt 62);
+//   „po deployu”, ktore z definicji czekaja na wdrozenie; ich tresc w `poDeployuLista` dla raportu po merge'u — punkt 62; osobno te
+//   ze znacznikiem „(przed merge'em)”, ktore bramka merge'a /dev-pr pokazuje operatorowi przed scaleniem). Nieostatnia czesc PR nie ma
+//   pliku smoke'u w drzewie: skrypt czyta go wtedy z galezi feature/<zadanie> (pole `galaz`);
 // - sprawy odlozone projektu: nieodhaczone linie `- [ ] [etap: <etykieta>] …` w `docs/operator/odlozone.md` (format skilla /dev-smoke).
 // - decyzje poprzednich zadan bez rozstrzygniecia (weryfikacja partii, punkt 52): wiersze `- [DECYZJA …` sekcji „## Decyzje operatora”
 //   w `docs/completed/*/known-issues.md` bez dopisku „ROZSTRZYGNIĘTA” (smoke pominiety albo przerwany) — tylko bez --zadanie.
@@ -11,11 +13,12 @@
 // Czytaja go raporty (autopilot, archiwizacja, /dev-pr), bramka gotowosci planu i /dev-prep.
 //
 // Uzycie (z katalogu projektu albo z --projekt <katalog>):
-//   otwarte.mjs [--zadanie <nazwa>]     bez --zadanie: tylko sprawy odlozone
-// Wynik: JSON w jednej linii { ok, smoke: { plik, otwarte, poDeployu, poDeployuLista } | null, odlozone: { plik, otwarte: [{ linia, etap, tresc }] },
+//   otwarte.mjs [--zadanie <nazwa> [--czesc <N>]]     bez --zadanie: tylko sprawy odlozone; --czesc: przedMergemLista bez pozycji dalszych czesci
+// Wynik: JSON w jednej linii { ok, smoke: { plik, galaz?, otwarte, poDeployu, poDeployuLista, przedMergem, przedMergemLista } | null, odlozone: { plik, otwarte: [{ linia, etap, tresc }] },
 // usterki: { klucz, pliki, cofnij } | null, usterkiBlad?: string (klucza nie dało się odczytać), decyzje?: [{ zadanie, wiersz }] (tylko bez --zadanie), zdanie }. Nadpisanie katalogu
 // kluczy (testy): --telemetria <katalog>. Kod wyjscia: 0 = ok, 2 = zle argumenty, 3 = wyjatek.
 
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,25 +48,56 @@ export function parsujOdlozone(tresc) {
   })
 }
 
+/** Znacznik pozycji do zrobienia przed scaleniem; w PR wieloczesciowym z numerem czesci. Zdanie o merge'u bez nawiasu nim nie jest. */
+const PRZED_MERGEM = /\(przed merge['’]em(?:,\s*część\s+(\d+))?\)/i
+
+/** @typedef {{ otwarte: number, poDeployu: number, poDeployuLista: string[], przedMergem: number, przedMergemLista: string[] }} LiczbySmoke */
+
 /**
- * @param {string} tresc zawartosc pliku smoke'u
- * @returns {{ otwarte: number, poDeployu: number, poDeployuLista: string[] }} nieodhaczone checkboxy; poDeployu = te z dopiskiem
- *   „po deployu”, poDeployuLista = ich tresc bez znacznika checkboxa (raport /dev-pr po merge'u wypisuje, co czeka na wdrozenie)
+ * @param {string} tresc zawartosc pliku smoke'u @param {number | null} [czesc] czesc PR, ktora ma sie scalic
+ * @returns {LiczbySmoke} nieodhaczone checkboxy; poDeployu = te z dopiskiem „po deployu”, *Lista = tresc bez znacznika checkboxa
+ *   (raport /dev-pr po merge'u wypisuje, co czeka na wdrozenie). Pozycja ze znacznikiem „(przed merge'em)” nalezy tylko do przedMergem,
+ *   takze gdy w tresci wspomina deploy; przedMergemLista pomija pozycje czesci pozniejszych niz `czesc`
  */
-export function liczSmoke(tresc) {
-  const linie = tresc.replace(/\r\n/g, '\n').split('\n').filter((l) => /^\s*- \[ \]/.test(l))
-  const poDeployu = linie.filter((l) => /po deployu/i.test(l)).map((l) => l.replace(/^\s*- \[ \]\s*/, '').trim())
-  return { otwarte: linie.length, poDeployu: poDeployu.length, poDeployuLista: poDeployu }
+export function liczSmoke(tresc, czesc = null) {
+  const pozycje = tresc.replace(/\r\n/g, '\n').split('\n').filter((l) => /^\s*- \[ \]/.test(l)).map((l) => l.replace(/^\s*- \[ \]\s*/, '').trim())
+  const przedMergem = pozycje.filter((l) => PRZED_MERGEM.test(l))
+  const poDeployuLista = pozycje.filter((l) => /po deployu/i.test(l) && !PRZED_MERGEM.test(l))
+  const przedMergemLista = przedMergem.filter((l) => czesc === null || Number(PRZED_MERGEM.exec(l)?.[1] ?? 0) <= czesc)
+  return { otwarte: pozycje.length, poDeployu: poDeployuLista.length, poDeployuLista, przedMergem: przedMergem.length, przedMergemLista }
 }
 
 /** @param {string} projekt @param {string} zadanie @returns {string | null} najnowszy plik smoke'u zadania wzgledem projektu */
 export function plikSmoke(projekt, zadanie) {
   const katalog = join(projekt, KATALOG_OPERATORA)
-  if (!existsSync(katalog)) return null
+  return existsSync(katalog) ? najnowszySmoke(readdirSync(katalog), zadanie) : null
+}
+
+/** @param {string[]} nazwy pliki katalogu operatora @param {string} zadanie @returns {string | null} */
+function najnowszySmoke(nazwy, zadanie) {
   // Data i dokladnie nazwa zadania: „maly-sklep” nie jest smoke'iem zadania „sklep”.
-  const nazwy = readdirSync(katalog).filter((n) => /^\d{4}-\d{2}-\d{2}-/.test(n) && n.slice(11) === `${zadanie}-smoke.md`).sort()
-  const ostatni = nazwy.at(-1)
+  const ostatni = nazwy.filter((n) => /^\d{4}-\d{2}-\d{2}-/.test(n) && n.slice(11) === `${zadanie}-smoke.md`).sort().at(-1)
   return ostatni ? `${KATALOG_OPERATORA}/${ostatni}` : null
+}
+
+/**
+ * Plik smoke'u z galezi zadania, gdy w drzewie go nie ma: smoke powstaje po archiwizacji, wiec galaz nieostatniej czesci PR go nie zawiera.
+ * @param {string} projekt @param {string} zadanie
+ * @returns {{ plik: string, galaz: string, tresc: string } | null} null takze poza repo i bez galezi zadania
+ */
+function smokeZGalezi(projekt, zadanie) {
+  const git = (/** @type {string[]} */ ...a) => execFileSync('git', ['-C', projekt, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  // Lokalna galaz ma najnowsze odhaczenia; zdalna ratuje swiezy klon, w ktorym lokalnej jeszcze nie ma.
+  for (const galaz of [`feature/${zadanie}`, `origin/feature/${zadanie}`]) {
+    try {
+      const nazwy = git('ls-tree', '--name-only', `${galaz}:${KATALOG_OPERATORA}`).split('\n').filter(Boolean)
+      const plik = najnowszySmoke(nazwy, zadanie)
+      if (plik) return { plik, galaz, tresc: git('show', `${galaz}:${plik}`) }
+    } catch {
+      // Brak galezi albo katalogu operatora: nastepna galaz.
+    }
+  }
+  return null
 }
 
 /**
@@ -128,24 +162,27 @@ export function niecofnieteUsterki(projekt, telemetria = KATALOG_KLUCZY) {
 /**
  * Punkt 52: `poDeployu` liczyl sie, a nikt go nie czytal — zdanie podaje teraz, ile otwartych pozycji czeka na wdrozenie.
  * Zdanie zaczyna sie zawsze od „Otwarte: ” (archiwizacja przyjmuje tylko taki poczatek).
- * @param {{ smoke: { otwarte: number, poDeployu?: number } | null, odlozone: { otwarte: unknown[] } }} w
+ * @param {{ smoke: { otwarte: number, poDeployu?: number, przedMergem?: number } | null, odlozone: { otwarte: unknown[] } }} w
  * @returns {string} zdanie do raportu; przy zerze mowi to wprost
  */
 export function zdanieOtwartych({ smoke, odlozone }) {
   const n = smoke?.otwarte ?? 0
-  const k = smoke?.poDeployu ?? 0
+  const wTym = [smoke?.przedMergem ? `${smoke.przedMergem} przed merge'em` : null, smoke?.poDeployu ? `${smoke.poDeployu} po deployu` : null].filter(Boolean)
   const m = odlozone.otwarte.length
   if (!n && !m) return `Otwarte: brak${smoke ? ' (smoke odhaczony' : ' (bez smoke\'u'}, nic odłożonego).`
-  const czesci = [smoke ? `${n} pozycji smoke'u${k > 0 ? ` (w tym ${k} po deployu)` : ''}` : null, `${m} odłożonych (${PLIK_ODLOZONYCH})`].filter(Boolean)
+  const czesci = [smoke ? `${n} pozycji smoke'u${wTym.length ? ` (w tym ${wTym.join(', ')})` : ''}` : null, `${m} odłożonych (${PLIK_ODLOZONYCH})`].filter(Boolean)
   return `Otwarte: ${czesci.join(', ')}.`
 }
 
 /**
- * @param {string} projekt @param {{ zadanie?: string, telemetria?: string }} [o]
+ * @param {string} projekt @param {{ zadanie?: string, czesc?: number | null, telemetria?: string }} [o]
  */
-export function otwarte(projekt, { zadanie, telemetria } = {}) {
+export function otwarte(projekt, { zadanie, czesc = null, telemetria } = {}) {
   const sciezkaSmoke = zadanie ? plikSmoke(projekt, zadanie) : null
-  const smoke = sciezkaSmoke ? { plik: sciezkaSmoke, ...liczSmoke(readFileSync(join(projekt, sciezkaSmoke), 'utf8')) } : null
+  const zGalezi = zadanie && !sciezkaSmoke ? smokeZGalezi(projekt, zadanie) : null
+  const smoke = sciezkaSmoke
+    ? { plik: sciezkaSmoke, ...liczSmoke(readFileSync(join(projekt, sciezkaSmoke), 'utf8'), czesc) }
+    : zGalezi ? { plik: zGalezi.plik, galaz: zGalezi.galaz, ...liczSmoke(zGalezi.tresc, czesc) } : null
   const plikOdl = join(projekt, PLIK_ODLOZONYCH)
   const odlozone = { plik: PLIK_ODLOZONYCH, otwarte: existsSync(plikOdl) ? parsujOdlozone(readFileSync(plikOdl, 'utf8')) : [] }
   // Z --zadanie pozycje D<n> liczy juz plik smoke'u tego zadania; bez niego (planowanie, /dev-prep) — decyzje calego archiwum.
@@ -155,17 +192,18 @@ export function otwarte(projekt, { zadanie, telemetria } = {}) {
 
 // realpath i fileURLToPath: sciezka ze spacja albo polskimi znakami jest w URL-u zakodowana (%20), /var → /private/var.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  /** @type {{ projekt?: string, zadanie?: string, telemetria?: string }} */
+  /** @type {{ projekt?: string, zadanie?: string, czesc?: string, telemetria?: string }} */
   let o = {}
   try {
-    o = parseArgs({ options: { projekt: { type: 'string' }, zadanie: { type: 'string' }, telemetria: { type: 'string' } } }).values
+    o = parseArgs({ options: { projekt: { type: 'string' }, zadanie: { type: 'string' }, czesc: { type: 'string' }, telemetria: { type: 'string' } } }).values
     if (o.zadanie !== undefined && !/^[\w.-]+$/.test(o.zadanie)) throw new Error('zla nazwa --zadanie')
+    if (o.czesc !== undefined && !/^[1-9]\d*$/.test(o.czesc)) throw new Error('--czesc: oczekiwany numer czesci')
   } catch (blad) {
-    process.stderr.write(`otwarte: ${blad instanceof Error ? blad.message : String(blad)}\nUzycie: otwarte.mjs [--zadanie <nazwa>] [--projekt <katalog>]\n`)
+    process.stderr.write(`otwarte: ${blad instanceof Error ? blad.message : String(blad)}\nUzycie: otwarte.mjs [--zadanie <nazwa> [--czesc <N>]] [--projekt <katalog>]\n`)
     process.exit(KOD_ZLYCH_ARGUMENTOW)
   }
   try {
-    process.stdout.write(`${JSON.stringify(otwarte(o.projekt ?? process.cwd(), { zadanie: o.zadanie, telemetria: o.telemetria }))}\n`)
+    process.stdout.write(`${JSON.stringify(otwarte(o.projekt ?? process.cwd(), { zadanie: o.zadanie, czesc: o.czesc ? Number(o.czesc) : null, telemetria: o.telemetria }))}\n`)
   } catch (blad) {
     process.stdout.write(`${JSON.stringify({ ok: false, wyjatek: blad instanceof Error ? blad.message : String(blad) })}\n`)
     process.exit(KOD_WYJATKU)

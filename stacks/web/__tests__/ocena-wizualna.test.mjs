@@ -145,6 +145,9 @@ test('slot i skill /makieta: polecenia werdykty mają flagi, które przyjmuje sk
   for (const f of flagi) assert.ok(uzycie.includes(f), `${f} spoza użycia skryptu`)
   const decyzje = [...`${PUNKTY} ${makieta}`.matchAll(/--decyzja ([a-z|]+)/g)].flatMap((m) => m[1].split('|'))
   assert.deepEqual(new Set(decyzje), new Set(DECYZJE_PUNKTOW))
+  const polecenia = [...`${PUNKTY} ${makieta}`.matchAll(/`[^`]*--decyzja [^`]*`/g)].map((m) => m[0])
+  assert.ok(polecenia.length >= 6)
+  for (const p of polecenia) assert.match(p, /--kto (?:operator|…)|--decyzja …`/, `${p}: podpis decyzji jest obowiązkowy`)
 })
 
 test('slot archiwizacji: zdanie przed punktami wizualnymi z rozmiarem próby ze skryptu', () => {

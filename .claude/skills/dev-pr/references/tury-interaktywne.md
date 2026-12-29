@@ -9,10 +9,11 @@ etapu `tury` (`SKILL.md`, kroki 2–5) i tego pliku nie potrzebujesz. Krok 1 i k
 Czekanie prowadzi skrypt; pętli nie piszesz sam. Uruchom go przez `Monitor`:
 
 ```
-Monitor({command: "node .claude/scripts/pr/czekaj-na-bota.mjs --pr <numer> --sha $(git rev-parse HEAD) --limit-min 20",
+Monitor({command: "node .claude/scripts/pr/czekaj-na-bota.mjs --pr <numer> --sha $(git rev-parse HEAD) --limit-min 20 --popros",
          description: "recenzja CodeRabbit PR #<numer>", timeout_ms: <(limit-min + 5) × 60000>})
 ```
 
+`--popros` tylko za zgodą operatora na prośby do bota (krok 1 w `SKILL.md`, „Stałe odpowiedzi operatora”); bez zgody pomijasz tę opcję.
 `<numer>` = numer PR z kroku 1, `--sha` = lokalny `HEAD` po starcie albo po pushu tury napraw. **Limit czasu: 20 minut**
 (domyślnie; operator może podać inny). Jedno wywołanie ma `--limit-min` najwyżej 25, bo `Monitor` żyje najwyżej 30 minut;
 przy dłuższym limicie po `limit` wołasz skrypt kolejny raz z pozostałymi minutami.
@@ -30,12 +31,19 @@ Skrypt wypisuje jedną linię JSON `{stan, powod, sha, minuty, pr, recenzja}` (`
 - `gotowa` → krok 3. `recenzja: brak` znaczy, że 2 min po statusie recenzji czubka nie było (bot bez uwag do czubka jej
   nie publikuje) — `powod` niesie adnotację, a `recenzjaAktualna: false` z kroku 3 nie odsyła wtedy do kroku 2.
 - `limit-recenzji` → bot wyczerpał limit planu i **nie zrecenzował czubka**, choć check-run bywa zielony. Raport z `powod` i `czekajMin`,
-  **koniec bez zmian w kodzie**: operator wraca po resecie limitu (`/dev-pr 3 --bez-merge`, z `--czesc N` przy części, albo komentarz `@coderabbitai review`).
+  **koniec bez zmian w kodzie** (poza naprawą CI, niżej): operator wraca po resecie limitu (`/dev-pr 3 --bez-merge`, z `--czesc N` przy części, albo komentarz `@coderabbitai review`).
+- `czeka-na-limit` (tylko z `--popros`) → limit bota trwa, a skrypt poprosi o recenzję, gdy minie: uruchamiasz tę samą komendę jeszcze raz,
+  najwyżej 24 takie wyniki na jeden commit (ok. 3 godziny). Liczbę minut (`czekajMin`) podajesz operatorowi raz, przy pierwszym takim wyniku.
+- `limit` po wcześniejszym `czeka-na-limit` na tym samym commicie → bot przyjął prośbę i dopiero zaczął recenzję: uruchamiasz tę samą komendę jeszcze raz,
+  najwyżej 2 razy. Dopiero potem obowiązuje następny punkt.
 - `limit` → raport „bot nie odpowiedział w ciągu N minut” z `powod` i stanem PR, **koniec bez zmian w kodzie**.
   Nie zgaduj, co bot by powiedział.
 - `pauza`, `pominieta`, `blad`, `pr-zamkniety`, `blad-gh`, `blad-argumentow` → raport „bot nie zrecenzował czubka: <stan> — <powod>”,
   **koniec bez zmian w kodzie**. Przy `pauza` dopisz, że operator może wznowić bota komentarzem `@coderabbitai review`.
-  Nie pisz tego komentarza sam.
+  Nie pisz tego komentarza sam: prośbę po limicie wysyła tylko skrypt z `--popros`.
+
+**CI.** Gdy skrypt skończy bez recenzji, przed raportem uruchom `node .claude/scripts/pr/ci-pr.mjs`. `stan: "czerwone"` → pokaż operatorowi
+padłe checki z `linie` i zapytaj „Naprawić CI teraz?”; „tak” → etap `napraw-ci` z kroku 5.
 
 ### 3. Zebranie i klasyfikacja
 
@@ -55,6 +63,9 @@ o turze to `rekomendacja` 1:1 (MERGUJ / NIE MERGUJ — warunek / CZEKAJ NA BOTA 
 przyrostową, zamiast naprawiać na podstawie nieaktualnych uwag. Na ten sam czubek wracasz najwyżej raz: gdy skrypt
 znów odda `gotowa` dla tego samego `sha`, a `zbierz` znów `recenzjaAktualna: false`, kończysz raportem „status bota
 i recenzja się nie zgadzają” (sha, `powod` skryptu), **bez zmian w kodzie**.
+
+Pole `ci` (`stan`, `padle` z liniami błędów) pokazujesz w każdej turze, gdy `stan` jest `czerwone`: nazwa checku i padły test.
+`KOLEJNA TURA (czerwone CI)` → wątków do naprawy nie ma, a CI jest czerwone: przechodzisz do etapu `napraw-ci` z kroku 5.
 
 Zero wątków albo `rekomendacja` inna niż KOLEJNA TURA → przejdź do kroku 6 (domknięcie).
 
@@ -78,8 +89,12 @@ o wątku” w `SKILL.md`.
 
 ```
 Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js",
-          args: {etap: "napraw", zadanie, tura, token, watki, wybor}})
+          args: {etap: "napraw", zadanie, tura, token, watki, wybor, ci}})
 ```
+
+`ci` = pole `ci` z `zbierz` tej samej tury, bez zmian: przy czerwonym CI naprawa dostaje listę padłych checków razem z wątkami.
+Czerwone CI bez wątków do naprawy: `Workflow({scriptPath: ".claude/workflows/dev-pr-wf.js", args: {etap: "napraw-ci", zadanie, ci}})`,
+potem krok 2. Ten etap nie zużywa sufitu tur; wołasz go najwyżej 2 razy na sesję. `ciNieruszone` to przyczyny poza kodem: podajesz je operatorowi.
 
 `token` i `watki` = wynik `zbierz` **tej samej tury**, bez zmian. Wątki bez tokenu tej tury workflow pomija, a bez tokenu
 zatrzymuje turę — to pilnuje, że tura 2 i 3 przechodzą przez klasyfikację i guard. `wybor` = tablica `id` wybranych wątków

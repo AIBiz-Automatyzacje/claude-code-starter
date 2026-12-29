@@ -16,6 +16,8 @@ const KATALOG = dirname(fileURLToPath(import.meta.url))
 const CLI = resolve(KATALOG, '..', 'otwarte.mjs')
 const SKILL_SMOKE = readFileSync(resolve(KATALOG, '../../../skills/dev-smoke/SKILL.md'), 'utf8')
 
+const BEZ_PRZED = { przedMergem: 0, przedMergemLista: [] }
+
 /** @param {Record<string, string>} pliki @returns {string} */
 function projekt(pliki) {
   const k = mkdtempSync(join(tmpdir(), 'otwarte-'))
@@ -30,8 +32,8 @@ const SMOKE = `# Smoke\n\n## Decyzje przed PR\n- [x] D1 (faza 2, fix): limit →
 const ODLOZONE = `# Sprawy odłożone\n\nPozycje odłożone w smoke'u.\n\n- [ ] [etap: etap 5] sklep D2: limit koszyka — \`src/k.ts:9\` (smoke 2026-11-11)\n- [x] [etap: etap 4] sklep D1: zrobione w abc\n- [ ] [etap: następny etap] blog D1: pusty stan — \`src/b.ts:1\` (smoke 2026-11-10)\n- [ ] luźna notatka bez etykiety\n`
 
 test('liczSmoke: nieodhaczone checkboxy, osobno „po deployu”; podpunkty i odhaczone pomija', () => {
-  assert.deepEqual(liczSmoke(SMOKE), { otwarte: 3, poDeployu: 1, poDeployuLista: ['Sprawdź na produkcji po deployu → strona wstaje'] })
-  assert.deepEqual(liczSmoke(SMOKE.replace(/\n/g, '\r\n')), { otwarte: 3, poDeployu: 1, poDeployuLista: ['Sprawdź na produkcji po deployu → strona wstaje'] })
+  assert.deepEqual(liczSmoke(SMOKE), { otwarte: 3, poDeployu: 1, poDeployuLista: ['Sprawdź na produkcji po deployu → strona wstaje'], ...BEZ_PRZED })
+  assert.deepEqual(liczSmoke(SMOKE.replace(/\n/g, '\r\n')), { otwarte: 3, poDeployu: 1, poDeployuLista: ['Sprawdź na produkcji po deployu → strona wstaje'], ...BEZ_PRZED })
 })
 
 test('parsujOdlozone: tylko nieodhaczone pozycje z etykietą etapu, z numerem linii', () => {
@@ -68,7 +70,7 @@ test('otwarte + zdanie: liczby z plików; zero mówi wprost „brak”, bez smok
   const k = projekt({ 'docs/operator/2026-11-11-sklep-smoke.md': SMOKE, 'docs/operator/odlozone.md': ODLOZONE })
   try {
     const w = otwarte(k, { zadanie: 'sklep' })
-    assert.deepEqual(w.smoke, { plik: 'docs/operator/2026-11-11-sklep-smoke.md', otwarte: 3, poDeployu: 1, poDeployuLista: ['Sprawdź na produkcji po deployu → strona wstaje'] })
+    assert.deepEqual(w.smoke, { plik: 'docs/operator/2026-11-11-sklep-smoke.md', otwarte: 3, poDeployu: 1, poDeployuLista: ['Sprawdź na produkcji po deployu → strona wstaje'], ...BEZ_PRZED })
     assert.equal(w.odlozone.otwarte.length, 2)
     assert.equal(w.zdanie, 'Otwarte: 3 pozycji smoke\'u (w tym 1 po deployu), 2 odłożonych (docs/operator/odlozone.md).')
     assert.equal(otwarte(k).zdanie, 'Otwarte: 2 odłożonych (docs/operator/odlozone.md).')
@@ -196,7 +198,7 @@ test('liczSmoke: przykladowa pozycja „(po deployu)” z ukladu smoke\'u w /dev
   const skill = readFileSync(resolve(KATALOG, '../../../skills/dev-docs-complete/SKILL.md'), 'utf8')
   const przyklad = skill.split('\n').filter((l) => /^\s*- \[ \] \(po deployu\)/.test(l))
   assert.equal(przyklad.length, 1, 'uklad smoke\'u ma jedna przykladowa pozycje z dopiskiem')
-  assert.deepEqual(liczSmoke(`## 5. Wdrozenie\n${przyklad[0]}\n- [ ] Lokalnie: klik → lista\n`), { otwarte: 2, poDeployu: 1, poDeployuLista: [przyklad[0].replace(/^\s*- \[ \] /, '')] })
+  assert.deepEqual(liczSmoke(`## 5. Wdrozenie\n${przyklad[0]}\n- [ ] Lokalnie: klik → lista\n`), { otwarte: 2, poDeployu: 1, poDeployuLista: [przyklad[0].replace(/^\s*- \[ \] /, '')], ...BEZ_PRZED })
 })
 
 test('zdanieOtwartych: pozycje po deployu w nawiasie, tylko gdy są; zdanie zaczyna się od „Otwarte: ”', () => {
@@ -222,7 +224,7 @@ test('pozycje po deployu: /dev-smoke zostawia je otwarte i ma tryb po wdrozeniu,
 
 test('liczSmoke: poDeployuLista bez znacznika checkboxa, odhaczone pozycje po deployu pomija', () => {
   const t = '- [ ] (po deployu) Migracje na dev → lista bez braków\n- [x] (po deployu) Coolify → OK\n  - [ ] Staging po deployu: logowanie → działa\n- [ ] Lokalnie → OK\n'
-  assert.deepEqual(liczSmoke(t), { otwarte: 3, poDeployu: 2, poDeployuLista: ['(po deployu) Migracje na dev → lista bez braków', 'Staging po deployu: logowanie → działa'] })
+  assert.deepEqual(liczSmoke(t), { otwarte: 3, poDeployu: 2, poDeployuLista: ['(po deployu) Migracje na dev → lista bez braków', 'Staging po deployu: logowanie → działa'], ...BEZ_PRZED })
 })
 
 test('punkt 67: /dev-smoke tłumaczy --bez-merge, /makieta przygotowuje stany z narzędzi programisty sam', () => {
@@ -233,4 +235,47 @@ test('punkt 67: /dev-smoke tłumaczy --bez-merge, /makieta przygotowuje stany z 
   if (!existsSync(plikMakiety)) return
   const makieta = plaski(readFileSync(plikMakiety, 'utf8'))
   assert.match(makieta, /Punkt, którego stan wymaga narzędzi programisty .* przygotowujesz sam, gdy operator dojdzie do tego punktu/)
+})
+
+test("liczSmoke: znacznik „(przed merge'em)” osobno od „po deployu”; czesc zawezona do scalanej i wczesniejszych", () => {
+  const smoke = [
+    "- [ ] (przed merge'em) Uruchom migracje na produkcji; po deployu nowa wersja juz jej potrzebuje",
+    "- [ ] (przed merge’em, część 2) Ustaw zmienna KLUCZ w panelu",
+    "- [x] (przed merge'em) zrobione",
+    "- [ ] Sprawdz ekran przed merge'em czesci 3",
+    '- [ ] (po deployu) Otworz strone',
+  ].join('\n')
+  const w = liczSmoke(smoke)
+  assert.deepEqual([w.otwarte, w.poDeployu, w.przedMergem, w.przedMergemLista.length], [4, 1, 2, 2])
+  assert.deepEqual(w.poDeployuLista, ['(po deployu) Otworz strone'])
+  assert.deepEqual([1, 2, 3].map((c) => liczSmoke(smoke, c).przedMergemLista.length), [1, 2, 2])
+  assert.equal(liczSmoke(smoke, 1).przedMergem, 2, 'licznik do pytania o wyslanie nie zalezy od czesci')
+  assert.equal(zdanieOtwartych({ smoke: w, odlozone: { otwarte: [] } }), "Otwarte: 4 pozycji smoke'u (w tym 2 przed merge'em, 1 po deployu), 0 odłożonych (docs/operator/odlozone.md).")
+})
+
+test("otwarte: nieostatnia czesc PR nie ma pliku smoke'u w drzewie — liczby z galezi zadania; poza repo smoke: null", () => {
+  const k = projekt({ 'a.txt': 'a' })
+  const git = (/** @type {string[]} */ ...a) => {
+    const w = spawnSync('git', ['-C', k, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
+    assert.equal(w.status, 0, w.stderr)
+  }
+  try {
+    assert.equal(otwarte(k, { zadanie: 'sklep' }).smoke, null)
+    git('init', '-q', '-b', 'main')
+    git('add', 'a.txt')
+    git('commit', '-qm', 'a')
+    assert.equal(otwarte(k, { zadanie: 'sklep' }).smoke, null, 'bez galezi zadania')
+    git('switch', '-qc', 'feature/sklep')
+    mkdirSync(join(k, 'docs/operator'), { recursive: true })
+    writeFileSync(join(k, 'docs/operator/2026-11-11-sklep-smoke.md'), "- [ ] (przed merge'em) migracja\n")
+    git('add', 'docs')
+    git('commit', '-qm', 'smoke')
+    git('switch', '-q', 'main')
+    const cli = spawnSync(process.execPath, [CLI, '--zadanie', 'sklep', '--czesc', '1', '--projekt', k], { encoding: 'utf8' })
+    const { smoke } = JSON.parse(cli.stdout)
+    assert.deepEqual([smoke.galaz, smoke.plik, smoke.przedMergemLista], ['feature/sklep', 'docs/operator/2026-11-11-sklep-smoke.md', ["(przed merge'em) migracja"]])
+    assert.equal(spawnSync(process.execPath, [CLI, '--zadanie', 'sklep', '--czesc', '0', '--projekt', k]).status, 2)
+  } finally {
+    rmSync(k, { recursive: true, force: true })
+  }
 })
