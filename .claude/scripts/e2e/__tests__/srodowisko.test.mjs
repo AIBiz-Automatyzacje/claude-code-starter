@@ -3,7 +3,7 @@
 // Uruchomienie: node --test .claude/scripts/e2e/__tests__/srodowisko.test.mjs
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -572,6 +572,22 @@ test('start bez scenariuszy z baza e2e: guard tozsamosci przechodzi = pominieto 
   assert.match(dev.detal, new RegExp(`baza e2e wylaczona.*taki sam jak w ${doWzorca(plikiDev.join(' / '))}`))
   const bezEnv = await startE2e(projekt({ zadania: bezScen }), ZADANIE, { uruchom: true, narzedzia: SPRAWNE })
   assert.equal(bezEnv.bazaE2e, false)
+})
+
+// Dashboard, czesc C (30.12.2026): STOP zostawil serwer, nastepny przebieg nie mial juz scenariuszy i serwer dzialal po zakonczeniu zadania.
+test('start bez scenariuszy: serwer z zatrzymanego przebiegu = uruchomione (autopilot zatrzyma go na koncu), po jego zatrzymaniu = brak', async () => {
+  const port = await wolnyPort()
+  const start = `node -e "require('http').createServer((q,s)=>s.end('ok')).listen(${port})"`
+  const p = projekt({ env: `E2E_URL=http://127.0.0.1:${port}\nE2E_START=${start}\nE2E_START_TIMEOUT=20\n` })
+  assert.equal((await startE2e(p, ZADANIE, { uruchom: true, narzedzia: SPRAWNE })).status, 'gotowe')
+  const plik = join(p, ZADANIE, readdirSync(join(p, ZADANIE)).find((n) => n.endsWith('-zadania.md')) ?? '')
+  writeFileSync(plik, readFileSync(plik, 'utf8').replaceAll('- [ ]', '- [x]'))
+  const w = await startE2e(p, ZADANIE, { uruchom: true, narzedzia: SPRAWNE })
+  assert.deepEqual([w.status, w.serwer], ['pominieto', 'uruchomione'])
+  assert.match(w.detal, /dziala jeszcze serwer z poprzedniego przebiegu \(PID \d+\)/)
+  await zatrzymajSerwer(konfProjektu(p))
+  const po = await startE2e(p, ZADANIE, { uruchom: true, narzedzia: SPRAWNE })
+  assert.deepEqual([po.status, po.serwer], ['pominieto', 'brak'])
 })
 
 // P17: serwer z bootstrapu nie wczytuje pliku konfiguracji, ktorego nie bylo przy jego starcie (vibersi: vite.config.ts z IU-1

@@ -15,7 +15,10 @@ const poczatek = zrodlo.indexOf('const NAZWY_KONTROLI')
 const koniec = zrodlo.indexOf('\nlet complete = null')
 assert.ok(poczatek > 0 && koniec > poczatek, 'kotwice testu wymagaja aktualizacji')
 // eslint-disable-next-line no-new-func -- ekstrakcja z pliku workflowu tego repo, nie z inputu
-const { NAZWY_KONTROLI, kontroleNiedzialajace, sekcjaKontroli } = new Function(`${zrodlo.slice(poczatek, koniec)}\nreturn { NAZWY_KONTROLI, kontroleNiedzialajace, sekcjaKontroli }`)()
+const { NAZWY_KONTROLI, kontroleDoStanu, kontroleNiedzialajace: zeStanu, sekcjaKontroli } = new Function(`${zrodlo.slice(zrodlo.indexOf('// ── Kontrole fazy w stanie'), zrodlo.indexOf('// ── Koniec kontroli fazy w stanie'))}
+${zrodlo.slice(poczatek, koniec)}\nreturn { NAZWY_KONTROLI, kontroleDoStanu, kontroleNiedzialajace, sekcjaKontroli }`)()
+// Droga z runu: wynik bramek domkniecia -> skrot w stanie fazy -> sekcja podsumowania.
+const kontroleNiedzialajace = (/** @type {{ faza: number, bramki?: Record<string, object> | null }[]} */ fazy) => zeStanu(fazy.map((f) => ({ numer: f.faza, kontrole: kontroleDoStanu(f.bramki) })))
 
 const b = (/** @type {string} */ status, /** @type {Record<string, string | null>} */ reszta = {}) => ({ status, sekundy: 0, trafienia: 0, ...reszta })
 
@@ -48,4 +51,13 @@ test('kazda bramka domkniecia ma nazwe dla czlowieka, a domkniecie oddaje powod'
   assert.match(execute, /przy statusie brak albo blad\n\s+w ktorymkolwiek przebiegu takze powod 1:1/)
   assert.match(execute, /^ {4}powod: \{ type: 'string'/m)
   assert.match(zrodlo, /bramkiFazy = exec\.bramki \|\| null/)
+})
+
+test('skrot kontroli w stanie: awarie i brak narzedzia z powodem, zielone tylko tam, gdzie rozstrzygaja o braku', () => {
+  assert.deepEqual(kontroleDoStanu({
+    eslint: b('porazka', { poNaprawie: 'ok' }), knip: b('brak', { powod: `brak\n${'x'.repeat(400)}` }), akceptacja: b('brak'), kopie: b('ok'), migracje: b('blad', { powod: 'git: kod 1' }), stryker: b('pominieta'), stack: null,
+  }), [
+    { nazwa: 'eslint', status: 'ok' }, { nazwa: 'knip', status: 'brak', powod: `brak ${'x'.repeat(295)}` }, { nazwa: 'migracje', status: 'blad', powod: 'git: kod 1' },
+  ])
+  assert.deepEqual([kontroleDoStanu(null), zeStanu([{ numer: 1 }])], [[], []], 'stan sprzed tej zmiany nie ma pola')
 })

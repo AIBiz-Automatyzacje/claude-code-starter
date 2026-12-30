@@ -179,6 +179,13 @@ const METRYKI_FAZY = {
   required: ['liczniki', 'przebieg'],
 }
 
+const LICZBA_TESTOW_PRZED = {
+  type: 'object',
+  additionalProperties: false,
+  properties: { wymagane: { type: 'integer' }, zTestem: { type: ['integer', 'null'], description: 'null = kontrola fixa bez wyniku' } },
+  required: ['wymagane', 'zTestem'],
+}
+
 const PLAN_STATE = {
   type: 'object',
   additionalProperties: false,
@@ -275,6 +282,13 @@ const PLAN_STATE = {
           // Jednostki zapisane domknieciem czesciowym przerwanego execute (punkt 34) — poza `required`, zwykle pola nie ma.
           iuUkonczone: { type: 'array', items: { type: 'string' }, description: 'id jednostek fazy zapisanych commitem przed przerwaniem execute; pole tylko przy execute: pending' },
           // Licznik decyzji autopilota fazy (walidacja 51–55, punkt 57) — poza `required`, pole jest tylko w fazie z decyzja.
+          // Kontrole domkniecia i testy przed poprawka (30.12.2026): podsumowanie zadania obejmuje tez fazy sprzed STOP-u. Poza `required`.
+          kontrole: {
+            type: 'array',
+            description: 'stan kontroli domkniecia tej fazy; przepisz 1:1',
+            items: { type: 'object', additionalProperties: false, properties: { nazwa: { type: 'string' }, status: { type: 'string', enum: ['ok', 'brak', 'blad'] }, powod: { type: 'string' } }, required: ['nazwa', 'status'] },
+          },
+          testyPrzedPoprawka: { type: 'object', additionalProperties: false, properties: { p1: LICZBA_TESTOW_PRZED, p2: LICZBA_TESTOW_PRZED }, required: ['p1', 'p2'], description: 'naprawy fazy z testem czerwonym przed poprawka; przepisz 1:1' },
           decyzjeAutopilota: { type: 'integer', description: 'ile decyzji autopilota zapisal execute tej fazy we wszystkich podejsciach; przepisz 1:1' },
           // Uwagi agentow budujacych (plan krotszego odbioru, IU-9) — poza `required`, stan sprzed tej zmiany ich nie ma.
           uwagi: {
@@ -713,6 +727,7 @@ Folder zadania: ${sciezka}
       Pole "iuUkonczone" fazy (jesli obecne) przepisz 1:1 — to jednostki zapisane commitem przed przerwaniem execute, od nich
       zalezy, od ktorej jednostki faza ruszy. Gdy pola nie ma, pomin je.
       Pole "decyzjeAutopilota" fazy (jesli obecne) przepisz 1:1 — liczba decyzji autopilota tej fazy. Gdy pola nie ma, pomin je.
+      Pola "kontrole" i "testyPrzedPoprawka" fazy (jesli obecne) przepisz 1:1 — z nich powstaje podsumowanie zadania. Gdy pol nie ma, pomin je.
       Pole "uwagi" fazy (jesli obecne) przepisz 1:1, z kazda pozycja i jej statusem — to uwagi agentow budujacych, ktore rozlicza
       review kolejnych faz; pominieta pozycja przepada bez sladu. Gdy pola nie ma, pomin je.
       Pole "bazaZielona" (jesli obecne i nie null) przepisz 1:1 i ustaw wejscie.kodJakPrzyTescie:
@@ -1250,6 +1265,17 @@ function testyPrzedPoprawka(findingi, kontrola) {
     zTestem: testy ? testy.filter((t) => (t.waga === 'P2' ? 'P2' : 'P1') === waga && t.czerwonyPrzedPoprawka === true).length : null,
   })
   return { p1: licz('P1'), p2: licz('P2') }
+}
+
+// Druga naprawa fazy nie gubi liczb pierwszej. Po nowym review (walidacja koncowa cofnela faze) findingi sa inne, wiec liczby sie dodaja.
+// Fix wznowiony po STOP-ie ma te same findingi, a jego kontrola moze nie widziec testow z przerwanego podejscia: zostaje wieksza liczba.
+function polaczTestyPrzed(poprzednie, nowe, noweFindingi) {
+  if (!poprzednie) return nowe
+  const waga = (a, b) => ({
+    wymagane: noweFindingi ? a.wymagane + b.wymagane : Math.max(a.wymagane, b.wymagane),
+    zTestem: a.zTestem === null && b.zTestem === null ? null : noweFindingi ? (a.zTestem || 0) + (b.zTestem || 0) : Math.max(a.zTestem || 0, b.zTestem || 0),
+  })
+  return { p1: waga(poprzednie.p1, nowe.p1), p2: waga(poprzednie.p2, nowe.p2) }
 }
 
 function kontrolaFixaPrompt(sciezka, numerFazy, commity, findingi, zastrzezone = [], blizniaki = []) {
@@ -1963,6 +1989,26 @@ function skrotPrzebiegu(p) {
   }
 }
 
+// ── Kontrole fazy w stanie ───────────────────────────────────────────────
+// Tylko te bramki przy statusie `brak` znacza dziure w kontrolach: pozostale maja `brak` takze w zdrowym projekcie (np. bez testow akceptacyjnych).
+const KONTROLE_Z_NARZEDZIEM = ['typecheck', 'eslint', 'knip', 'sizeLimit', 'stryker']
+const ZNAKOW_POWODU_KONTROLI = 300
+
+/**
+ * Skrot bramek fazy do pliku stanu: awarie, a przy kontrolach z narzedziem takze brak i to, ze pobiegly. Liczy sie drugi przebieg, gdy byl.
+ * @returns {{ nazwa: string, status: 'ok' | 'brak' | 'blad', powod?: string }[]}
+ */
+function kontroleDoStanu(bramki) {
+  return Object.entries(bramki || {}).flatMap(([nazwa, b]) => {
+    if (!b) return []
+    const status = b.poNaprawie || b.status
+    const powod = String(b.powod || '').replace(/\s+/g, ' ').trim().slice(0, ZNAKOW_POWODU_KONTROLI)
+    if (status === 'blad' || (status === 'brak' && KONTROLE_Z_NARZEDZIEM.includes(nazwa))) return [{ nazwa, status, ...(powod ? { powod } : {}) }]
+    return KONTROLE_Z_NARZEDZIEM.includes(nazwa) && (status === 'ok' || status === 'porazka') ? [{ nazwa, status: 'ok' }] : []
+  })
+}
+// ── Koniec kontroli fazy w stanie ────────────────────────────────────────
+
 // Punkt 35 (dashboard E2, run wf_a495d97e-47b): fazy 7–11 mialy same SKIP testera w trybie interaktywnym, gate CZYSTE i wynik
 // runu OK, a raport koncowy tego nie pokazywal. Faze rozpoznajemy po poczatku statusu z review-wf (statusTesteraE2e), ktory
 // jest tez w stanie fazy (metryki.przebieg.e2eStatus). Liczba = scenariusze fazy: linia [E2E] bez wpisu testera tez nie
@@ -2442,7 +2488,10 @@ for (const numerFazy of kolejka) {
   let kontrolaFixa = null
   // Punkt 4: naprawy z testem czerwonym przed poprawka (P1 i P2 osi poprawnosci i bezpieczenstwa) — raport fazy, podsumowanie, telemetria.
   let testyPrzed = null
-  // Paczka 4: wynik bramek domkniecia, dla sekcji „Kontrole, które nie działały”. Faza wznowiona po execute go nie ma (null).
+  // Nowe review = nowe findingi; bez niego fix wznawia te same, co przerwane podejscie (polaczTestyPrzed).
+  const reviewWTymRunie = faza.review === 'pending'
+  // Paczka 4: wynik bramek domkniecia do raportu fazy i telemetrii. Faza wznowiona po execute go nie ma (null); skrot do podsumowania
+  // zadania (sekcja „Kontrole, które nie działały”) lezy w stanie: faza.kontrole.
   let bramkiFazy = null
   let doDecyzjiOperatora = []
   // Weryfikacja partii, punkt 48 (pokrewne; decyzja 4 planu poprawek): decyzja autopilota to otwarta sprawa fazy jak decyzja fixa,
@@ -2488,6 +2537,8 @@ for (const numerFazy of kolejka) {
     faza.execute = 'done'
     delete faza.iuUkonczone
     bramkiFazy = exec.bramki || null
+    faza.kontrole = kontroleDoStanu(bramkiFazy)
+    if (!faza.kontrole.length) delete faza.kontrole
     // Planner bez pracy (`poza`, faza zrobiona przed STOP-em) nie zna bazy: zostaje ta ze stanu.
     faza.baza = exec.baza || faza.baza || null
     dossierZExecute = exec.dossier || null
@@ -2495,7 +2546,8 @@ for (const numerFazy of kolejka) {
       log(`Faza ${numerFazy}: domkniecie nie potwierdzilo zapisu stanu — zapis zapasowy`)
       await zapiszStan(trescStanu(stan))
     }
-    // Domkniecie zapisalo stan sprzed execute (bez licznika decyzji tej fazy, uwagi dolozylo): dopisuje go nastepny agent.
+    // Domkniecie zapisalo stan sprzed execute (bez licznika decyzji tej fazy, uwagi dolozylo): dopisuje go nastepny agent. Samych kontroli
+    // tu nie oznaczamy: sa w kazdej fazie, wiec przed review ruszalby osobny agent. Zapisuje je review albo STOP przed jego wynikiem.
     if (licznikDecyzjiZmieniony) oznaczStan()
     log(`Faza ${numerFazy}: Execute OK (${exec.iu.length} IU)`)
   }
@@ -2518,7 +2570,10 @@ for (const numerFazy of kolejka) {
       }
       const po = srodowiskoPoRestarcie(restart && restart.stdout)
       const stopPrzebudowy = decyzjaPrzebudowy(po, numerFazy, sciezka)
-      if (stopPrzebudowy) return await stopRun({ ...stopPrzebudowy, faza: numerFazy, raporty })
+      if (stopPrzebudowy) {
+        oznaczStan()
+        return await stopRun({ ...stopPrzebudowy, faza: numerFazy, raporty })
+      }
       sygnaturyBlokera = sygnaturyZRestartu(restart && restart.stdout)
       if (po.srodowisko) srodowiskoE2E = po.srodowisko
       if (po.srodowisko === 'gotowe') e2eBylaPrzegladarka = true
@@ -2563,6 +2618,7 @@ for (const numerFazy of kolejka) {
     })
     odnotujFlaki(flakiRunu, review, `review fazy ${numerFazy}`)
     if (!review) {
+      oznaczStan()
       return await stopRun({ ...stopBrakOdpowiedzi(`review fazy ${numerFazy} zwrocil null`, sciezka), faza: numerFazy, raporty })
     }
     // Reviewerzy bez wyniku mimo ponowienia: osie niesprawdzone. Review zostaje pending, nic nie idzie do fixa ani known-issues.
@@ -2699,6 +2755,7 @@ for (const numerFazy of kolejka) {
     if (!kontrola) log(`Faza ${numerFazy}: kontrola diffu fixa zwrocila null — faza idzie dalej bez kontroli (best-effort)`)
     const doPoprawki = pozycjeKontroliFixa(kontrola)
     testyPrzed = testyPrzedPoprawka(faza.otwarteFindingi, kontrola)
+    if (testyPrzed.p1.wymagane || testyPrzed.p2.wymagane) faza.testyPrzedPoprawka = polaczTestyPrzed(faza.testyPrzedPoprawka, testyPrzed, reviewWTymRunie)
     // JEDEN cykl poprawkowy, twardo. To kontrola wlasnej roboty pipeline'u, nie kolejna runda review —
     // druga tura zaczelaby scigac wlasny ogon i nie da sie jej ograniczyc niczym poza licznikiem.
     if (doPoprawki.length) {
@@ -3385,17 +3442,17 @@ const REFRESH_RESULT = {
     // i blokowaly bramke bootstrapu nastepnego runu. W required z tego samego powodu co plikiBinarne:
     // brak commita musi byc jawny, pole opcjonalne = agent cicho pomija commit.
     commit: { type: 'string', description: 'hash commita zmian bazy wiedzy ("" gdy nic nie zmieniono albo commit sie nie udal)' },
-    indeks: { type: 'string', enum: ['zapisany', 'bramka', 'bez zmian'], description: 'wynik `wiedza.mjs indeks --zapisz` po akcjach: zapisany / bramka (zapisany=false) / bez zmian (nie uruchomiony)' },
+    indeks: { type: 'string', enum: ['zapisany', 'skrocony', 'bramka', 'bez zmian'], description: 'wynik `wiedza.mjs indeks --zapisz` po akcjach: zapisany / skrocony (zapisany=true, pominiete niepuste) / bramka (zapisany=false) / bez zmian (nie uruchomiony)' },
     stanZapisany: POLE_STANU,
   },
   required: ['przejrzano', 'slownik', 'commit', 'indeks', 'stanZapisany'],
 }
 
 // Pelny indeks wiedzy (P10, 6a pkt 60 g3a): waski refresh nie porzadkuje indeksu pod limit (w smoke'u P10 skrocil regule —
-// utrata tresci), wiec bramka z compoundu idzie do operatora zdaniem w wyniku runu. Kopia zdania w dev-pr-wf.js (test rownosci).
+// utrata tresci), wiec indeks skrocony albo zatrzymany bramka idzie do operatora zdaniem w wyniku runu. Kopia zdania w dev-pr-wf.js (test rownosci).
 const INDEKS_PELNY = 'Indeks wiedzy pelny — uruchom /dev-compound-refresh (pelny przeglad)'
 function uwagaIndeksu(compound, refresh) {
-  if (!compound || compound.indeks !== 'bramka') return ''
+  if (!compound || !['bramka', 'skrocony'].includes(compound.indeks)) return ''
   return refresh && refresh.indeks === 'zapisany' ? '' : INDEKS_PELNY
 }
 
@@ -3408,8 +3465,8 @@ Wykonaj skill .claude/skills/dev-compound-refresh/SKILL.md w TRYBIE AUTONOMICZNY
 - Wykonuj bezpieczne akcje (Keep/Update/Archive/Replace gdy dowody wystarczajace); niejednoznaczne oznacz stale. Best-effort — nie blokuj.
 - Subagentow nie uruchamiasz: zakres to 1-2 dokumenty, wiec badanie i dokument zastepczy (Replace) piszesz sam.
 - Indeks wiedzy: \`node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz\` po akcjach (Faza 1.7 skilla).
-  Bramka rozmiaru indeksu (\`indeks: ... zn, limit\`): tresci regul nie skracasz, nie scalasz i nie archiwizujesz solutions pod limit —
-  to zadanie pelnego przegladu, ktory uruchamia operator; zwroc indeks="bramka". Skrocona regula traci tresc, ktora dostaja buildery.
+  Niepuste \`pominiete\` (indeks zapisany, ale skrocony do limitu znakow): tresci regul nie skracasz, nie scalasz i nie archiwizujesz solutions pod limit —
+  to zadanie pelnego przegladu, ktory uruchamia operator; zwroc indeks="skrocony". Skrocona regula traci tresc, ktora dostaja buildery.
 - PO wykonaniu akcji ZACOMMITUJ zmienione dokumenty bazy wiedzy. Kto zapisuje, ten commituje: dwa runy
   z rzedu zostawily artefakty bazy wiedzy niezacommitowane, a brudne drzewo blokuje bramke bootstrapu
   nastepnego runu autopilota (STOP "niezacommitowane zmiany").
@@ -3761,10 +3818,11 @@ async function testyNiestabilne(biezace, losowe, poprawki = { opisy: new Map(), 
 }
 // ── Koniec testow niestabilnych ──────────────────────────────────────────
 
-// Punkt 4: sekcja podsumowania zadania z liczba napraw z testem czerwonym przed poprawka (fazy tego runu). '' bez napraw z listy K-6.
+// Punkt 4: sekcja podsumowania zadania z liczba napraw z testem czerwonym przed poprawka. Fazy ze stanu, nie raporty runu: po STOP-ie raporty
+// maja tylko fazy ostatniego przebiegu. '' bez napraw z listy K-6.
 /** @returns {string} sekcja markdown do podsumowania zadania (doslownie) */
-function sekcjaTestowPrzedPoprawka(raporty) {
-  const wpisy = (raporty || []).map((r) => r && r.testyPrzedPoprawka).filter(Boolean)
+function sekcjaTestowPrzedPoprawka(fazy) {
+  const wpisy = (fazy || []).map((f) => f && f.testyPrzedPoprawka).filter(Boolean)
   const suma = (waga) => wpisy.reduce((a, t) => ({
     wymagane: a.wymagane + (t[waga]?.wymagane || 0),
     zTestem: a.zTestem + (t[waga]?.zTestem || 0),
@@ -3786,28 +3844,24 @@ function sekcjaTestowPrzedPoprawka(raporty) {
 }
 
 // Paczka 4 (26.12.2026): bramka bez narzedzia konczy sie po cichu, wiec dashboard i Exam Platform przeszly wiele zadan bez kontroli
-// martwego kodu i nikt o tym nie wiedzial. Kontrole z fazy tego runu; `brak` dotyczy narzedzia calego projektu, `blad` jednej fazy.
+// martwego kodu i nikt o tym nie wiedzial. Kontrole wszystkich faz zadania, ze stanu; `brak` dotyczy narzedzia calego projektu, `blad` jednej fazy.
 const NAZWY_KONTROLI = {
   typecheck: 'typy', eslint: 'reguły kodu (ESLint)', formatowanie: 'formatowanie', polskieZnaki: 'polskie znaki w tekstach', testyTypow: 'testy typów', knip: 'martwy kod', kopie: 'kopie funkcji',
   sizeLimit: 'rozmiar strony', stack: 'reguły stacku', migracje: 'niezmienność migracji', migracjeSuma: 'sumy migracji',
   testyUsuniete: 'usunięte testy', akceptacja: 'testy akceptacyjne', stryker: 'siła testów (Stryker)',
 }
-// Tylko te bramki przy statusie `brak` znacza dziure w kontrolach: pozostale maja `brak` takze w zdrowym projekcie (np. bez testow akceptacyjnych).
-const KONTROLE_Z_NARZEDZIEM = ['typecheck', 'eslint', 'knip', 'sizeLimit', 'stryker']
 
 /** @returns {{ nazwa: string, opis: string }[]} kontrole, ktorych projekt nie ma w zadnej fazie, i te, ktore padly w ktorejs fazie */
-function kontroleNiedzialajace(raporty) {
-  const fazy = (raporty || []).filter((r) => r && r.bramki)
-  const nazwy = [...new Set(fazy.flatMap((r) => Object.keys(r.bramki)))]
-  return nazwy.flatMap((n) => {
-    const przebiegi = fazy.flatMap((r) => (r.bramki[n] ? [{ faza: r.faza, status: r.bramki[n].poNaprawie || r.bramki[n].status, powod: String(r.bramki[n].powod || '').replace(/\s+/g, ' ').trim() }] : []))
+function kontroleNiedzialajace(fazy) {
+  const wpisy = (fazy || []).flatMap((f) => (f.kontrole || []).map((k) => ({ ...k, faza: f.numer })))
+  return [...new Set(wpisy.map((k) => k.nazwa))].flatMap((n) => {
+    const przebiegi = wpisy.filter((k) => k.nazwa === n)
     const nazwa = NAZWY_KONTROLI[n] || n
     const zPowodem = (tekst, powod) => (powod ? `${tekst} (${powod})` : tekst)
     const bledy = przebiegi.filter((p) => p.status === 'blad')
     if (bledy.length) return [{ nazwa, opis: zPowodem(`kontrola padła w fazie ${bledy.map((p) => p.faza).join(', ')}`, bledy[0].powod) }]
     const braki = przebiegi.filter((p) => p.status === 'brak')
-    const dzialala = przebiegi.some((p) => p.status === 'ok' || p.status === 'porazka')
-    return KONTROLE_Z_NARZEDZIEM.includes(n) && braki.length && !dzialala ? [{ nazwa, opis: zPowodem('nie działała w żadnej fazie', braki[0].powod) }] : []
+    return braki.length && !przebiegi.some((p) => p.status === 'ok') ? [{ nazwa, opis: zPowodem('nie działała w żadnej fazie', braki[0].powod) }] : []
   })
 }
 
@@ -3828,7 +3882,7 @@ let complete = null
 let ogrod = null
 // Punkt 8: przed archiwizacja, bo sekcja idzie do podsumowania razem z ogrodem; agent tylko przy flake'ach w tym runie.
 const niestabilne = await testyNiestabilne([...flakiRunu], losoweRunu, poprawkiLosowych)
-const kontrole = kontroleNiedzialajace(raporty)
+const kontrole = kontroleNiedzialajace(stan.fazy)
 if (kontrole.length) log(`UWAGA: kontrole, ktore nie dzialaly: ${kontrole.map((k) => `${k.nazwa} — ${k.opis}`).join('; ')}`)
 if (stan.zakonczenie.complete === 'pending') {
   // Wyjscia compound/refresh (solution, regula, slownik) — complete-wf dostaje je jako dodatkowy pathspec.
@@ -3844,7 +3898,7 @@ if (stan.zakonczenie.complete === 'pending') {
   // Ogrodnik po compound-refresh, przed archiwizacja: sekcja „Ogrod” idzie do podsumowania zadania (complete-wf, krok 4).
   ogrod = await ogrodnik(stan.nazwaZadania)
   await zapiszZaleglyStan()
-  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [sekcjaKontroli(kontrole), sekcjaPorzadkow(wynikPorzadkow), ogrod.sekcja, niestabilne.sekcja, sekcjaTestowPrzedPoprawka(raporty)].filter(Boolean).join('\n') })
+  complete = await workflow('dev-docs-complete-wf', { nazwaZadania: stan.nazwaZadania, dodatkowePathspec, sekcjaOgrodu: [sekcjaKontroli(kontrole), sekcjaPorzadkow(wynikPorzadkow), ogrod.sekcja, niestabilne.sekcja, sekcjaTestowPrzedPoprawka(stan.fazy)].filter(Boolean).join('\n') })
   if (complete && (!complete.archiwum || !complete.commit)) {
     log(`UWAGA: archiwizacja NIE domknieta (archiwum=${complete.archiwum || 'brak'}, commit=${complete.commit || 'brak'}): ${(complete.rezultaty || []).join('; ') || 'bez szczegolow'} — zadanie moglo zostac w docs/active/, sprawdz git status`)
   }

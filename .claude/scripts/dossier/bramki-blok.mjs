@@ -65,5 +65,6 @@ export function blokBramek(plik) {
     '',
     '### Przezyte mutanty (Stryker, linie fazy) — wejscie test-coverage',
     mutanty(wynik.stryker?.trafienia),
+    ...(wynik.stryker?.status === 'blad' && wynik.stryker.powod ? [`Uwaga: ${wynik.stryker.powod}`] : []),
   ].join('\n')
 }

@@ -24,7 +24,7 @@ import { plikZadania } from '../dossier/zadanie.mjs'
 import { naprawaZrzutu, opisProbyZrzutu, poStarcie, POLITYKA_OBCEGO, przedStartem, SYGNATURY_BLOKERA } from './adapter.mjs'
 import { loginCanary } from './konto.mjs'
 import { doOdegrania, liczE2e } from './scenariusze.mjs'
-import { naprawaObcego, opisObcego, stanPortu, uruchomSerwer } from './serwer.mjs'
+import { naprawaObcego, opisObcego, stanPortu, stanSerwera, uruchomSerwer } from './serwer.mjs'
 import { bledySrodowiska, envE2e, konfiguracja, NARZEDZIA, PLIK_ENV } from './srodowisko.mjs'
 
 /**
@@ -99,7 +99,11 @@ export async function startE2e(projekt, sciezka, { uruchom, narzedzia = NARZEDZI
     url: konf?.url ?? null, log: null, bledy: [], detal: '', naprawa: '',
   }
   if (scenariusze === 0 && !figmaScreens) {
-    const detal = 'zadanie nie ma niezaznaczonych scenariuszy [E2E] ani makiet figma_screens — przegladarka niepotrzebna'
+    // Serwer zostawiony przez zatrzymany przebieg: `uruchomione` mowi autopilotowi, zeby zatrzymal go na koncu, choc sam go nie potrzebuje
+    // (dashboard, czesc C: serwer dzialal dalej po udanym zakonczeniu zadania).
+    const zostawiony = konf ? stanSerwera(konf) : null
+    if (zostawiony?.zyje) wynik.serwer = 'uruchomione'
+    const detal = `zadanie nie ma niezaznaczonych scenariuszy [E2E] ani makiet figma_screens — przegladarka niepotrzebna${zostawiony?.zyje ? `; dziala jeszcze serwer z poprzedniego przebiegu (PID ${zostawiony.pid})` : ''}`
     if (!env || !konf?.bazaE2e) return { ...wynik, bazaE2e: false, detal }
     // Baza e2e bez scenariuszy (P17): db-sync i advisors biegna takze w zadaniu bez przegladarki (zadanie backendowe z migracjami),
     // ale po guardzie tozsamosci, bo db-sync wgrywa migracje. Blad wylacza baze bez STOP-u — przegladarki zadanie nie potrzebuje.

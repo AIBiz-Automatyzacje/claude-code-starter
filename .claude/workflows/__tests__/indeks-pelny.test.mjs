@@ -36,6 +36,9 @@ test('autopilot: bramka indeksu w compoundzie bez zapisu w refreshu = zdanie dla
   assert.equal(A.uwagaIndeksu({ indeks: 'bramka' }, null), A.INDEKS_PELNY)
   assert.equal(A.uwagaIndeksu({ indeks: 'bramka' }, { indeks: 'bramka' }), A.INDEKS_PELNY)
   assert.equal(A.uwagaIndeksu({ indeks: 'bramka' }, { indeks: 'zapisany' }), '')
+  assert.equal(A.uwagaIndeksu({ indeks: 'skrocony' }, null), A.INDEKS_PELNY, 'indeks zapisany, ale bez regul o najnizszym priorytecie')
+  assert.equal(A.uwagaIndeksu({ indeks: 'skrocony' }, { indeks: 'skrocony' }), A.INDEKS_PELNY)
+  assert.equal(A.uwagaIndeksu({ indeks: 'skrocony' }, { indeks: 'zapisany' }), '')
   assert.equal(A.uwagaIndeksu({ indeks: 'zapisany' }, null), '')
   assert.equal(A.uwagaIndeksu(null, null), '')
 })
@@ -46,12 +49,12 @@ test('autopilot: zdanie o pelnym indeksie w wyniku runu i w logu konca, liczone 
   assert.match(zrodloAutopilot, /if \(uwagaIndeksu\(compound, refresh\)\) log\(uwagaIndeksu\(compound, refresh\)\)/)
 })
 
-test('waski refresh: przy bramce rozmiaru nie skraca, nie scala i nie archiwizuje pod limit; zwraca stan indeksu', () => {
+test('waski refresh: przy indeksie skroconym do limitu nie skraca, nie scala i nie archiwizuje pod limit; zwraca stan indeksu', () => {
   const prompt = wytnij(zrodloAutopilot, 'const refreshPrompt = (plik, kategoria) =>', 'RefreshResult')
-  assert.match(prompt, /Bramka rozmiaru indeksu \(\\`indeks: \.\.\. zn, limit\\`\): tresci regul nie skracasz, nie scalasz i nie archiwizujesz solutions pod limit/)
-  assert.match(prompt, /zwroc indeks="bramka"/)
+  assert.match(prompt, /Niepuste \\`pominiete\\` \(indeks zapisany, ale skrocony do limitu znakow\): tresci regul nie skracasz, nie scalasz i nie archiwizujesz solutions pod limit/)
+  assert.match(prompt, /zwroc indeks="skrocony"/)
   const schemat = wytnij(zrodloAutopilot, 'const REFRESH_RESULT = {', '\n}')
-  assert.match(schemat, /indeks: \{ type: 'string', enum: \['zapisany', 'bramka', 'bez zmian'\]/)
+  assert.match(schemat, /indeks: \{ type: 'string', enum: \['zapisany', 'skrocony', 'bramka', 'bez zmian'\]/)
   assert.match(schemat, /required: \['przejrzano', 'slownik', 'commit', 'indeks', 'stanZapisany'\]/)
 })
 
@@ -59,7 +62,8 @@ test('/dev-pr compound: bramka indeksu = to samo zdanie w wyniku etapu i w rapor
   const zrodloPr = readFileSync(resolve(KATALOG, '../dev-pr-wf.js'), 'utf8')
   assert.equal(wytnij(zrodloPr, 'const INDEKS_PELNY =', '\n'), wytnij(zrodloAutopilot, 'const INDEKS_PELNY =', '\n'))
   const etap = wytnij(zrodloPr, "if (etap === 'compound') {", '\n}')
-  assert.match(etap, /uwagaIndeksu: wynik\.indeks === 'bramka' \? INDEKS_PELNY : ''/)
+  assert.match(etap, /const uwagaIndeksu = \['bramka', 'skrocony'\]\.includes\(wynik\.indeks\) \? INDEKS_PELNY : ''/)
+  assert.match(etap, /return \{ status: 'OK'[^\n]* uwagaIndeksu, /)
   const skillPr = readFileSync(resolve(KATALOG, '../../skills/dev-pr/SKILL.md'), 'utf8')
   assert.match(skillPr, /<uwagaIndeksu z etapu compound, gdy niepusta: „Indeks wiedzy pełny — uruchom `\/dev-compound-refresh` \(pełny przegląd\)”>/)
 })

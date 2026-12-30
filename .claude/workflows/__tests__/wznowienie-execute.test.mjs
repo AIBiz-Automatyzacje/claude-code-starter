@@ -126,14 +126,19 @@ test('faleBudowania: fale plannera w kolejnosci; id obce i powtorzone odpada, je
   assert.deepEqual(ex.faleBudowania({ fale: [], iu: [] }), [])
 })
 
-test('faleBudowania: fala ze wspolnym plikiem, migracja albo package.json dzieli sie w kolejnosci plannera', () => {
+test('faleBudowania: ze wspolnego pliku, migracji i package.json wychodzi osobno tylko ta jednostka, reszta fali zostaje razem', () => {
   const fala = [['IU-1', 'IU-2', 'IU-3', 'IU-4']]
   const wspolny = { fale: fala, iu: [iu('IU-1', ['src/a.ts']), iu('IU-2', ['src/b.ts', './src/i18n/pl.json']), iu('IU-3', ['src/i18n/pl.json']), iu('IU-4', ['src/d.ts'])] }
-  assert.deepEqual(sklad(ex.faleBudowania(wspolny)), [['IU-1', 'IU-2'], ['IU-3', 'IU-4']])
+  assert.deepEqual(sklad(ex.faleBudowania(wspolny)), [['IU-1', 'IU-2', 'IU-4'], ['IU-3']])
   const migracja = { fale: fala, iu: [iu('IU-1'), iu('IU-2', ['supabase/migrations/2026_x.sql']), iu('IU-3'), iu('IU-4')] }
-  assert.deepEqual(sklad(ex.faleBudowania(migracja)), [['IU-1'], ['IU-2'], ['IU-3', 'IU-4']])
+  assert.deepEqual(sklad(ex.faleBudowania(migracja)), [['IU-2'], ['IU-1', 'IU-3', 'IU-4']])
   const zaleznosc = { fale: fala, iu: [iu('IU-1', ['frontend/package.json', 'src/a.ts']), iu('IU-2'), iu('IU-3'), iu('IU-4')] }
   assert.deepEqual(sklad(ex.faleBudowania(zaleznosc)), [['IU-1'], ['IU-2', 'IU-3', 'IU-4']])
+  // Samotna jednostka czeka, gdy wczesniejsza zmienia ten sam plik; dwie samotne ida po sobie, lancuch wspolnych plikow zachowuje kolejnosc.
+  const poPliku = { fale: fala, iu: [iu('IU-1', ['src/typy.ts']), iu('IU-2', ['db/migrations/1.sql', 'src/typy.ts']), iu('IU-3'), iu('IU-4', ['package.json'])] }
+  assert.deepEqual(sklad(ex.faleBudowania(poPliku)), [['IU-4'], ['IU-1', 'IU-3'], ['IU-2']])
+  const lancuch = { fale: fala, iu: [iu('IU-1', ['a.ts']), iu('IU-2', ['a.ts', 'b.ts']), iu('IU-3', ['b.ts']), iu('IU-4')] }
+  assert.deepEqual(sklad(ex.faleBudowania(lancuch)), [['IU-1', 'IU-4'], ['IU-2'], ['IU-3']])
   // Jednostka bez listy plikow nie koliduje (decyduje planner); plik o podobnej nazwie to nie manifest.
   const bez = { fale: [['IU-1', 'IU-2']], iu: [{ ...iu('IU-1'), pliki: undefined }, iu('IU-2', ['src/package.json.ts'])] }
   assert.deepEqual(sklad(ex.faleBudowania(bez)), [['IU-1', 'IU-2']])
@@ -232,6 +237,7 @@ test('stan zadania: iuUkonczone przechodzi przez bootstrap i STOP, znika po „e
   const PLAN_STATE = new Function(
     `${wytnij(AUTOPILOT, 'const FINDING_OTWARTY = {', '\n}')}
      ${wytnij(AUTOPILOT, 'const METRYKI_FAZY = {', '\n}')}
+     ${wytnij(AUTOPILOT, 'const LICZBA_TESTOW_PRZED = {', '\n}')}
      ${wytnij(AUTOPILOT, 'const PLAN_STATE = {', '\n}')}
      return PLAN_STATE`,
   )()

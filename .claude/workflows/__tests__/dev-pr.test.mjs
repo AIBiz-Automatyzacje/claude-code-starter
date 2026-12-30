@@ -290,7 +290,7 @@ test('compound: krok push w prompcie (to samo brzmienie co claude-md), pola push
 test('CI glownej: czekanie na przebiegi czubka glownej przed pushem, push wstrzymany przy przebiegu w toku, wynik w raporcie', async () => {
   const krok = wytnij('const KROK_CI_GLOWNEJ = `', 'nad success.`')
   assert.match(krok, /gh run list --branch <glowna> --commit <SHA>/)
-  assert.match(krok, /timeout 540 gh run watch <databaseId>/)
+  assert.match(krok, /for i in \$\(seq 18\); do \[ "\$\(gh run view <databaseId> --json status -q \.status\)" = completed \] && break; sleep 30; done/)
   assert.match(krok, /\$\{LIMIT_BASH\}/)
   assert.match(krok, /inna = ciGlownej "nie-dotyczy"/)
   assert.match(wytnij('const KROK_PUSH = `', '"OK".`'), /ciGlownej "w-toku" = push false/)

@@ -102,6 +102,37 @@ test('uwagi z wykonania ida do stanu fazy jako otwarte i przechodza bez zmian pr
   assert.deepEqual(wznowiony.uwagi(2), oczekiwane)
 })
 
+// Dashboard, czesc C (30.12.2026): po STOP-ie i nowym runie podsumowanie nie mialo bledu Strykera ani liczby testow przed poprawka.
+test('kontrole z wykonania i testy przed poprawka sa w stanie fazy, przechodza przez schemat i zostaja po wznowieniu', async () => {
+  const bramki = { eslint: { status: 'ok' }, stryker: { status: 'blad', powod: 'padly testy: suma' } }
+  const r = await autopilot({
+    fazy: [faza(1)], execute: () => wykonana([], { bramki }), review: () => ({ findings: [finding('zly wynik', 'KOD', 'P1')], liczniki: { p1: 1 } }),
+  })
+  const kontrole = [{ nazwa: 'eslint', status: 'ok' }, { nazwa: 'stryker', status: 'blad', powod: 'padly testy: suma' }]
+  const po = r.ostatni.fazy[0]
+  assert.deepEqual(po.kontrole, kontrole)
+  assert.equal(po.testyPrzedPoprawka.p1.wymagane, 1)
+  const schemat = new Ajv({ strict: false }).compile(r.wywolania[0].opcje.schema.properties.fazy)
+  assert.equal(schemat(structuredClone(r.ostatni.fazy)), true, JSON.stringify(schemat.errors))
+  assert.match(r.prompt('bootstrap'), /Pola "kontrole" i "testyPrzedPoprawka" fazy \(jesli obecne\) przepisz 1:1/)
+  // Sam zapis kontroli nie kosztuje agenta przed review, a STOP bez wyniku review i tak je zapisuje.
+  assert.equal(r.wywolania.filter((w) => w.etykieta === 'stan:zapis').length, 1, r.wywolania.map((w) => w.etykieta).join(', '))
+  const pad = await autopilot({ fazy: [faza(1)], execute: () => wykonana([], { bramki }), review: () => null })
+  assert.equal(pad.wynik.status, 'STOP')
+  assert.deepEqual(pad.ostatni.fazy[0].kontrole, kontrole)
+  const wznowiony = await autopilot({ fazy: r.ostatni.fazy })
+  assert.deepEqual([wznowiony.ostatni.fazy[0].kontrole, wznowiony.ostatni.fazy[0].testyPrzedPoprawka], [kontrole, po.testyPrzedPoprawka])
+})
+
+test('druga naprawa fazy: po nowym review liczby testow sie dodaja, po wznowieniu tych samych findingow zostaje wieksza', async () => {
+  const poprzednie = { p1: { wymagane: 1, zTestem: 1 }, p2: { wymagane: 2, zTestem: null } }
+  const p1 = finding('zly wynik', 'KOD', 'P1')
+  const cofnieta = await autopilot({ fazy: [faza(1, { execute: 'done', testyPrzedPoprawka: poprzednie })], review: () => ({ findings: [p1], liczniki: { p1: 1 } }) })
+  assert.deepEqual(cofnieta.ostatni.fazy[0].testyPrzedPoprawka, { p1: { wymagane: 2, zTestem: 1 }, p2: { wymagane: 2, zTestem: null } })
+  const wznowiona = await autopilot({ fazy: [faza(1, { execute: 'done', review: 'done', fix: 'pending', otwarteFindingi: [p1], testyPrzedPoprawka: poprzednie })] })
+  assert.deepEqual(wznowiona.ostatni.fazy[0].testyPrzedPoprawka, poprzednie)
+})
+
 test('execute bez powodzenia: uwagi w stanie mimo STOP-u, nastepne podejscie dostaje wolny numer, a przebudowana jednostka wymienia swoje', async () => {
   const przerwane = { status: 'partial', iu: [], problem: 'bramka', baza: BAZA, stanZapisany: false, uwagiBuilderow: [nowa('U2.1'), nowa('U2.2', 'IU-2')], iuZbudowane: ['IU-1', 'IU-2'] }
   const pierwsze = await autopilot({ fazy: [faza(2)], execute: () => przerwane })

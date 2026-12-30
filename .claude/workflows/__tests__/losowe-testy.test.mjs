@@ -130,3 +130,19 @@ test('commit bez wymaganego tematu to decyzja operatora, a nie „cofnieta”; p
   const bez = await autopilot({ 'losowe:zmiany': naprawa({ commit: null }), 'losowe:kontrola': ocena(), 'losowe:domkniecie': domkniete() })
   assert.match(bez.sekcja, /poprawka bez commita, więc test jest bez zmian/)
 })
+
+// Dashboard, czesc C (30.12.2026): po STOP-ie podsumowanie zgubilo Strykera z bledem i liczbe testow przed poprawka, bo brano je z raportow
+// jednego przebiegu, a serwer E2E z zatrzymanego przebiegu dzialal dalej po zakonczeniu zadania.
+test('wznowienie po STOP-ie: kontrole i testy przed poprawka ze stanu fazy trafiaja do podsumowania, serwer z poprzedniego przebiegu jest wylaczany', async () => {
+  const fazy = [
+    { numer: 1, nazwa: 'Faza 1', execute: 'done', review: 'done', fix: 'done', otwarteFindingi: [], baza: A, kontrole: [{ nazwa: 'stryker', status: 'blad', powod: 'padly testy: suma' }], testyPrzedPoprawka: { p1: { wymagane: 1, zTestem: 1 }, p2: { wymagane: 3, zTestem: 2 } } },
+  ]
+  const start = { status: 'pominieto', scenariusze: 0, figmaScreens: false, envE2e: true, bazaE2e: false, serwer: 'uruchomione', url: null, log: null, bledy: [], detal: '', naprawa: '', stdout: null, stanZapisany: true }
+  const r = await autopilot({ 'walidacja-koncowa': ZIELONA, 'e2e:start': start }, { fazy })
+  assert.match(r.sekcja, /Kontrole, które nie działały[\s\S]*Stryker[^\n]*padly testy: suma/i)
+  assert.match(r.sekcja, /## Test przed poprawką[\s\S]*1 z 1[\s\S]*2 z 3/)
+  assert.notEqual(r.prompt('e2e:env-down'), '')
+  const bez = await autopilot({ 'walidacja-koncowa': ZIELONA })
+  assert.doesNotMatch(bez.sekcja, /Kontrole, które|Test przed poprawką/)
+  assert.equal(bez.prompt('e2e:env-down'), '')
+})

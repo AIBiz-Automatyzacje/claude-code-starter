@@ -55,7 +55,7 @@ test('wycinek: limit znakow — reguly ponad limit pominiete z odeslaniem do ind
   assert.ok(w.zn <= MAKS_WYCINEK_ZN, `${w.zn}`)
   assert.ok(w.pominiete > 0)
   assert.equal(w.wpisy + w.pominiete, 40)
-  assert.match(w.tresc, new RegExp(`\\+${w.pominiete} regul poza limitem wycinka — pelna lista: docs/learned-patterns\\.md$`))
+  assert.match(w.tresc, new RegExp(`\\+${w.pominiete} regul poza limitem wycinka — pelna lista: to samo polecenie z wiekszym --limit$`))
 })
 
 test('wycinek: duplikat reguly (ta sama klasa i tresc) nie zajmuje limitu — zostaje nowszy', () => {

@@ -73,9 +73,9 @@ test('tury: PR bez watkow — czekanie, zbierz i bramka merge\'a jednym wywolani
   assert.deepEqual(etykiety, ['pr:czekaj:etap-3', 'pr:zbierz:tura-1', 'pr:merge-stan:etap-3'])
   assert.deepEqual([wynik.status, wynik.etap, wynik.rekomendacja, wynik.merge.status], ['OK', 'tury', 'MERGUJ', 'GOTOWY-DO-MERGE'])
   assert.deepEqual([wynik.rundy, wynik.tabele, wynik.watki], [[], [], []])
-  // Czekanie oknami: komenda agenta ma twardy limit 600 s, wiec 20 minut to trzy okna po 8 minut pod `timeout 570`.
+  // Czekanie oknami: komenda agenta ma twardy limit 600 s, wiec 20 minut to trzy okna po 8 minut.
   const czekaj = String(prompty.get('pr:czekaj:etap-3'))
-  assert.match(czekaj, /`timeout 570 node \.claude\/scripts\/pr\/czekaj-na-bota\.mjs --sha "\$\(git rev-parse HEAD\)" --limit-min 8`/)
+  assert.match(czekaj, /`node \.claude\/scripts\/pr\/czekaj-na-bota\.mjs --sha "\$\(git rev-parse HEAD\)" --limit-min 8`/)
   assert.match(czekaj, /stan "limit" = uruchom te sama komende jeszcze raz, lacznie najwyzej 3 razy/)
   // Bez parametru timeout narzedzie Bash po 120 s przenosi komende w tlo i czekanie wraca bez wyniku.
   assert.match(czekaj, /Bash z parametrem timeout 600000/)

@@ -21,10 +21,13 @@ import { najblizszaGlowna } from '../dossier/zmiany.mjs'
 import { projektBezBota } from './tryb-recenzji.mjs'
 
 const PLIK_KONFIGURACJI = '.coderabbit.yaml'
+// Do 30.12.2026 szablon wykluczal cale docs/, wiec w dashboardzie bot nie widzial 10 skryptow z docs/setup/. Wykluczamy dokumenty i dane,
+// a kod w docs/ zostaje w recenzji. Kopia listy: coderabbit-setup/templates/coderabbit-base.yaml (zgodnosc sprawdza test).
+export const WYKLUCZENIA_DOKUMENTOW = ['!docs/**/*.md', '!docs/**/*.mdx', '!docs/**/*.txt', '!docs/**/*.json', '!docs/**/*.jsonl', '!docs/**/*.csv', '!docs/**/*.html', '!docs/**/*.svg']
 // Projekt bez bota recenzji (punkt 39) nie ma .coderabbit.yaml, a rozmiar PR jest tam informacja dla czlowieka: liczymy go
 // tymi samymi wykluczeniami, ktore dostaje projekt z botem (path_filters z templates/coderabbit-base.yaml; rownosc pilnuje test),
-// zeby docs/, .claude/ i lockfile nie zawyzaly liczby. Projekt z botem bez pliku zostaje bez filtrow: bot tez ich wtedy nie ma.
-export const FILTRY_BEZ_BOTA = ['!node_modules/**', '!docs/**', '!.claude/**', '!**/CLAUDE.md', '!package-lock.json', '!*.lock']
+// zeby dokumenty, .claude/ i lockfile nie zawyzaly liczby. Projekt z botem bez pliku zostaje bez filtrow: bot tez ich wtedy nie ma.
+export const FILTRY_BEZ_BOTA = ['!node_modules/**', ...WYKLUCZENIA_DOKUMENTOW, '!.claude/**', '!**/CLAUDE.md', '!package-lock.json', '!*.lock']
 // Limit plikow PR w recenzji bota (CodeRabbit Pro: 150; ETAP1 §5 — odmowa przy 222). Czesc PR ma byc ponizej, plan powyzej
 // wymaga sekcji „Części PR” (plan/czesci-pr.mjs); kopia w dev-docs-complete-wf.js (workflowy sa self-contained).
 export const PROG_PLIKOW_PR = 150

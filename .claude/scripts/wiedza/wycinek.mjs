@@ -1,10 +1,10 @@
 // Wycinek wiedzy (PLAN-POPRAWY P10): reguly projektu dla plikow jednostki (planner → prompt buildera) albo fazy
 // (dossier → reviewerzy). Dopasowanie globami `paths` po sciezkach plikow, nie po nazwach w tresci; koszyk „zawsze”
-// dochodzi zawsze; lekcje kod/lint bez wdrozonej bramki jak regula. Limit znakow; reszta odeslana do indeksu.
+// dochodzi zawsze; lekcje kod/lint bez wdrozonej bramki jak regula. Limit znakow; reszta przez wiekszy --limit (indeks tez bywa skrocony).
 
 import { posix } from 'node:path'
 
-import { PLIK_INDEKSU, bezDuplikatow } from './indeks.mjs'
+import { bezDuplikatow } from './indeks.mjs'
 import { MAKS_KROTKA_ZN, POLE_KROTKIE, czyZawsze, pierwszeZdanie } from './walidacja.mjs'
 import { czyObowiazuje, pole, porownajWpisy, sciezkiWpisu } from './wpisy.mjs'
 
@@ -48,7 +48,7 @@ function linia(w) {
 export function wycinek(wpisy, pliki, limitZn = MAKS_WYCINEK_ZN, opcje = {}) {
   const regulyPlikow = wpisy.filter((w) => czyObowiazuje(w) && pasuje(w, pliki, opcje.bezZawsze === true))
   const dopasowane = bezDuplikatow(regulyPlikow).unikalne.sort((a, b) => porownajWpisy(a, b, pliki))
-  const stopka = (/** @type {number} */ n) => `+${n} regul poza limitem wycinka — pelna lista: ${PLIK_INDEKSU}`
+  const stopka = (/** @type {number} */ n) => `+${n} regul poza limitem wycinka — pelna lista: to samo polecenie z wiekszym --limit`
   /** @type {Wpis[]} */
   const wziete = []
   let zn = 0

@@ -1,7 +1,8 @@
 // Indeks wiedzy projektu docs/learned-patterns.md (PLAN-POPRAWY P10, poziom 1): generowany z frontmatteru solutions,
 // jeden wiersz na regule (klasa | regula | wzorce plikow | waga | link). Do indeksu szczebel `regula` oraz `kod`/`lint`
-// bez pola `bramka` — do wdrozenia bramki lekcja dziala jak regula. Dedup po klasie i tresci reguly, koszyk „zawsze” z twardym limitem, bramka rozmiaru:
-// limit dotyczy indeksu, nie wiedzy — po przekroczeniu refresh scala albo archiwizuje solutions.
+// bez pola `bramka` — do wdrozenia bramki lekcja dziala jak regula. Dedup po klasie i tresci reguly, koszyk „zawsze” z twardym limitem.
+// Limit rozmiaru dotyczy indeksu, nie wiedzy: reguly o najnizszym priorytecie zostaja tylko w solutions, a indeks podaje ich liczbe. Do 30.12.2026
+// przekroczenie wstrzymywalo zapis i w dashboardzie spis stal bez zmian, a kazda nowa lekcja do niego nie trafiala.
 
 import { czyZawsze } from './walidacja.mjs'
 import { czyObowiazuje, pole, porownajWpisy, sciezkiWpisu } from './wpisy.mjs'
@@ -69,34 +70,57 @@ function wiersz(w) {
 }
 
 /**
+ * @param {string[]} wiersze wiersze tabeli, od najwazniejszego
+ * @param {number} wszystkie liczba regul przed skroceniem
+ * @param {number} zawsze
+ * @returns {string}
+ */
+function zlozTresc(wiersze, wszystkie, zawsze) {
+  const pominiete = wszystkie - wiersze.length
+  return [
+    '# Wiedza projektu — indeks',
+    '',
+    'Generowany z frontmatteru docs/solutions/ (`node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz`) — nie edytuj recznie.',
+    'Wzorce `**` obowiazuja kazdy plik. Pelny opis problemu: link do solution.',
+    ...(pominiete ? [`Indeks skrocony do ${MAKS_INDEKS_ZN} zn: ${pominiete} z ${wszystkie} regul (najnizszy priorytet) jest tylko w docs/solutions/. Reguly dla konkretnych plikow: \`node .claude/scripts/wiedza/wiedza.mjs wycinek --pliki <a,b>\`.`] : []),
+    `<!-- wpisy: ${wiersze.length}, zawsze: ${zawsze} -->`,
+    '',
+    '| klasa | regula | wzorce plikow | waga | zrodlo |',
+    '|---|---|---|---|---|',
+    ...wiersze,
+    '',
+  ].join('\n')
+}
+
+/**
+ * Najwiecej wierszy od poczatku listy, z ktorymi tresc miesci sie w limicie.
+ * @param {string[]} wiersze @param {number} zawsze @returns {number}
+ */
+function ileSieMiesci(wiersze, zawsze) {
+  if (zlozTresc(wiersze, wiersze.length, zawsze).length <= MAKS_INDEKS_ZN) return wiersze.length
+  let ile = 0
+  while (zlozTresc(wiersze.slice(0, ile + 1), wiersze.length, zawsze).length <= MAKS_INDEKS_ZN) ile += 1
+  return ile
+}
+
+/**
  * @param {Wpis[]} wpisy zwalidowane wpisy solutions
- * @returns {{ tresc: string, zn: number, wpisy: number, zawsze: number, duplikaty: { plik: string, duplikatZ: string }[], bramki: { propozycje: number, wdrozone: number },
+ * @returns {{ tresc: string, zn: number, wpisy: number, pominiete: string[], zawsze: number, duplikaty: { plik: string, duplikatZ: string }[], bramki: { propozycje: number, wdrozone: number },
  *   doScalenia: { klasa: string, pliki: string[] }[], doBramki: { klasa: string, ucieczki: number }[], bledy: string[] }}
  */
 export function generujIndeks(wpisy) {
   const { unikalne, duplikaty } = bezDuplikatow(wpisy.filter(czyObowiazuje))
   const posortowane = unikalne.sort(porownajWpisy)
   const zawsze = posortowane.filter((w) => czyZawsze(sciezkiWpisu(w)))
-  const tresc = [
-    '# Wiedza projektu — indeks',
-    '',
-    'Generowany z frontmatteru docs/solutions/ (`node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz`) — nie edytuj recznie.',
-    'Wzorce `**` obowiazuja kazdy plik. Pelny opis problemu: link do solution.',
-    `<!-- wpisy: ${posortowane.length}, zawsze: ${zawsze.length} -->`,
-    '',
-    '| klasa | regula | wzorce plikow | waga | zrodlo |',
-    '|---|---|---|---|---|',
-    ...posortowane.map(wiersz),
-    '',
-  ].join('\n')
-  const bledy = [
-    zawsze.length > MAKS_ZAWSZE
-      ? `koszyk "zawsze": ${zawsze.length} wpisow, limit ${MAKS_ZAWSZE} — zawez paths w: ${zawsze.map((w) => w.plik).join(', ')}`
-      : null,
-    tresc.length > MAKS_INDEKS_ZN ? `indeks: ${tresc.length} zn, limit ${MAKS_INDEKS_ZN} — scal albo zarchiwizuj solutions (dev-compound-refresh)` : null,
-  ].filter((b) => b !== null)
+  const wiersze = posortowane.map(wiersz)
+  const ile = ileSieMiesci(wiersze, zawsze.length)
+  const tresc = zlozTresc(wiersze.slice(0, ile), wiersze.length, zawsze.length)
+  const pominiete = posortowane.slice(ile).map((w) => w.plik)
+  const bledy = zawsze.length > MAKS_ZAWSZE
+    ? [`koszyk "zawsze": ${zawsze.length} wpisow, limit ${MAKS_ZAWSZE} — zawez paths w: ${zawsze.map((w) => w.plik).join(', ')}`]
+    : []
   // Metryka wdrozen bramek (6a pkt 60 g3b): lekcje kod/lint z polem `bramka` wsrod wszystkich lekcji kod/lint.
   const propozycje = wpisy.filter((w) => pole(w, 'szczebel') !== 'regula')
   const bramki = { propozycje: propozycje.length, wdrozone: propozycje.filter((w) => !czyObowiazuje(w)).length }
-  return { tresc, zn: tresc.length, wpisy: posortowane.length, zawsze: zawsze.length, duplikaty, bramki, ...klasyDoPrzegladu(posortowane), bledy }
+  return { tresc, zn: tresc.length, wpisy: ile, pominiete, zawsze: zawsze.length, duplikaty, bramki, ...klasyDoPrzegladu(posortowane), bledy }
 }

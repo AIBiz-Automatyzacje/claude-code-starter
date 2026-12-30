@@ -14,7 +14,10 @@ import { parseArgs } from 'node:util'
 
 import { filtrySciezek } from './rozmiar.mjs'
 
-export const WYMAGANE_WYKLUCZENIA = ['!.claude/**', '!docs/**', '!**/CLAUDE.md']
+export const WYMAGANE_WYKLUCZENIA = ['!.claude/**', '!docs/**/*.md', '!**/CLAUDE.md']
+// Config sprzed 30.12.2026 wyklucza cale docs/: to nadal zgodne z kontraktem, a o niewidocznym kodzie mowi ostrzezenieKoduWDocs.
+const CALE_DOCS = '!docs/**'
+const PLIK_KODU = /\.(?:[cm]?[jt]sx?|py|sh|sql|rb|php|go|rs|swift|kt|ps1|service)$/
 // Tytul PR synca szablonu (/sync-template, sekcja „Domkniecie synca”) zaczyna sie od tego slowa, a config z szablonu ma je w ignore_title_keywords.
 export const SLOWO_SYNCA = 'chore(szablon)'
 const PLIK = '.coderabbit.yaml'
@@ -75,7 +78,7 @@ function wSekcji(tresc, sekcja, klucz) {
 export function odstepstwaKontraktu(tresc, { galaz = null, istnieje = () => true } = {}) {
   const wynik = []
   const filtry = filtrySciezek(tresc)
-  const brakujace = WYMAGANE_WYKLUCZENIA.filter((f) => !filtry.includes(f))
+  const brakujace = WYMAGANE_WYKLUCZENIA.filter((f) => !filtry.includes(f) && !(f.startsWith('!docs/') && filtry.includes(CALE_DOCS)))
   if (brakujace.length) wynik.push(`path_filters bez wykluczen: ${brakujace.join(', ')}`)
   if (wartosc(tresc, 'request_changes_workflow') !== 'false') wynik.push('request_changes_workflow nie jest false: otwarty watek trzyma CHANGES_REQUESTED')
   if (wSekcji(tresc, 'auto_review', 'enabled') !== 'true') wynik.push('auto_review.enabled nie jest true')
@@ -117,6 +120,24 @@ export function ostrzezeniaSynca(tresc) {
   return [`ignore_title_keywords bez "${SLOWO_SYNCA}": PR synca szablonu poczeka na recenzje bota (dopisz slowo albo /coderabbit-setup)`]
 }
 
+/**
+ * Kod w docs/, ktorego bot nie recenzuje, bo config wyklucza caly katalog (dashboard: skrypty serwera w docs/setup/).
+ * @param {string} tresc
+ * @param {string[]} plikiDocs sledzone pliki z docs/
+ * @returns {string[]}
+ */
+export function ostrzezenieKoduWDocs(tresc, plikiDocs) {
+  const kod = plikiDocs.filter((p) => PLIK_KODU.test(p))
+  if (!kod.length || !filtrySciezek(tresc).includes(CALE_DOCS)) return []
+  return [`path_filters ma "${CALE_DOCS}", wiec bot nie recenzuje kodu w docs/ (plikow: ${kod.length}, np. ${kod[0]}): zamien ten wiersz na wykluczenia dokumentow z .claude/skills/coderabbit-setup/templates/coderabbit-base.yaml`]
+}
+
+/** @param {string} projekt @param {string} [czubek] @returns {string[]} sledzone pliki z docs/ (puste poza repozytorium) */
+export function plikiDocs(projekt, czubek) {
+  const wyjscie = czubek ? git(projekt, ['ls-tree', '-r', '-z', '--name-only', czubek, '--', 'docs']) : git(projekt, ['ls-files', '-z', '--', 'docs'])
+  return (wyjscie ?? '').split('\0').filter(Boolean)
+}
+
 /** @param {string} projekt @param {string[]} argumenty */
 function git(projekt, argumenty) {
   const w = spawnSync('git', argumenty, { cwd: projekt, encoding: 'utf8' })
@@ -133,7 +154,7 @@ export function kontraktBota(projekt, { czubek, galaz } = {}) {
   const tresc = czytaj(PLIK)
   const ostrzezenia = ostrzezeniaBazy(czytaj('CLAUDE.md') ?? '', galaz ?? null)
   if (tresc === null) return { plik: false, odstepstwa: [`brak ${PLIK}`], ostrzezenia }
-  return { plik: true, odstepstwa: odstepstwaKontraktu(tresc, { galaz: galaz ?? null, istnieje: (p) => czytaj(p) !== null }), ostrzezenia: [...ostrzezenia, ...ostrzezeniaSynca(tresc)] }
+  return { plik: true, odstepstwa: odstepstwaKontraktu(tresc, { galaz: galaz ?? null, istnieje: (p) => czytaj(p) !== null }), ostrzezenia: [...ostrzezenia, ...ostrzezeniaSynca(tresc), ...ostrzezenieKoduWDocs(tresc, plikiDocs(projekt, czubek))] }
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

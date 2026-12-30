@@ -84,6 +84,16 @@ test('indeks --zapisz: zapis docs/learned-patterns.md; bramka koszyka zawsze = k
   })
 })
 
+test('indeks --zapisz ponad limit znakow: plik powstaje, kod 0, a wynik podaje pominiete solutions', () => {
+  wRepo((repo) => {
+    zapisz(repo, Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`docs/solutions/a/${i}.md`, solution({ ...POLA, regula: `Regula ${i} ${'o typowej dlugosci '.repeat(16)}.` })])))
+    const w = uruchom(repo, ['indeks', '--zapisz'])
+    assert.deepEqual([w.kod, w.json.zapisany, w.json.wpisy + w.json.pominiete.length], [0, true, 150])
+    assert.ok(w.json.pominiete.length > 0)
+    assert.equal(readFileSync(join(repo, 'docs/learned-patterns.md'), 'utf8').length, w.json.zn)
+  })
+})
+
 test('indeks bez --zapisz: sam wynik, bez pliku; zle argumenty = kod 2', () => {
   wRepo((repo) => {
     zapisz(repo, { 'docs/solutions/a/ok.md': solution(POLA) })

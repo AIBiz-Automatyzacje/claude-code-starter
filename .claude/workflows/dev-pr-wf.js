@@ -186,7 +186,7 @@ const REGENERACJA_INDEKSU = {
     status: { type: 'string', enum: ['OK', 'KONFLIKT', 'STOP'], description: 'OK = rebase dokonczony; KONFLIKT = konflikt w innym pliku albo suma migracji nie do scalenia; STOP = polecenie padlo' },
     konflikty: { type: 'array', items: { type: 'string' }, description: 'przy KONFLIKT: git diff --name-only --diff-filter=U' },
     regeneracje: { type: 'integer', description: 'ile commitow z konfliktem tylko w plikach generowanych zostalo rozwiazanych' },
-    bramkaIndeksu: { type: 'boolean', description: 'indeks --zapisz zwrocil zapisany: false (bramka rozmiaru) — zostala wersja --theirs' },
+    bramkaIndeksu: { type: 'boolean', description: 'indeks --zapisz zwrocil zapisany: false (za duzo regul dla calego projektu) — zostala wersja --theirs' },
     powod: { type: ['string', 'null'] },
   },
   required: ['status', 'konflikty', 'regeneracje', 'bramkaIndeksu', 'powod'],
@@ -457,8 +457,8 @@ const COMPOUND_PR = {
     odmowy: { type: 'array', items: { type: 'string' }, description: 'solutions usuniete po odmowie `wiedza.mjs sprawdz`: "<tytul>: <bledy>"' },
     indeks: {
       type: 'string',
-      enum: ['zapisany', 'bramka', 'bez zmian'],
-      description: 'wynik `wiedza.mjs indeks --zapisz`: zapisany / bramka (zapisany=false, plik indeksu bez zmian) / bez zmian (brak zapisanych wpisow)',
+      enum: ['zapisany', 'skrocony', 'bramka', 'bez zmian'],
+      description: 'wynik `wiedza.mjs indeks --zapisz`: zapisany / skrocony (zapisany=true, pominiete niepuste) / bramka (zapisany=false, plik indeksu bez zmian) / bez zmian (brak zapisanych wpisow)',
     },
     propozycjeDoReviewerow: {
       type: 'array',
@@ -497,14 +497,16 @@ const KROK_PUSH = `PUSH: \`git remote\` pusty = push false, pushDetal "brak remo
 // commitu merge'a: dashboard PR #104 (commit compoundu) i PR #107 (commit CLAUDE.md), 02.11. Raport podawal „deploy ruszyl”
 // bez sprawdzenia. Etapy po merge'u czekaja wiec na CI czubka glownej i oddaja jego wynik do raportu (POLE_CI_GLOWNEJ).
 // Komenda, ktora czeka dluzej niz 2 minuty, potrzebuje parametru timeout w wywolaniu narzedzia Bash: domyslny limit to 120 s, a po nim
-// Claude Code przenosi komende w tlo i agent wraca bez jej wyniku. `timeout 570` w samej komendzie tego limitu nie podnosi.
+// Claude Code przenosi komende w tlo i agent wraca bez jej wyniku. Komendy
+// `timeout` nie ma na macOS (dashboard, 30.12.2026), wiec czas trzymaja parametr narzedzia i opcje skryptow.
 const LIMIT_BASH = 'Kazde takie wywolanie Bash z parametrem timeout 600000 (domyslny limit 120 s przeniesie komende w tlo, bez wyniku).'
 
 const KROK_CI_GLOWNEJ = `CI GLOWNEJ (przed pushem, takze bez commita do wypchniecia): \`git remote\` pusty = ciGlownej "brak-remote".
    glowna = \`gh repo view --json defaultBranchRef -q .defaultBranchRef.name\`; \`git branch --show-current\` inna = ciGlownej "nie-dotyczy".
    Inaczej \`git fetch origin\`, SHA = \`git rev-parse origin/<glowna>\`, przebiegi = \`gh run list --branch <glowna> --commit <SHA>
    --json databaseId,status,conclusion\`. Pusta lista = \`sleep 30\` i ponownie, najwyzej 4 razy; dalej pusta = "brak-ci". Przebieg ze
-   statusem innym niz completed = \`timeout 540 gh run watch <databaseId> --interval 30 > /dev/null\`, najwyzej 4 razy.
+   statusem innym niz completed = \`for i in $(seq 18); do [ "$(gh run view <databaseId> --json status -q .status)" = completed ] && break; sleep 30; done\`
+   (do 9 minut), najwyzej 4 razy.
    ${LIMIT_BASH} Dalej w toku = "w-toku". Wszystkie zakonczone = ciGlownej z conclusion; kilka przebiegow — failure albo cancelled wygrywa nad success.`
 
 /** @param {string} nazwaEtapu @param {string | undefined} ci */
@@ -945,7 +947,7 @@ function claudeMdCzesci(czesc, czesci) {
 }
 
 // Petla tur (analiza autopilota 2026-12, punkt 3). Czekanie na bota idzie oknami: komenda agenta ma twardy limit 600 s,
-// wiec jedno okno to `--limit-min 8` pod `timeout 570`, a limit czekania to kilka okien pod rzad.
+// wiec jedno okno to `--limit-min 8`, a limit czekania to kilka okien pod rzad.
 const OKNO_CZEKANIA_MIN = 8
 const LIMIT_CZEKANIA_MIN = 20
 const LIMIT_CZEKANIA_NAJWYZEJ = 120
@@ -1227,7 +1229,7 @@ Powtarzaj, dopoki rebase trwa (\`test -d "$(git rev-parse --git-path rebase-merg
    bez \`git add\` i bez \`git rebase --abort\`. Dopiero \`scalony: true\` = \`git add ${SUMA_MIGRACJI}\`.
 3. ${INDEKS_WIEDZY} na liscie: \`git checkout --theirs -- ${INDEKS_WIEDZY}\`, \`node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz\`
    (indeks z drzewa tego commitu; o zapisie mowi pole \`zapisany\` JSON-a, nie kod wyjscia), \`git add ${INDEKS_WIEDZY}\`.
-   \`zapisany: false\` (bramka rozmiaru indeksu) = zostaje wersja z \`--theirs\`, rebase idzie dalej, bramkaIndeksu = true.
+   \`zapisany: false\` (pole \`bledy\`: za duzo regul dla calego projektu) = zostaje wersja z \`--theirs\`, rebase idzie dalej, bramkaIndeksu = true.
 4. \`GIT_EDITOR=true git rebase --continue\`; regeneracje + 1.
 5. Polecenie git z krokow 2–4 z kodem rozny od 0 bez nowego konfliktu = status STOP, powod = komunikat polecenia.
 Rebase zakonczony = status OK. Nie zmieniasz innych plikow i nie pushujesz. Zwroc obiekt zgodny ze schematem.`,
@@ -1235,7 +1237,7 @@ Rebase zakonczony = status OK. Nie zmieniasz innych plikow i nie pushujesz. Zwro
       )
       if (!r) return { status: 'BLAD', etap, czesc, powod: `Regeneracja plikow generowanych w trakcie rebase'u zwrocila null — rebase moze byc w toku (\`git status\`).` }
       log(`/dev-pr czesc ${cz.czesc}: konflikt rebase'u tylko w ${przyg.konflikty.join(', ')} — pliki generowane rozwiazane ${r.regeneracje}×, wynik ${r.status}`)
-      if (r.bramkaIndeksu) log(`/dev-pr czesc ${cz.czesc}: UWAGA — indeks wiedzy pełny (bramka rozmiaru): została wersja z gałęzi; po merge'u /dev-compound-refresh`)
+      if (r.bramkaIndeksu) log(`/dev-pr czesc ${cz.czesc}: UWAGA — indeks wiedzy bez zmian (za dużo reguł dla całego projektu, koszyk „zawsze”): została wersja z gałęzi; po merge'u /dev-compound-refresh`)
       if (r.status === 'STOP') {
         return {
           status: 'STOP', etap, czesc: cz.czesc, czesci: cz.czesci, powod: `regeneracja plikow generowanych: ${r.powod || 'bez powodu'}`,
@@ -1778,15 +1780,15 @@ async function czekajNaRecenzje(limitMin) {
   const o = await agent(
     `Czekasz na recenzje bota dla czubka pull requesta biezacej galezi (zadanie "${zadanie}"), potem na jego CI. Niczego nie zmieniasz i sam nie piszesz na PR.
 1. Komenda, w korzeniu repo, na pierwszym planie (nie w tle):
-\`timeout 570 node .claude/scripts/pr/czekaj-na-bota.mjs --sha "$(git rev-parse HEAD)" --limit-min ${OKNO_CZEKANIA_MIN}${prosby ? ' --popros' : ''}\`
+\`node .claude/scripts/pr/czekaj-na-bota.mjs --sha "$(git rev-parse HEAD)" --limit-min ${OKNO_CZEKANIA_MIN}${prosby ? ' --popros' : ''}\`
 ${LIMIT_BASH}
 Komenda milczy do konca, nawet ${OKNO_CZEKANIA_MIN} minut, i wypisuje jedna linie JSON z polem stan. To nie zwis: nie przerywaj jej i nie
 uruchamiaj drugiej obok. stan "limit" = uruchom te sama komende jeszcze raz, lacznie najwyzej ${okna} razy.${prosby ? `
 stan "czeka-na-limit" = bot ma limit planu, a skrypt sam poprosi o recenzje, gdy limit minie (operator sie zgodzil): ta sama komenda jeszcze raz,
 lacznie najwyzej ${OKNA_LIMITU} razy. Oba stany liczysz osobno: po "czeka-na-limit" wyniki "limit" licza sie od zera, bo bot dopiero zaczal recenzje.` : ''} Kazdy inny stan konczy
-czekanie od razu. Komenda bez linii JSON (kod 124 = limit czasu powloki) = wynik "" i koniec tego kroku.
+czekanie od razu. Komenda bez linii JSON (przerwana limitem czasu) = wynik "" i koniec tego kroku.
 wynik = ostatnia linia stdout ostatniego uruchomienia 1:1; wywolan = ile razy uruchomiles komende.
-2. Potem, takze gdy bot nie zrecenzowal: \`timeout 570 ${KOMENDA_CI} --czekaj-min 9\`, tak samo na pierwszym planie i z tym samym parametrem timeout.
+2. Potem, takze gdy bot nie zrecenzowal: \`${KOMENDA_CI} --czekaj-min 9\`, tak samo na pierwszym planie i z tym samym parametrem timeout.
 stan "w-toku" = jeszcze raz, lacznie najwyzej 3 razy. ci = ostatnia linia stdout ostatniego uruchomienia 1:1. Zwroc obiekt zgodny ze schematem.`,
     { schema: CZEKANIE, agentType: 'klasa-mechaniczny-pomiar', label: `pr:czekaj:${zadanie}` }
   )
@@ -2082,7 +2084,7 @@ ${JSON.stringify(watkiWejsciowe, null, 2)}
 2. Pola kazdego zapisanego solution: \`node .claude/scripts/wiedza/wiedza.mjs sprawdz <plik>\`. Kod 1 = popraw pola wg
    \`bledy\` i sprawdz drugi raz; dalej kod 1 — usun plik i dopisz "<tytul>: <bledy>" do odmowy.
    Po zapisie wpisow: \`node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz\` (wpisy regula oraz kod/lint bez pola bramka;
-   generuje docs/learned-patterns.md; \`zapisany: false\` = bramka indeksu, plik bez zmian, indeks=bramka). Pola bramka nie ustawiasz.
+   generuje docs/learned-patterns.md; \`zapisany: true\` = indeks=zapisany, a przy niepustym \`pominiete\` indeks=skrocony; \`zapisany: false\` = bramka indeksu, plik bez zmian, indeks=bramka). Pola bramka nie ustawiasz.
 2a. ${MECHANIZM_W_KODZIE}
 3. PETLA ZWROTNA DO REVIEWEROW. Sprawdz, czy ktoras klasa uwagi wystepuje w tym pull requescie
    NIE PIERWSZY RAZ — porownaj z wpisami w docs/solutions/ i z indeksem docs/learned-patterns.md. Dla klasy, ktora
@@ -2136,14 +2138,15 @@ Zwroc obiekt zgodny ze schematem.`,
   log(`/dev-pr compound: ${wynik.wpisy.length} wpisow w docs/solutions/, indeks: ${wynik.indeks}, odmow: ${wynik.odmowy.length}, propozycji bramek: ${bramki.length}, bramek juz w kodzie: ${wdrozone.length}, propozycji do reviewerow (reguly ogolne, do repo szablonu): ${wynik.propozycjeDoReviewerow.length}`)
   // Propozycje mialy zero artefaktow w repo mimo 19 compoundow (ETAP1B §4) — brak pliku przy niepustej liscie widac w logu.
   if (wynik.propozycjeDoReviewerow.length && !wynik.plikPropozycji) log('/dev-pr compound: UWAGA — propozycje bez zapisu do docs/reviews/propozycje-do-reviewerow.md')
-  if (wynik.indeks === 'bramka') log(`/dev-pr compound: ${INDEKS_PELNY}`)
+  const uwagaIndeksu = ['bramka', 'skrocony'].includes(wynik.indeks) ? INDEKS_PELNY : ''
+  if (uwagaIndeksu) log(`/dev-pr compound: ${uwagaIndeksu}`)
   if (odlozone.length) log(`/dev-pr compound: watki odlozone ${odlozone.length}, w known-issues.md: ${wynik.odlozoneZapisane || 0}`)
   const zaleceniaDoZapisu = zalecenia.length > (wynik.zaleceniaZapisane || 0)
   if (zaleceniaDoZapisu) log(`/dev-pr compound: UWAGA — zalecenia ${zalecenia.length}, w pliku smoke'u: ${wynik.zaleceniaZapisane || 0}; dopisz brakujace na galezi feature/${zadanie}`)
   if (wynik.commit && !wynik.push) log(`/dev-pr compound: UWAGA — commit ${wynik.commit} bez pusha (${wynik.pushDetal}); wypchnij go przed kolejnym PR i krokiem CLAUDE.md`)
   logCiGlownej('compound', wynik.ciGlownej)
   const naruszenie = await pushMimoBezPusha('compound', wynik)
-  return { status: 'OK', etap, ...wynik, propozycjeBramek: bramki, bramkiWdrozone: wdrozone, uwagaIndeksu: wynik.indeks === 'bramka' ? INDEKS_PELNY : '', pushMimoBezPusha: naruszenie, zaleceniaDoZapisu }
+  return { status: 'OK', etap, ...wynik, propozycjeBramek: bramki, bramkiWdrozone: wdrozone, uwagaIndeksu, pushMimoBezPusha: naruszenie, zaleceniaDoZapisu }
 }
 
 return { status: 'BLAD', powod: `Nieznany etap "${etap}". Dozwolone: start, stan, decyzja, tury, zbierz, napraw, napraw-ci, merge, claude-md, compound.` }
