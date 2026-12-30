@@ -3,7 +3,7 @@
 //
 // Uzycie (z katalogu projektu albo z --projekt <katalog>):
 //   wiedza.mjs sprawdz <solution.md>...           pola wiedzy we frontmatterze — compound nie zostawia pliku bez nich
-//   wiedza.mjs indeks [--zapisz]                  indeks docs/learned-patterns.md z solutions (bramka koszyka i rozmiaru)
+//   wiedza.mjs indeks [--zapisz]                  indeks docs/learned-patterns.md z solutions (bramka koszyka; ponad limit rozmiaru skrocony, reszta w polu pominiete)
 //   wiedza.mjs wycinek --pliki <a,b,...> [--limit <zn>] [--zapobieganie] [--bez-zawsze]
 //                                                 reguly dla plikow jednostki albo fazy; z --zapobieganie (planner → builder)
 //                                                 w tym samym limicie takze zdania klas zapobiegalnych (D10)

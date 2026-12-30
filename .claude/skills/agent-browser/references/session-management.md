@@ -175,6 +175,6 @@ rm /tmp/auth-state.json
 ### 4. Timeout Long Sessions
 
 ```bash
-# Set timeout for automated scripts
-timeout 60 agent-browser --session long-task get text body
+# macOS has no `timeout` command: set the limit with the Bash tool's timeout parameter
+agent-browser --session long-task get text body
 ```

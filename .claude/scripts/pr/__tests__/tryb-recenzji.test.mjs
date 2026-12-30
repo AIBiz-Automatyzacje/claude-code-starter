@@ -16,7 +16,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { PLIK_USTAWIEN, odpowiedziOperatora, projektBezBota, trybRecenzji, ustawTrybRecenzji } from '../tryb-recenzji.mjs'
-import { FILTRY_BEZ_BOTA, filtrySciezek, PROG_PLIKOW_PR } from '../rozmiar.mjs'
+import { doRecenzji, FILTRY_BEZ_BOTA, filtrySciezek, PROG_PLIKOW_PR } from '../rozmiar.mjs'
 import { rozmiarPlanu, sprawdzCzesci } from '../../plan/czesci-pr.mjs'
 import { parsujPlan } from '../../plan/plan-techniczny.mjs'
 import { konfiguracjaCodeRabbit } from '../../doctor/higiena.mjs'
@@ -134,6 +134,9 @@ test('szablon nie dostarcza .claude/projekt.json (sync nie moze nadpisac wyboru 
   assert.equal(existsSync(join(REPO, 'stacks/expo/nakladka', PLIK_USTAWIEN)), false, 'nakladka Expo')
   const szablon = readFileSync(join(REPO, '.claude/skills/coderabbit-setup/templates/coderabbit-base.yaml'), 'utf8')
   assert.deepEqual(FILTRY_BEZ_BOTA, filtrySciezek(szablon))
+  // Dashboard, czesc C (30.12.2026): z docs/ wypadaja dokumenty, a skrypty z docs/setup/ ida do recenzji i do rozmiaru PR.
+  const pliki = ['docs/plans/a.md', 'docs/a.html', 'docs/active/x/state.json', 'docs/setup/serwer/kopia.py', 'docs/skrypty/start.sh', 'docs/setup/compose.yml', '.claude/scripts/a.mjs']
+  assert.deepEqual(pliki.filter((p) => doRecenzji(p, FILTRY_BEZ_BOTA)), ['docs/setup/serwer/kopia.py', 'docs/skrypty/start.sh', 'docs/setup/compose.yml'])
 })
 
 test('plan powyzej progu: z botem blad i sekcja „Części PR”; projekt bez bota = uwaga, liczenie z wykluczeniami domyslnymi', () => {

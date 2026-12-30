@@ -171,13 +171,15 @@ po Update, Replace i Archive generujesz go od nowa — ręcznie go nie edytujesz
 1. `node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz`. Zarchiwizowane solutions (`docs/solutions/_archived/`) wypadają
    z indeksu same; dokument zastępczy wchodzi, gdy ma pola wiedzy (format `/dev-compound`, sekcja „Pola wiedzy”).
 2. `niepoprawne` w wyniku = solutions z błędnymi polami: popraw pola i sprawdź `wiedza.mjs sprawdz <plik>`.
-3. `zapisany: false` z `bledy` = bramka indeksu, plik zostaje bez zmian:
-   - koszyk „zawsze” ponad limit (`paths: ["**"]`) — zawęź `paths` wpisów z listy w błędzie do katalogów, których reguła dotyczy;
-   - indeks ponad limit znaków — scal solutions o tej samej klasie i sensie reguły (Replace jednym następcą) albo zarchiwizuj
-     te o najmniejszej wartości (najniższa waga, zero ucieczek, najwęższe `paths`).
+3. Dwa stany do uporządkowania:
+   - `zapisany: false` z `bledy` = koszyk „zawsze” ponad limit (`paths: ["**"]`), plik zostaje bez zmian — zawęź `paths` wpisów
+     z listy w błędzie do katalogów, których reguła dotyczy;
+   - niepuste `pominiete` = indeks zapisany, ale skrócony do limitu znaków: te solutions mają najniższy priorytet i nie ma ich
+     w indeksie. Scal solutions o tej samej klasie i sensie reguły (Replace jednym następcą) albo zarchiwizuj te o najmniejszej
+     wartości (najniższa waga, zero ucieczek, najwęższe `paths`).
    Potem wygeneruj indeks jeszcze raz. Limit dotyczy indeksu, nie wiedzy: solution poza indeksem zostaje w bazie.
    Treści reguł nie skracasz, żeby zmieścić indeks — skrócona reguła traci to, co dostają buildery i reviewerzy.
-   Wąski przegląd z autopilota bramki rozmiaru nie porządkuje: zwraca ją operatorowi, który uruchamia pełny przegląd.
+   Wąski przegląd z autopilota skróconego indeksu nie porządkuje: zgłasza go operatorowi, który uruchamia pełny przegląd.
 4. `duplikaty` w wyniku = ta sama klasa i treść reguły w kilku solutions; indeks bierze nowszy wpis — starszy oceń jak każdy
    dokument (Keep, gdy wnosi własny opis problemu; Archive, gdy jest redundantny).
 5. `doScalenia` w wyniku = klasa z co najmniej 3 regułami w indeksie. Osobne reguły jednej klasy zajmują limit wycinka
@@ -355,6 +357,7 @@ Dodaj sekcję z wyniku `wiedza.mjs indeks --zapisz` z Fazy 1.7:
 Indeks wiedzy:
   Zapisany: tak / nie (bramka: <błędy>)
   Wpisy: N (koszyk „zawsze”: Z), znaki: C
+  Pominięte ponad limit: <liczba i co z nimi zrobiono> albo „brak”
   Niepoprawne pola: <lista albo „brak”>
   Duplikaty: <lista albo „brak”>
   Do scalenia: <klasa: scalone w <plik> / zostawione z powodem> albo „brak”

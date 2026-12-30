@@ -118,7 +118,7 @@ test('restart fazy: porazka kroku stacku = przyczyna dla testera, nie restartE2e
   assert.match(stop.naprawa, /^Przebuduj\. Opis: \.claude\/stack\/po-fazie\.md, sekcja „Przebudowa”\. Sprawdzenie: node \.claude\/scripts\/e2e\/e2e\.mjs restart --zadanie docs\/active\/z --faza 2\./)
   assert.equal(A.decyzjaPrzebudowy(A.srodowiskoPoRestarcie(JSON.stringify({ status: 'niepowodzenie', detal: 'kod 1' })), 2, 'x'), null, 'restart padniety kodem fazy to nie przebudowa')
   const petla = wytnij(autopilot, '      const po = srodowiskoPoRestarcie(', "    const review = await workflow('dev-docs-review-wf'")
-  assert.match(petla, /const stopPrzebudowy = decyzjaPrzebudowy\(po, numerFazy, sciezka\)\n\s+if \(stopPrzebudowy\) return await stopRun\(\{ \.\.\.stopPrzebudowy, faza: numerFazy, raporty \}\)/)
+  assert.match(petla, /const stopPrzebudowy = decyzjaPrzebudowy\(po, numerFazy, sciezka\)\n\s+if \(stopPrzebudowy\) \{\n\s+oznaczStan\(\)\n\s+return await stopRun\(\{ \.\.\.stopPrzebudowy, faza: numerFazy, raporty \}\)/)
   assert.ok(petla.indexOf('decyzjaPrzebudowy') < petla.indexOf('e2eDbSyncPrompt'), 'STOP przed db-sync i testerem')
 })
 

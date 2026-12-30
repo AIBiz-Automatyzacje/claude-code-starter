@@ -129,6 +129,27 @@ test('CodeRabbit: config spelniajacy kontrakt = OK, odstepstwo = UWAGA z /codera
   assert.match(w.szczegol, /request_changes_workflow/)
 }))
 
+// Dashboard, czesc C (30.12.2026): skrypty serwera w docs/setup/ szly na produkcje bez recenzji bota, bo config wykluczal cale docs/.
+test('CodeRabbit: „!docs/**” przy kodzie w docs/ = UWAGA, przy samych dokumentach i przy wykluczeniach dokumentow = OK', () => zProjektem((p, zapisz) => {
+  const config = (/** @type {string} */ docs) => ['language: pl-PL', 'reviews:', '  request_changes_workflow: false', '  review_status: true', '  auto_review:', '    enabled: true', '    auto_incremental_review: true',
+    '    ignore_title_keywords:', '      - "chore(szablon)"', '  pre_merge_checks:', '    docstrings:', '      mode: "off"', '  path_filters:', `    - "${docs}"`, '    - "!.claude/**"', '    - "!**/CLAUDE.md"',
+    'knowledge_base:', '  code_guidelines:', '    filePatterns:', '      - "CLAUDE.md"', ''].join('\n')
+  const git = (/** @type {string[]} */ ...a) => execFileSync('git', a, { cwd: p })
+  zapisz('CLAUDE.md', '# x')
+  zapisz('docs/opis.md', '# opis')
+  zapisz('.coderabbit.yaml', config('!docs/**'))
+  git('init', '-q')
+  git('add', '-A')
+  assert.equal(konfiguracjaCodeRabbit(p).stan, 'OK', 'w docs/ sa same dokumenty')
+  zapisz('docs/setup/serwer/kopia.py', 'print(1)')
+  git('add', '-A')
+  const w = konfiguracjaCodeRabbit(p)
+  assert.equal(w.stan, 'UWAGA')
+  assert.match(w.szczegol, /bot nie recenzuje kodu w docs\/ \(plikow: 1, np\. docs\/setup\/serwer\/kopia\.py\)/)
+  zapisz('.coderabbit.yaml', config('!docs/**/*.md'))
+  assert.equal(konfiguracjaCodeRabbit(p).stan, 'OK')
+}))
+
 test('CLAUDE.md: akapit w jednej linii = UWAGA, tabela nie liczy sie; testy komponentow: React bez biblioteki = decyzja operatora', () => zProjektem((p, zapisz) => {
   zapisz('CLAUDE.md', `krotka\n| ${'x'.repeat(900)} |\n`)
   assert.equal(dlugieLinieClaudeMd(p).stan, 'OK')

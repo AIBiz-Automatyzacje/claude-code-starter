@@ -57,6 +57,18 @@ test('blokBramek: kod uzywany tylko w testach ma wlasna liste z wyjatkami; bez t
   }
 })
 
+test('blokBramek: Stryker ze statusem blad podaje powod pod lista mutantow; przy ok powodu nie ma', () => {
+  const { plik, sprzataj } = plikWyniku({ ...WYNIK, stryker: { ...WYNIK.stryker, status: 'blad', powod: 'przy 5 z 14 mutantow nie pobiegl zaden test' } })
+  const { plik: ok, sprzataj: sprzatajOk } = plikWyniku({ ...WYNIK, stryker: { ...WYNIK.stryker, powod: 'uwaga przy ok' } })
+  try {
+    assert.match(blokBramek(plik), /### Przezyte mutanty[\s\S]*src\/a\.ts:9[^\n]*\nUwaga: przy 5 z 14 mutantow nie pobiegl zaden test$/)
+    assert.doesNotMatch(blokBramek(ok), /Uwaga:/)
+  } finally {
+    sprzataj()
+    sprzatajOk()
+  }
+})
+
 // Zmiana kontraktu (P11): blok mutantow ulozony jak w projekcie C (PANEL-WYNIK D5) — mutant z id, ktore reviewer cytuje
 // w findingu, mutator → zamiennik i status z legenda (Survived = test przechodzi przez linie, NoCoverage = zaden test).
 test('blokBramek: mutanty z id, mutatorem, zamiennikiem i statusem; legenda statusow', () => {

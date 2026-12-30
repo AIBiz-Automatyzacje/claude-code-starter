@@ -205,7 +205,7 @@ pól nie zostaje w bazie.
   „sumuj kolumnę pomiarową dopiero po sprawdzeniu rozłączności odcinków” → `regula`.
 - `zrodlo` — zadanie, PR albo commit, z którego pochodzi lekcja.
 - `ucieczki` — ile razy ta klasa uciekła naszemu review: 0, gdy znalazło ją review fazy; co najmniej 1 dla uwagi bota na PR.
-  Gdy indeks `docs/learned-patterns.md` ma już regułę tej klasy o tym samym sensie, przepisz jej treść dosłownie
+  Gdy indeks `docs/learned-patterns.md` albo solution tej klasy (`grep -rl --exclude-dir=_archived "klasa: <klasa>" docs/solutions/`) ma już regułę o tym samym sensie, przepisz jej treść dosłownie
   i daj `ucieczki` o 1 większe niż w tamtym solution — indeks zostawia wtedy nowszy wpis.
 - `bramka` — tylko przy szczeblu `kod` albo `lint`, gdy bramka jest już wdrożona: gdzie (np. `eslint.config.js
   no-restricted-syntax`). Dopisuje je ten, kto wdraża bramkę, nie compound. Do tego czasu lekcja trafia do indeksu i wycinków
@@ -216,8 +216,9 @@ Po zapisie pliku:
 1. `node .claude/scripts/wiedza/wiedza.mjs sprawdz <plik>` — kod 0 = pola poprawne. Kod 1: popraw pola wg `bledy`
    i sprawdź drugi raz; gdy dalej kod 1, usuń plik i podaj błędy w podsumowaniu (odmowa zapisu).
 2. Po każdym zapisanym solution: `node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz` — skrypt generuje indeks
-   z solutions (szczebel `regula` oraz `kod`/`lint` bez pola `bramka`). `zapisany: false` z `bledy` (koszyk „zawsze” albo
-   rozmiar indeksu) = indeks zostaje bez zmian; podaj błędy w podsumowaniu, porządkuje je `/dev-compound-refresh`.
+   z solutions (szczebel `regula` oraz `kod`/`lint` bez pola `bramka`). `zapisany: false` z `bledy` (koszyk „zawsze”) =
+   indeks zostaje bez zmian; podaj błędy w podsumowaniu. Niepuste `pominiete` = indeks zapisany, ale skrócony do limitu
+   znaków; podaj w podsumowaniu liczbę pominiętych. Jedno i drugie porządkuje `/dev-compound-refresh`.
    Indeksu nie edytujesz ręcznie.
 3. Szczebel `kod` albo `lint`: sprawdź grepem, czy mechanizm z pola `regula` już stoi w kodzie (poprawka często sama go
    wprowadza). Stoi → w podsumowaniu **Bramka wdrożona w `<plik:linia>`**, bez pytania do operatora; pola `bramka` nie
@@ -237,7 +238,7 @@ Plik: docs/solutions/[category]/[filename].md
 Aby uzyskać bogatszą dokumentację (cross-referencje, diagnostyka, strategia zapobiegania),
 uruchom /dev-compound --full w tej samej sesji, póki rozmowa o problemie jest w kontekście.
 
-Wiedza: szczebel [regula|kod|lint] — [indeks zapisany / bramka indeksu: błędy]
+Wiedza: szczebel [regula|kod|lint] — [indeks zapisany / indeks skrócony: N pominiętych / bramka indeksu: błędy]
 Propozycja bramki (kod, lint): [kod|lint] [klasa] — [reguła] ([szczebel_powod])
 Bramka wdrożona (zamiast propozycji, gdy mechanizm już stoi w kodzie): [kod|lint] [klasa] — [reguła], w [plik:linia]
 [Odmowa zapisu: błędy z wiedza.mjs sprawdz]
@@ -434,7 +435,7 @@ Wyniki zadań:
 
 Plik: docs/solutions/auth-issues/2026-03-24-supabase-rls-policy-bypass.md
 
-Wiedza: [szczebel — indeks zapisany / bramka indeksu; Propozycja bramki: kod|lint / Bramka wdrożona w plik:linia / Odmowa zapisu]
+Wiedza: [szczebel — indeks zapisany / indeks skrócony: N pominiętych / bramka indeksu; Propozycja bramki: kod|lint / Bramka wdrożona w plik:linia / Odmowa zapisu]
 
 Ta dokumentacja będzie wyszukiwalna jako referencja gdy podobne
 problemy pojawią się w przyszłości.

@@ -118,6 +118,53 @@ test('Stryker „No tests were executed” (nagrane wyjscie) = pominieta z powod
   }
 })
 
+/** @param {string} repo @param {string} tresc skrypt powloki zamiast Strykera */
+function podstaw(repo, tresc) {
+  const bin = join(repo, 'node_modules', '.bin', 'stryker')
+  writeFileSync(bin, `#!/bin/sh\n${tresc}\n`)
+  chmodSync(bin, 0o755)
+}
+
+// Dashboard, czesc C (30.12.2026): powod „There were failed tests in the initial test run” bez nazwy testu nie mowil, co naprawic.
+test('padniety pierwszy bieg: powod podaje nazwy testow, nie sama koncowke wyjscia', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('x', () => {})\n" })
+    const testy = Array.from({ length: 7 }, (_, i) => `\tsuma > przypadek ${i + 1}\n\t\texpected 1 to be 2\n\n- Expected\n+ Received\n    at src/suma.test.ts:${i}`)
+    writeFileSync(join(repo, 'node_modules', 'wyjscie.txt'), `12:00:00 (1) INFO DryRunExecutor Starting initial test run\n12:00:01 (1) ERROR DryRunExecutor One or more tests failed in the initial test run:\n${testy.slice(0, 2).join('\n')}\n\u001b[91m12:00:01 (1) ERROR Stryker\u001b[39m There were failed tests in the initial test run.\n`)
+    podstaw(repo, `cat "${join(repo, 'node_modules', 'wyjscie.txt')}"\nexit 1`)
+    const w = bramka(repo, baza)
+    assert.equal(w.status, 'blad')
+    assert.match(w.powod ?? '', /padly testy: suma > przypadek 1; suma > przypadek 2$/)
+    writeFileSync(join(repo, 'node_modules', 'wyjscie.txt'), `One or more tests failed in the initial test run:\r\n${testy.join('\r\n')}\r\n`)
+    assert.match(bramka(repo, baza).powod ?? '', /przypadek 5 i 2 innych$/)
+  } finally {
+    usun(repo)
+  }
+})
+
+// Dashboard, czesc C: 5 z 14 „przezytych” mutantow mialo testsCompleted 0, bo runner Strykera szukal testow po nazwie w starym formacie.
+test('mutant „Survived” bez uruchomionych testow swojej linii = blad z powodem, a prawdziwe trafienia zostaja na liscie', () => {
+  const { repo, baza } = projekt()
+  try {
+    zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('x', () => {})\n" })
+    const mutant = (/** @type {string} */ status, /** @type {number} */ linia, /** @type {number | undefined} */ testsCompleted, /** @type {string[]} */ ...coveredBy) => ({ mutatorName: 'BooleanLiteral', replacement: 'true', status, testsCompleted, coveredBy, location: { start: { line: linia } } })
+    const raport = (/** @type {object[]} */ mutants) => writeFileSync(join(repo, 'node_modules', 'raport.json'), JSON.stringify({ files: { 'src/suma.ts': { mutants } } }))
+    podstaw(repo, `mkdir -p "${join(repo, 'reports/mutation')}" && cp "${join(repo, 'node_modules', 'raport.json')}" "${join(repo, RAPORT)}"`)
+    // Linia 4: pobiegl test z poziomu pliku, a test z describe nie (proba na Strykerze 10.0.0 i Vitest 5.1.2).
+    raport([mutant('Survived', 2, 0), mutant('Survived', 3, 4, '1', '2'), mutant('Survived', 4, 1, '1', '2'), mutant('NoCoverage', 5, 0), mutant('Killed', 1, 1, '1', '2')])
+    const w = bramka(repo, baza)
+    assert.equal(w.status, 'blad')
+    assert.match(w.powod ?? '', /przy 2 z 4 przezytych mutantow nie pobiegly wszystkie testy tej linii \(np\. src\/suma\.ts:2\)/)
+    assert.deepEqual(w.trafienia.map((t) => t.linia), [3, 5])
+    raport([mutant('Survived', 3, 4), mutant('Survived', 4, undefined), mutant('NoCoverage', 5, undefined)])
+    const zdrowy = bramka(repo, baza)
+    assert.deepEqual([zdrowy.status, zdrowy.powod, zdrowy.trafienia.length], ['ok', undefined, 3])
+  } finally {
+    usun(repo)
+  }
+})
+
 // Tryb buildera (lista wdrozen 21.12, punkt 2): Stryker dla plikow jednej jednostki, zanim builder odda prace.
 
 test('zmianyPlikow: zostaja pliki z listy, ich testy i pliki produkcyjne testow z listy', () => {

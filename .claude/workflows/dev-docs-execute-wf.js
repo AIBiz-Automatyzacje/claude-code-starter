@@ -304,7 +304,8 @@ wiec test dopisany teraz jest wielokrotnie tanszy.
     Wynik (JSON): {stryker: {status, trafienia: [{plik, linia, regula, opis}], powod?}}.
     - status ok z trafieniami: kazde trafienie to zmiana kodu, ktorej nie zauwazyl zaden test (regula = rodzaj zmiany,
       opis = co wstawiono). Wzmacniasz istniejacy test albo dopisujesz przypadek, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
-    - status brak, pominieta albo blad: narzedzia nie instalujesz i nie naprawiasz, idziesz dalej.
+    - status blad z niepusta lista trafien: trafienia obslugujesz tak samo jak przy ok (przy pozostalych mutantach narzedzie zawiodlo), narzedzia nie naprawiasz.
+    - status brak, pominieta albo blad bez trafien: narzedzia nie instalujesz i nie naprawiasz, idziesz dalej.
 (3) Jedna runda. Po dopisaniu testow uruchamiasz testy jednostki i konczysz: komendy z punktu (2) nie powtarzasz, kodu
     produkcyjnego dla wyniku mutantow nie zmieniasz, asercji nie oslabiasz.
 W polu testyJednostki zwracasz: stryker (status z punktu 2 albo "nie-uruchomiono"), mutanty (liczba trafien), testyDopisane
@@ -398,7 +399,7 @@ function bezUkonczonych(jednostki, ukonczone) {
 // Fale budowania (analiza autopilota 2026-12, punkt 1): jednostki jednej fali buduja sie rownolegle, fale po kolei. Do 2026-12 planner
 // wybieral jeden tryb dla calej fazy i jedna jednostka zalezna ustawiala w kolejce wszystkie (95 z 99 faz wielojednostkowych).
 // Fale ukladane przez plannera poprawia JS: id spoza listy i powtorzone odpada, jednostka pominieta idzie sama na koncu,
-// a fala ze wspolnym plikiem albo z jednostka, ktora musi isc sama, dzieli sie w kolejnosci plannera.
+// a z fali ze wspolnym plikiem albo z jednostka, ktora musi isc sama, wychodza osobno tylko te jednostki.
 function sciezkaPliku(f) {
   return String(f == null ? '' : f).trim().replace(/^\.\//, '')
 }
@@ -406,10 +407,23 @@ function sciezkaPliku(f) {
 function musiSama(iu) {
   return (Array.isArray(iu.pliki) ? iu.pliki : []).map(sciezkaPliku).some((f) => /(^|\/)migrations\//.test(f) || /(^|\/)package\.json$/.test(f))
 }
-function koliduja(a, b) {
-  if (musiSama(a) || musiSama(b)) return true
+function wspolnyPlik(a, b) {
   const pliki = new Set((Array.isArray(a.pliki) ? a.pliki : []).map(sciezkaPliku).filter(Boolean))
   return (Array.isArray(b.pliki) ? b.pliki : []).map(sciezkaPliku).some((f) => pliki.has(f))
+}
+// Do 30.12.2026 fala dzielila sie w miejscu kolizji, wiec IU-2 z package.json w fali IU-1 + IU-2 + IU-3 ustawiala w kolejce takze IU-1 i IU-3
+// (dashboard, czesc C). Jednostka samotna idzie pierwsza: reszta fali moze korzystac z jej tabeli albo paczki. Wspolny plik: kolejnosc z planu.
+function podzielFale(fala) {
+  const czesci = []
+  let zostaly = fala
+  while (zostaly.length) {
+    const wolne = zostaly.filter((iu, i) => !zostaly.slice(0, i).some((wczesniejsza) => wspolnyPlik(wczesniejsza, iu)))
+    const samotna = wolne.find(musiSama)
+    const teraz = samotna ? [samotna] : wolne
+    czesci.push(teraz)
+    zostaly = zostaly.filter((iu) => !teraz.includes(iu))
+  }
+  return czesci
 }
 function faleBudowania(plan) {
   const jednostki = Array.isArray(plan.iu) ? plan.iu : []
@@ -429,19 +443,7 @@ function faleBudowania(plan) {
   for (const iu of jednostki) {
     if (!ustawione.has(kluczIu(iu.id))) fale.push([iu])
   }
-  const rozdzielone = []
-  for (const fala of fale) {
-    let biezaca = []
-    for (const iu of fala) {
-      if (biezaca.some((inna) => koliduja(inna, iu))) {
-        rozdzielone.push(biezaca)
-        biezaca = []
-      }
-      biezaca.push(iu)
-    }
-    rozdzielone.push(biezaca)
-  }
-  return rozdzielone
+  return fale.flatMap(podzielFale)
 }
 
 // Builder w fali z innymi dostaje ich liste: w jednym katalogu roboczym widzi w typechecku i testach prace w toku sasiadow,
@@ -741,6 +743,8 @@ ${ukonczone.length ? `   Jednostki zapisane commitem w poprzednim, przerwanym po
    w kolejnosci z planu: dwa buildery piszace jeden plik naraz nadpisuja sobie zmiany.
    W polu pliki kazdej jednostki wpisz sciezki z jej pola Pliki (tworzone, zmieniane i usuwane): orkiestrator rozdziela
    po nich fale ze wspolnym plikiem.
+   „Sam w swojej fali” dotyczy tylko tej jednostki: pozostale jednostki, ktore od siebie nie zaleza, stoja razem w jednej fali.
+   Przyklad: IU-2 dodaje biblioteke, IU-1 i IU-3 sa niezalezne = [["IU-2"], ["IU-1", "IU-3"]], a nie [["IU-1"], ["IU-2"], ["IU-3"]].
 5. Dla kazdego IU zbuduj KOMPLETNY prompt builderowi:
    - caly blok IU doslownie (Cel, Wymagania, Pliki, Podejscie, Teksty (verbatim), Znika z obecnej wersji, Wzorce, Scenariusze testowe, Weryfikacja)
    - DOMKNIJ ODWOLANIA DO DECYZJI. Builder pracuje w OSOBNYM kontekscie i nie widzi planu: odwolanie

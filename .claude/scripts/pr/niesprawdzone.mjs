@@ -3,7 +3,7 @@
 // `Sprawdzono: <co uruchomiono i z jakim wynikiem>` albo `Sprawdzono: nie (<powod>)` (coding-rules, „Zakres zmian i bramki”).
 // Skrypt wypisuje commity galezi ze zmiana kodu, ktore tej linii nie maja albo maja „nie” — /dev-pr wpisuje je do opisu PR
 // i raportu, zeby operator wiedzial, ktorego kodu nic nie sprawdzilo, zanim go scali.
-// Kod = plik poza wykluczeniami rozmiaru PR bez bota (docs/, .claude/, lockfile), poza pnpm-lock.yaml i *.md. Merge'e pomijane.
+// Kod = plik poza wykluczeniami rozmiaru PR bez bota (dokumenty w docs/, .claude/, lockfile), poza pnpm-lock.yaml i *.md. Merge'e pomijane.
 //
 // Uzycie (z katalogu projektu albo z --projekt <katalog>):
 //   niesprawdzone.mjs [--baza <ref>] [--czubek <ref>]   baza domyslnie najblizszy merge-base czubka z origin/main, main (albo master), czubek HEAD

@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { bezCr, zUkosnikami } from '../system/platforma.mjs'
 import { pozycjaBajtuSterujacego } from '../wiedza/walidacja.mjs'
 
-import { kontraktBota, ostrzezeniaSynca } from '../pr/kontrakt-bota.mjs'
+import { kontraktBota, ostrzezeniaSynca, ostrzezenieKoduWDocs, plikiDocs } from '../pr/kontrakt-bota.mjs'
 import { PLIK_USTAWIEN, trybRecenzji } from '../pr/tryb-recenzji.mjs'
 
 /** @typedef {{ element: string, stan: 'OK' | 'UWAGA' | 'nie dotyczy', szczegol: string, instalacja: string }} Wiersz */
@@ -186,6 +186,8 @@ export function konfiguracjaCodeRabbit(projekt) {
   // Ostrzezenia o bazie PR (inny temat) tu nie przenosimy.
   const synca = ostrzezeniaSynca(readFileSync(plik, 'utf8'))
   if (synca.length) return { element, stan: 'UWAGA', szczegol: synca.join('; '), instalacja: 'dopisz "chore(szablon)" do ignore_title_keywords albo /coderabbit-setup' }
+  const kod = ostrzezenieKoduWDocs(readFileSync(plik, 'utf8'), plikiDocs(projekt))
+  if (kod.length) return { element, stan: 'UWAGA', szczegol: kod.join('; '), instalacja: 'zamien wiersz "!docs/**" w .coderabbit.yaml albo /coderabbit-setup' }
   return { element, stan: 'OK', szczegol: '.coderabbit.yaml zgodny z kontraktem /dev-pr', instalacja: '—' }
 }
 

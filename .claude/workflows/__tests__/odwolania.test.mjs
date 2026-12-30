@@ -265,3 +265,15 @@ test('skills: agentow: podlozony skill bez katalogu jest zglaszany, skill plugin
 test('skills: agentow: repo szablonu nie ma martwych skilli', () => {
   assert.deepEqual(naruszeniaSkilliAgentow(REPO), [])
 })
+
+// Dashboard, czesc C (30.12.2026): `timeout 570 node …` w /dev-pr padlo 3 z 3 razy na macOS, bo tego programu tam nie ma. Limit daje
+// parametr timeout narzedzia Bash albo sam skrypt.
+const PROGRAM_TIMEOUT = /(?:^|[`&;|]|\$\(|\$ )\s*(g?timeout (?:-\S+ (?:\S+ )?)*\d+[smh]? [a-z./][^\n`]*)/gm
+
+test('workflowy, agenci i skille nie kaza uruchamiac programu `timeout`, ktorego nie ma na macOS', () => {
+  assert.deepEqual(trafienia('Uruchom `timeout 570 node x.mjs`.\ntimeout 60 agent-browser get\na && timeout -k 5 10m pnpm test', PROGRAM_TIMEOUT), ['timeout 570 node x.mjs', 'timeout 60 agent-browser get', 'timeout -k 5 10m pnpm test'])
+  assert.deepEqual(trafienia('zwyklym Bash (timeout 120s wystarczy), parametr timeout 600000 (start)', PROGRAM_TIMEOUT), [])
+  const { workflowy, agenci, skille } = zrodla(REPO)
+  const zle = [...workflowy, ...agenci, ...skille].flatMap((p) => trafienia(readFileSync(p, 'utf8'), PROGRAM_TIMEOUT).map((k) => `${relative(REPO, p)}: ${k}`))
+  assert.deepEqual(zle, [])
+})

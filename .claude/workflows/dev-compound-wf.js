@@ -30,8 +30,8 @@ const COMPOUND_RESULT = {
     odmowa: { type: ['string', 'null'], description: 'bledy z `wiedza.mjs sprawdz`, gdy solution nie przeszedl walidacji i zostal usuniety; inaczej null' },
     indeks: {
       type: 'string',
-      enum: ['zapisany', 'bramka', 'bez zmian'],
-      description: 'wynik `wiedza.mjs indeks --zapisz`: zapisany / bramka (zapisany=false, plik indeksu bez zmian) / bez zmian (brak solution)',
+      enum: ['zapisany', 'skrocony', 'bramka', 'bez zmian'],
+      description: 'wynik `wiedza.mjs indeks --zapisz`: zapisany / skrocony (zapisany=true, pominiete niepuste) / bramka (zapisany=false, plik indeksu bez zmian) / bez zmian (brak solution)',
     },
     slownik: {
       type: 'string',
@@ -110,8 +110,8 @@ Kroki (compact, sekcja "Tryb Compact" skilla):
    drugi raz. Gdy dalej kod 1 — usun plik (solution bez poprawnych pol wiedzy nie zostaje w bazie), zwroc plik=null,
    wiedza=null i bledy w odmowa.
 6. Indeks po kazdym zapisanym solution: \`node .claude/scripts/wiedza/wiedza.mjs indeks --zapisz\` — skrypt generuje docs/learned-patterns.md
-   z solutions (szczebel regula oraz kod/lint bez pola bramka — do wdrozenia bramki lekcja dziala jak regula). \`zapisany: true\` -> indeks=zapisany;
-   \`zapisany: false\` (bramka koszyka "zawsze" albo rozmiaru) -> indeks=bramka, indeksu nie edytujesz recznie. Brak solution -> indeks="bez zmian".
+   z solutions (szczebel regula oraz kod/lint bez pola bramka — do wdrozenia bramki lekcja dziala jak regula). \`zapisany: true\` -> indeks=zapisany,
+   a przy niepustym \`pominiete\` -> indeks=skrocony; \`zapisany: false\` (bramka koszyka "zawsze") -> indeks=bramka, indeksu nie edytujesz recznie. Brak solution -> indeks="bez zmian".
    Szczebel kod albo lint jest tez propozycja bramki dla operatora. Pola bramka nie ustawiasz: dopisuje je wdrozenie bramki.
 6a. ${MECHANIZM_W_KODZIE}
 7. Slownik domenowy (sekcja skilla o docs/CONCEPTS.md): jesli w materiale pojawil sie/uscisnil termin domenowy o znaczeniu
@@ -146,4 +146,5 @@ const wdrozone = bramkiWdrozone(wpisy)
 if (wdrozone.length) log(`compound: mechanizm z reguly juz w kodzie — ${wdrozone.map((b) => b.mechanizm).join(', ')} (bez propozycji bramki)`)
 if (wynik.odmowa) log(`compound: odmowa zapisu solution — ${wynik.odmowa}`)
 if (wynik.indeks === 'bramka') log('compound: bramka indeksu docs/learned-patterns.md — indeks bez zmian, porzadkuje dev-compound-refresh')
+if (wynik.indeks === 'skrocony') log('compound: indeks docs/learned-patterns.md zapisany, ale skrocony do limitu — porzadkuje dev-compound-refresh')
 return { ...wynik, propozycjeBramek: bramki, bramkiWdrozone: wdrozone }

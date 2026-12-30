@@ -3,8 +3,9 @@
 // ktorej scribe nie uruchomi), budzet pliku z tabeli plikow i problemy zapisu, ktorych parser nie przeczytal jednoznacznie.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 
+import { pakietPliku } from '../bramki/pakiety.mjs'
 import { akcja, sprawdzBudzet } from './budzet-pliku.mjs'
 import { sprawdzCzesci } from './czesci-pr.mjs'
 import { uwagiImporterow } from './importerzy.mjs'
@@ -28,6 +29,7 @@ export const BUILDERZY = ['feature-builder-ui', 'feature-builder-data', 'feature
 const DELEGACI = [...BUILDERZY, 'feature-builder-ui-figma', 'feature-builder-fullstack-figma']
 const POLA_FRONTMATTERA = ['design_md', 'figma_spec', 'figma_screens', 'operator_prep']
 const PLIK_TESTU = /(?:\.(?:test|spec)\.[cm]?[jt]sx?$|__tests__\/)/
+const PLIK_JS = /\.[cm]?[jt]sx?$/
 const { katalogSeedow, katalogRunnerow, plikFlow } = PROFIL.e2e
 const SEED = new RegExp(`^${doWzorca(katalogSeedow)}\\/[\\w.-]+-seed\\.sql$`)
 // Runner E2E (`<katalog runnerow>/<x>.sh`) w backtickach — scribe uruchomilby go bez srodowiska e2e.
@@ -158,18 +160,31 @@ export function uwagiBrakuWlasnosci(jednostki) {
 
 /**
  * Punkt 5: test [Własność] builder pisze na fast-check. Builder nie dodaje zaleznosci spoza planu, wiec przy projekcie bez fast-check
- * w package.json jednostka z [Własność] ma wiersz package.json w polu Pliki (instalacja w Podejściu).
+ * w package.json jednostka z [Własność] ma wiersz package.json w polu Pliki (instalacja w Podejściu). Paczki szukamy w package.json od katalogu
+ * pliku do korzenia: dashboard ma ją tylko w frontend/package.json, a plan dostawał sztuczny wiersz. Jednostka bez plików JS/TS (np. backend
+ * w Pythonie) pisze test własności inną biblioteką, więc fast-check jej nie dotyczy.
  * @param {Jednostka[]} jednostki @param {string} projekt
  * @returns {string | null}
  */
 export function bladBrakuFastCheck(jednostki, projekt) {
   const zWlasnoscia = jednostki.filter((iu) => iu.scenariusze.some((s) => s.typ === 'Własność'))
-  if (!zWlasnoscia.length) return null
-  const pkg = join(projekt, 'package.json')
-  if (existsSync(pkg) && /"fast-check"\s*:/.test(readFileSync(pkg, 'utf8'))) return null
   if (zWlasnoscia.some((iu) => iu.pliki.some((p) => /(^|\/)package\.json$/.test(p.sciezka)))) return null
-  return `plan ma scenariusze [Własność] (${zWlasnoscia.map((iu) => iu.id).join(', ')}), a projekt nie ma fast-check w package.json —`
-    + ` dodaj wiersz package.json (Modyfikuj) w polu Pliki ${zWlasnoscia[0].id} i instalację fast-check jako devDependency w Podejściu`
+  const bez = zWlasnoscia.flatMap((iu) => {
+    const kod = iu.pliki.map((p) => p.sciezka).filter((p) => PLIK_JS.test(p))
+    return kod.length && !kod.some((p) => maFastCheck(projekt, p)) ? [{ iu, pakiet: posix.join(pakietPliku(projekt, kod[0]), 'package.json') }] : []
+  })
+  if (!bez.length) return null
+  return `plan ma scenariusze [Własność] (${bez.map((b) => b.iu.id).join(', ')}), a projekt nie ma fast-check w ${bez[0].pakiet} —`
+    + ` dodaj wiersz ${bez[0].pakiet} (Modyfikuj) w polu Pliki ${bez[0].iu.id} i instalację fast-check jako devDependency w Podejściu`
+}
+
+/** @param {string} projekt @param {string} plik wzgledem projektu @returns {boolean} */
+function maFastCheck(projekt, plik) {
+  for (let katalog = posix.dirname(plik); ; katalog = posix.dirname(katalog)) {
+    const pkg = join(projekt, katalog, 'package.json')
+    if (existsSync(pkg) && /"fast-check"\s*:/.test(readFileSync(pkg, 'utf8'))) return true
+    if (katalog === '.' || katalog === '/') return false
+  }
 }
 
 /** @param {Plan} plan @param {Jednostka[]} jednostki @param {Wynik} w */

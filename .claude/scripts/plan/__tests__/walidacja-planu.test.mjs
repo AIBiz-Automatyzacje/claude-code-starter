@@ -788,6 +788,16 @@ test('punkt 5: [Własność] bez fast-check w projekcie i bez package.json w pol
     assert.equal(bladBrakuFastCheck([jednostka('IU-2', 'x', ['Własność'], ['package.json', 'src/a.test.ts'])], korzen), null)
     writeFileSync(join(korzen, 'package.json'), '{ "devDependencies": { "fast-check": "4.3.0" } }\n')
     assert.equal(bladBrakuFastCheck([iu], korzen), null)
+    // Pakiet w podkatalogu (dashboard: frontend/ obok backendu w Pythonie): liczy sie package.json od pliku do korzenia.
+    rmSync(join(korzen, 'package.json'))
+    mkdirSync(join(korzen, 'frontend'))
+    writeFileSync(join(korzen, 'frontend/package.json'), '{ "devDependencies": {} }\n')
+    const wFrontendzie = jednostka('IU-3', 'x', ['Własność'], ['frontend/src/kwoty.ts', 'frontend/src/kwoty.test.ts'])
+    assert.match(bladBrakuFastCheck([wFrontendzie], korzen) ?? '', /\(IU-3\), a projekt nie ma fast-check w frontend\/package\.json — dodaj wiersz frontend\/package\.json \(Modyfikuj\) w polu Pliki IU-3/)
+    writeFileSync(join(korzen, 'frontend/package.json'), '{ "devDependencies": { "fast-check": "4.3.0" } }\n')
+    assert.equal(bladBrakuFastCheck([wFrontendzie], korzen), null)
+    assert.match(bladBrakuFastCheck([iu, wFrontendzie], korzen) ?? '', /\(IU-2\)/, 'paczka z frontendu nie obsluguje kodu w korzeniu')
+    assert.equal(bladBrakuFastCheck([jednostka('IU-4', 'x', ['Własność'], ['backend/kwoty.py', 'tests/test_kwoty.py'])], korzen), null, 'Python ma wlasna biblioteke')
   } finally {
     rmSync(korzen, { recursive: true, force: true })
   }

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 
 import { zakresy } from './diff.mjs'
 import { bladNarzedzia, uruchom } from './uruchom.mjs'
@@ -35,9 +36,14 @@ const STATUSY_PRZEZYTE = new Set(['Survived', 'NoCoverage'])
 // Runner Strykera nie wykonal zadnego testu: testy fazy biegna innym runnerem (vibersi faza 1: `node --test` dla .mjs, Stryker
 // na vitest). Nic do mutowania nie jest awaria narzedzia — bramka nie dotyczy fazy (P19).
 const BRAK_TESTOW = /No tests were executed/
+// Lista padlych testow pierwszego biegu (DryRunExecutor): `\t<nazwa testu>`, pod nia `\t\t<komunikat>`. Koncowka wyjscia mowi tylko
+// „There were failed tests in the initial test run”, wiec bez nazwy nie wiadomo, co naprawic (dashboard, czesc C).
+// Komunikat bywa wielowierszowy (roznica wartosci, zrzut ekranu w tekscie), wiec lista konczy sie dopiero na nastepnym wpisie logu: `12:00:00 (pid) `.
+const PADLE_TESTY = /One or more tests failed in the initial test run:\n([\s\S]*?)(?=\n\d\d:\d\d:\d\d \(\d+\) |$)/
+const PADLYCH_W_POWODZIE = 5
 
 /** @typedef {import('./uruchom.mjs').WynikBramki} WynikBramki */
-/** @typedef {{ mutatorName: string, replacement?: string, status: string, location: { start: { line: number } } }} Mutant */
+/** @typedef {{ mutatorName: string, replacement?: string, status: string, testsCompleted?: number, coveredBy?: string[], location: { start: { line: number } } }} Mutant */
 /** @typedef {{ files: Record<string, { mutants: Mutant[] }> }} RaportStrykera */
 
 /**
@@ -184,6 +190,20 @@ function poZabiciu(projekt, wynik) {
   }
 }
 
+/** @param {string} wyjscie @returns {string[]} nazwy testow, ktore padly w pierwszym biegu Strykera */
+function padleTesty(wyjscie) {
+  const lista = PADLE_TESTY.exec(stripVTControlCharacters(wyjscie).replaceAll('\r', ''))?.[1] ?? ''
+  return [...lista.matchAll(/^\t(\S.*)\n\t\t/gm)].map((m) => m[1].trim())
+}
+
+/**
+ * Mutant „przezyl”, choc nie pobiegly przy nim wszystkie testy, ktore dochodza do tej linii (coveredBy): Stryker 10.0 z Vitest 5 szukal testow
+ * z describe po zlej nazwie, wiec dobre testy wygladaly na slabe (dashboard, czesc C: 5 z 14). Zdrowy Stryker uruchamia przy przezytym mutancie
+ * wszystkie. NoCoverage to co innego, tam zaden test nie dochodzi do linii.
+ * @param {Mutant} m @returns {boolean}
+ */
+const bezBiegu = (m) => m.status === 'Survived' && m.testsCompleted !== undefined && m.testsCompleted < Math.max(1, m.coveredBy?.length ?? 0)
+
 /**
  * @param {string} projekt
  * @param {{ bin: string, konfiguracja: string | null }} narzedzie
@@ -202,16 +222,24 @@ export function bramkaStryker(projekt, narzedzie, zmiany, o = {}) {
   if (p.kod !== 0 && BRAK_TESTOW.test(`${p.stdout}\n${p.stderr}`)) {
     return { status: 'pominieta', sekundy: p.sekundy, trafienia: [], powod: 'runner Strykera nie wykonal testow fazy (No tests were executed) — testy fazy biegna innym runnerem niz ten z konfiguracji Strykera' }
   }
+  const padle = p.kod === 0 ? [] : padleTesty(`${p.stdout}\n${p.stderr}`)
+  if (padle.length) {
+    const reszta = padle.length > PADLYCH_W_POWODZIE ? ` i ${padle.length - PADLYCH_W_POWODZIE} innych` : ''
+    return { status: 'blad', sekundy: p.sekundy, trafienia: [], powod: `Stryker: w pierwszym biegu, jeszcze bez zmian w kodzie, padly testy: ${padle.slice(0, PADLYCH_W_POWODZIE).join('; ')}${reszta}` }
+  }
   if (p.kod !== 0 || !existsSync(raport)) return bladNarzedzia(p, 'Stryker')
   /** @type {RaportStrykera} */
   const dane = JSON.parse(readFileSync(raport, 'utf8'))
   rmSync(raport)
-  const trafienia = Object.entries(dane.files).flatMap(([plik, { mutants }]) =>
-    mutants
-      .filter((m) => STATUSY_PRZEZYTE.has(m.status))
-      .map((m) => ({ plik, linia: m.location.start.line, regula: `stryker/${m.mutatorName}`, opis: `${m.status}: ${m.replacement ?? ''}` })),
-  )
-  return { status: 'ok', sekundy: p.sekundy, trafienia }
+  const przezyte = Object.entries(dane.files).flatMap(([plik, { mutants }]) => mutants.filter((m) => STATUSY_PRZEZYTE.has(m.status)).map((m) => ({ plik, m })))
+  const niesprawdzone = przezyte.filter(({ m }) => bezBiegu(m))
+  const trafienia = przezyte.filter(({ m }) => !bezBiegu(m))
+    .map(({ plik, m }) => ({ plik, linia: m.location.start.line, regula: `stryker/${m.mutatorName}`, opis: `${m.status}: ${m.replacement ?? ''}` }))
+  if (!niesprawdzone.length) return { status: 'ok', sekundy: p.sekundy, trafienia }
+  return {
+    status: 'blad', sekundy: p.sekundy, trafienia,
+    powod: `Stryker: przy ${niesprawdzone.length} z ${przezyte.length} przezytych mutantow nie pobiegly wszystkie testy tej linii (np. ${niesprawdzone[0].plik}:${niesprawdzone[0].m.location.start.line}) — runner Strykera nie pasuje do wersji runnera testow; zaktualizuj wszystkie paczki @stryker-mutator do najnowszej wersji`,
+  }
 }
 
 /**

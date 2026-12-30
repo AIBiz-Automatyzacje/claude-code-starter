@@ -44,7 +44,15 @@ reviews:
   # Filtry wspólne. STACK: dołącz dodatkowe wykluczenia z reference/stack-blocks.md.
   path_filters:
     - "!node_modules/**"
-    - "!docs/**"
+    # Tylko dokumenty i dane: skrypt w docs/ (np. narzędzia serwera w docs/setup/) bot recenzuje jak każdy kod.
+    - "!docs/**/*.md"
+    - "!docs/**/*.mdx"
+    - "!docs/**/*.txt"
+    - "!docs/**/*.json"
+    - "!docs/**/*.jsonl"
+    - "!docs/**/*.csv"
+    - "!docs/**/*.html"
+    - "!docs/**/*.svg"
     - "!.claude/**"
     # CLAUDE.md bot czyta jako wytyczne (code_guidelines), ale go nie recenzuje: jedna edycja wracala 4 turami (dashboard PR #110).
     - "!**/CLAUDE.md"

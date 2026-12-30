@@ -61,17 +61,25 @@ test('generujIndeks: koszyk „zawsze” ponad limit = blad bramki z lista pliko
   assert.match(zaDuzo.bledy[0], new RegExp(`koszyk "zawsze": ${MAKS_ZAWSZE + 1} wpisow, limit ${MAKS_ZAWSZE}.*z/extra\\.md`))
 })
 
-test('generujIndeks: indeks ponad limit znakow = blad bramki rozmiaru', () => {
+// Dashboard 30.12.2026: 145 wpisow, 59 tys. zn — bramka wstrzymywala zapis, wiec spis stal bez zmian, a nowe lekcje do niego nie trafialy.
+test('generujIndeks: ponad limit znakow zostaja najwazniejsze reguly, a indeks mowi, ile i skad wziac reszte', () => {
   const dlugie = Array.from({ length: Math.ceil(MAKS_INDEKS_ZN / 250) }, (_, i) => wpis(`docs/solutions/a/${i}.md`, { regula: `${'Dluga regula numer '.repeat(15)}${i}.` }))
-  const w = generujIndeks(dlugie)
-  assert.ok(w.zn > MAKS_INDEKS_ZN)
-  assert.match(w.bledy.join('\n'), new RegExp(`indeks: ${w.zn} zn, limit ${MAKS_INDEKS_ZN}`))
+  const w = generujIndeks([...dlugie, wpis('docs/solutions/a/wazna.md', { waga: 'wysoka' }), wpis('docs/solutions/a/drobna.md', { waga: 'niska' })])
+  assert.deepEqual(w.bledy, [])
+  assert.ok(w.zn <= MAKS_INDEKS_ZN && w.zn > MAKS_INDEKS_ZN - 500, `zn: ${w.zn}`)
+  assert.equal(w.wpisy + w.pominiete.length, dlugie.length + 2)
+  assert.equal(w.tresc.split('\n').filter((l) => l.startsWith('| sciezka-bledu')).length, w.wpisy)
+  assert.match(w.tresc, /solutions\/a\/wazna\.md/)
+  assert.ok(w.pominiete.includes('docs/solutions/a/drobna.md'))
+  assert.match(w.tresc, new RegExp(`${w.pominiete.length} z ${dlugie.length + 2} regul \\(najnizszy priorytet\\) jest tylko w docs/solutions/.*wycinek --pliki`))
 })
 
 test('generujIndeks: 75 regul po ~400 zn (projekt rozwijany latami) miesci sie w limicie indeksu', () => {
   const regula = `${'Regula projektu o typowej dlugosci. '.repeat(10)}`.trim()
   const w = generujIndeks(Array.from({ length: 75 }, (_, i) => wpis(`docs/solutions/a/${i}.md`, { regula: `${regula} Numer ${i}.` })))
   assert.equal(w.wpisy, 75)
+  assert.deepEqual(w.pominiete, [])
+  assert.doesNotMatch(w.tresc, /skrocony/)
   assert.deepEqual(w.bledy, [])
 })
 
