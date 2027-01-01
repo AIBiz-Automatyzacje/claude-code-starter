@@ -72,10 +72,10 @@ const r = new Function(`${wytnij(review, 'function podsumujFindingi(', '\n}\n')}
 /** @param {string} severity @param {string} typ @returns {Finding} */
 const f = (severity, typ) => ({ severity, typ, plik: `src/${typ.toLowerCase()}.ts:10`, opis: `opis ${typ}` })
 
-test('review: DECYZJA jest osobnym typem w obu schematach findingow', () => {
+test('review: DECYZJA jest osobnym typem w schemacie findingow recenzenta', () => {
   const enumy = review.match(/enum: \['KOD', 'TEST', 'E2E', 'OPERATOR'(, 'DECYZJA')?\]/g) || []
-  assert.equal(enumy.length, 2, 'schemat reviewera i schemat wyniku review')
-  assert.ok(enumy.every((e) => e.includes("'DECYZJA'")), 'oba enumy maja DECYZJA')
+  assert.equal(enumy.length, 1, 'jeden schemat: scribe listy findingow nie oddaje')
+  assert.ok(enumy[0].includes("'DECYZJA'"))
 })
 
 test('review: reviewer oznacza naprawe poza planem typem DECYZJA, a OPERATOR zostaje dla weryfikacji bez czlowieka', () => {

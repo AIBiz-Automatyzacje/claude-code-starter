@@ -590,6 +590,7 @@ const FIX_RESULT = {
     // Punkt 6 listy testow: numery `nr` findingow z listy fixa, ktorych przebieg nie zamknal — JS liczy z nich naprawione per os reviewera.
     // Poza required: wyniki sprzed punktu 6 i tura poprawkowa (jej lista nie ma numerow).
     zostaly: { type: 'array', items: { type: 'integer' }, description: 'nr findingow z listy, ktore zostaja otwarte: P1 nierozwiazane, P2 do known-issues, OPERATOR; zamkniete jako nieaktualne i przeniesione na reczne nie wchodza' },
+    zamknieteBezZmiany: { type: 'array', items: { type: 'integer' }, description: 'nr findingow zamknietych bez zmiany kodu: nieaktualne albo przeniesione na reczne; kontrola nie wymaga dla nich testu' },
     // Ta sama przyczyna w innych miejscach: bot PR zglaszal w kolejnych plikach i czesciach klase, ktora review raz juz znalazlo.
     // Poza required: starsze wyniki i tura poprawkowa (naprawia pozycje kontroli, nie findingi).
     blizniaki: {
@@ -684,7 +685,7 @@ const VALIDATION_RESULT = {
     bledy: { type: 'array', items: { type: 'string' } },
     stanZapisany: POLE_STANU,
   },
-  required: ['wynik', 'stanZapisany'],
+  required: ['typecheck', 'lint', 'testy', 'build', 'wynik', 'stanZapisany'],
 }
 
 // ── Prompty leaf-agentow ──────────────────────────────────────────────────
@@ -984,7 +985,7 @@ ${JSON.stringify((otwarteFindingi || []).map((f, i) => ({ nr: i + 1, ...f })), n
 
 Kazdy finding ma numer \`nr\`. W polu zostaly[] wyniku podajesz numery findingow, ktore po tym przebiegu zostaja otwarte: P1 nierozwiazane,
 P2 przeniesione do known-issues i pozycje wpisane do nienaprawione[] z prefiksem OPERATOR. Finding naprawiony, zamkniety jako nieaktualny
-albo przeniesiony na reczne poleceniem e2e.mjs manual nie trafia do zostaly[]. Z tej listy orkiestrator liczy, ile uwag kazdej osi review naprawiono.
+albo przeniesiony na reczne poleceniem e2e.mjs manual nie trafia do zostaly[]; numery dwoch ostatnich (bez zmiany kodu) podajesz w zamknieteBezZmiany[]. Z listy zostaly[] orkiestrator liczy, ile uwag kazdej osi review naprawiono.
 
 FINDINGI Z PREFIKSEM "[z przerwanego review tej fazy — potwierdz, czy nadal aktualny]": to findingi
 z POPRZEDNIEGO podejscia do tej fazy, ktore zatrzymalo sie na awarii srodowiska (nie na jakosci kodu).
@@ -1176,12 +1177,13 @@ const WYNIK_K6 = {
         type: 'object',
         additionalProperties: false,
         properties: {
+          nr: { type: 'integer', description: 'nr findingu z listy K-6, przepisany bez zmian' },
           finding: { type: 'string', description: 'plik:linia findingu P1 albo P2' },
           waga: { type: 'string', enum: ['P1', 'P2'], description: 'waga findingu z listy K-6' },
           test: { type: ['string', 'null'], description: 'plik testu dodanego przez fix dla tego findingu; null = fix nie dodal testu' },
           czerwonyPrzedPoprawka: { type: 'boolean', description: 'true = test pada na rodzicu najstarszego commita fixa' },
         },
-        required: ['finding', 'waga', 'test', 'czerwonyPrzedPoprawka'],
+        required: ['nr', 'finding', 'waga', 'test', 'czerwonyPrzedPoprawka'],
       },
     },
   },
@@ -1234,13 +1236,29 @@ function plikiPozycji(pozycje) {
   return [...new Set(sciezki.filter((s) => /^[^\s'"`\\?]+$/.test(s) && !/[\p{Cc}]/u.test(s) && !s.startsWith('-')))]
 }
 
+// Naprawy, ktore musza miec test czerwony przed poprawka, z numerem `nr` z listy fixa. Bez zmiany w kodzie nie ma czego testowac, wiec
+// wypadaja findingi zostawione otwarte (operator, P2 do known-issues) i zamkniete bez zmiany (nieaktualne, przeniesione na reczne).
+function naprawyZTestem(findingi, fix) {
+  const bezZmiany = new Set([...(fix.zostaly || []), ...(fix.zamknieteBezZmiany || [])])
+  const wymienia = (tekst, plik) => {
+    const i = tekst.indexOf(plik)
+    return i >= 0 && !/\d/.test(tekst[i + plik.length] || '') // `a.ts:1` to nie `a.ts:14`
+  }
+  const nienaprawione = (fix.nienaprawione || []).map(String)
+  return (findingi || []).map((f, i) => ({ nr: i + 1, ...f }))
+    .filter((f) => wymagaTestuPrzedPoprawka(f) && !bezZmiany.has(f.nr) && !nienaprawione.some((x) => wymienia(x, f.plik)))
+}
+
 // Pozycje do tury poprawkowej z wyniku fix:kontrola: pozycje list K-1…K-7 i bramek ze zrodlem. K-6 liczy JS z testow P1:
 // test brakujacy albo zielony na kodzie sprzed poprawki nie odtwarza defektu (zastepuje dawny verify-fix).
-function pozycjeKontroliFixa(kontrola) {
-  const listy = (kontrola && kontrola.listy) || {}
+// `naprawy` (naprawyZTestem) rozliczamy po numerze: naprawa, o ktorej kontrola nic nie napisala, to pozycja, bo pusta lista znaczyla dotad
+// „wszystko w porzadku” (ocena zewnetrzna 1.01.2027, A4), a wpis o findingu bez naprawy odpada. Kontrola null = brak danych, faza idzie dalej.
+function pozycjeKontroliFixa(kontrola, naprawy = null) {
+  if (!kontrola) return []
+  const listy = kontrola.listy || {}
   const zList = Object.keys(listy).sort().flatMap((id) => {
     if (id !== 'K-6') return (listy[id].pozycje || []).map((p) => ({ zrodlo: id, plik: p.plik, opis: p.opis }))
-    return (listy[id].testy || []).filter((t) => t.czerwonyPrzedPoprawka !== true).map((t) => {
+    return (listy[id].testy || []).filter((t) => t.czerwonyPrzedPoprawka !== true && (!naprawy || naprawy.some((f) => f.nr === t.nr))).map((t) => {
       const waga = t.waga === 'P2' ? 'P2' : 'P1'
       return {
         zrodlo: 'K-6',
@@ -1251,8 +1269,14 @@ function pozycjeKontroliFixa(kontrola) {
       }
     })
   })
-  const zBramek = ((kontrola && kontrola.bramki && kontrola.bramki.pozycje) || []).map((p) => ({ zrodlo: 'bramki', plik: p.plik, opis: p.opis }))
-  return [...zList, ...zBramek]
+  const opisane = new Set(((listy['K-6'] && listy['K-6'].testy) || []).map((t) => t.nr))
+  const bezWyniku = (naprawy || []).filter((f) => !opisane.has(f.nr)).map((f) => ({
+    zrodlo: 'K-6',
+    plik: f.plik,
+    opis: `naprawa ${f.severity} bez wyniku kontroli testu — wskaz albo dopisz test, ktory pada na kodzie sprzed poprawki; gdy testu nie da sie napisac, wpisz powod do nienaprawione`,
+  }))
+  const zBramek = ((kontrola.bramki && kontrola.bramki.pozycje) || []).map((p) => ({ zrodlo: 'bramki', plik: p.plik, opis: p.opis }))
+  return [...zList, ...bezWyniku, ...zBramek]
 }
 
 // Lista wdrozen 2026-12-21 (kontrola naprawy): z 424 pozycji kontroli fixa 227 to K-4 i K-5, czyli stare nazwy, komentarze
@@ -1286,8 +1310,9 @@ function polaczTestyPrzed(poprzednie, nowe, noweFindingi) {
   return { p1: waga(poprzednie.p1, nowe.p1), p2: waga(poprzednie.p2, nowe.p2) }
 }
 
-function kontrolaFixaPrompt(sciezka, numerFazy, commity, findingi, zastrzezone = [], blizniaki = []) {
-  const doK6 = findingi.filter(wymagaTestuPrzedPoprawka).map((f) => `${f.plik} (${f.severity})`)
+function kontrolaFixaPrompt(sciezka, numerFazy, commity, findingi, zastrzezone = [], blizniaki = [], naprawy = null) {
+  const zNumerem = findingi.map((f, i) => ({ nr: i + 1, ...f }))
+  const doK6 = (naprawy || zNumerem.filter(wymagaTestuPrzedPoprawka)).map((f) => `nr ${f.nr}: ${f.plik} (${f.severity})`)
   const worktree = `/tmp/kontrola-fixa-faza-${numerFazy}`
   const plikBramek = `/tmp/bramki-fix-${String(sciezka).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}-faza-${numerFazy}.json`
   return `Kontrola commitow fixa fazy ${numerFazy} (zadanie: ${sciezka}). Po fixie nie ma re-review: oceniasz to, co commity
@@ -1297,7 +1322,7 @@ jedna tura poprawek.
 ${zakresFixa(numerFazy, commity)}
 
 Findingi, ktore fix naprawial (lista orkiestratora):
-${JSON.stringify(findingi, null, 2)}
+${JSON.stringify(zNumerem, null, 2)}
 ${zastrzezone.length ? `
 ZASTRZEZONE DLA OPERATORA (fix celowo tego nie ruszyl; to nie sa pozycje do poprawy, nawet gdy ryzyko jest realne, opisz je tylko w sprawdzono):
 ${JSON.stringify(zastrzezone, null, 2)}
@@ -1347,7 +1372,7 @@ dla kazdego findingu z tej listy wskaz test dodany przez fix i uruchom go na rod
 z HEAD, dowiaz zaleznosci (\`ln -s "$(git rev-parse --show-toplevel)/node_modules" ${worktree}/node_modules\`, w monorepo takze
 node_modules pakietu z testem; Windows: \`ln -s\` kopiuje caly katalog, wiec worktree zakladasz w
 .git/kontrola-fixa-faza-${numerFazy} zamiast w /tmp i nic nie dowiazujesz, node znajdzie node_modules repo), uruchom sam ten plik testu komenda testow z package.json, na koniec
-\`git worktree remove --force ${worktree}\`. Wpis: {finding: plik:linia findingu, waga: P1 albo P2 z listy, test: plik testu albo null,
+\`git worktree remove --force ${worktree}\`. Kazdy numer z tej listy ma wlasny wpis, takze bez testu. Wpis: {nr: numer findingu z listy, finding: plik:linia findingu, waga: P1 albo P2 z listy, test: plik testu albo null,
 czerwonyPrzedPoprawka: czy test padl na kodzie sprzed poprawki}. Czy wpis jest pozycja, liczy orkiestrator.
 K-7: wypisz pliki commitow fixa, ktorych nie wskazuje zaden finding z listy ani test do niego. Zmiana w takim pliku to
 pozycja do cofniecia. Pliki w ${sciezka}/ pomin: checkboxy, zwiniecie "Do poprawy" i known-issues to ksiegowosc zlecona fixowi.
@@ -1497,7 +1522,8 @@ Kazda zmiane wpisz do testyZmodyfikowane[] jako "<plik> — asercja: <co oslabio
 Usuniecia zielonego testu, ktore dopuszczaja reguly kodu (sekcja Testowanie), z powodem w commicie, a przy powtorce z testem, ktory zostaje, nie wpisujesz.
 
 KROK 4 — jesli REALNY FAIL i potrafisz naprawic prosty problem (import, typ) — napraw, commituj (${BLOK_STEMPLA}),
-uruchom ponownie; test, ktory po Twojej naprawie przechodzi, dostaje w testyPadniete[] powtorka = "naprawiony". Jak nie potrafisz — zapisz liste bledow z lokalizacjami i ustaw wynik=FAIL,
+uruchom ponownie; test, ktory po Twojej naprawie przechodzi, dostaje w testyPadniete[] powtorka = "naprawiony". Pola typecheck, lint, testy i build
+podaja wynik OSTATNIEGO uruchomienia; FAIL w ktorymkolwiek z nich oznacza wynik=FAIL. Jak nie potrafisz — zapisz liste bledow z lokalizacjami i ustaw wynik=FAIL,
 ale NIE KONCZ pracy: kroki 5 i 6 wykonaj ZAWSZE, takze na sciezce FAIL. Krok 5 tylko raportuje,
 a krok 6 jest higiena, ktorej pominiecie zostawia operatorowi nieaktualny obraz stanu projektu
 dokladnie wtedy, gdy najbardziej go potrzebuje (przy zatrzymanym runie).
@@ -2664,12 +2690,8 @@ for (const numerFazy of kolejka) {
     if (review.e2eTesterFail) {
       log(`Faza ${numerFazy}: tester E2E ${(review.przebieg && review.przebieg.e2eStatus) || 'padl 2x'} — scenariusze fazy na [Manual] (tester-padl), run idzie dalej`)
     }
-    // Filar 3: liczniki/gate w JS z findings[]; liczniki scribe'a tylko do porownania w logu.
+    // Filar 3: liczniki/gate w JS z findings[].
     const liczniki = policzFindingi(review.findings)
-    const scribeL = review.liczniki || {}
-    if (scribeL.p1 !== liczniki.p1 || scribeL.p2 !== liczniki.p2) {
-      log(`Faza ${numerFazy}: NIESPOJNOSC licznikow scribe (p1=${scribeL.p1},p2=${scribeL.p2}) vs JS (p1=${liczniki.p1},p2=${liczniki.p2}) — uzywam JS`)
-    }
     log(`Review fazy ${numerFazy}: P1=${liczniki.p1} P2=${liczniki.p2} P3=${liczniki.p3} OPERATOR=${liczniki.operator} DECYZJA=${liczniki.decyzje}`)
     licznikiFazy = liczniki
     przebiegFazy = review.przebieg || null
@@ -2760,9 +2782,10 @@ for (const numerFazy of kolejka) {
     doDecyzjiOperatora = zastrzezoneFixa
     // Zapis od razu po fixie: STOP tury poprawkowej (walidacja FAIL albo nieuruchomiona) nie moze zgubic decyzji z fixa.
     const decyzjeFixaZapisane = await zapiszDecyzje(numerFazy, 'fix', zastrzezoneFixa)
-    const kontrola = await agent(kontrolaFixaPrompt(sciezka, numerFazy, fix.commity, faza.otwarteFindingi, zastrzezoneFixa, blizniaki), { schema: KONTROLA_FIXA, agentType: 'klasa-sceptyk', effort: 'medium', label: `fix:kontrola:faza-${numerFazy}` })
+    const naprawy = naprawyZTestem(faza.otwarteFindingi, fix)
+    const kontrola = await agent(kontrolaFixaPrompt(sciezka, numerFazy, fix.commity, faza.otwarteFindingi, zastrzezoneFixa, blizniaki, naprawy), { schema: KONTROLA_FIXA, agentType: 'klasa-sceptyk', effort: 'medium', label: `fix:kontrola:faza-${numerFazy}` })
     if (!kontrola) log(`Faza ${numerFazy}: kontrola diffu fixa zwrocila null — faza idzie dalej bez kontroli (best-effort)`)
-    const doPoprawki = pozycjeKontroliFixa(kontrola)
+    const doPoprawki = pozycjeKontroliFixa(kontrola, naprawy)
     testyPrzed = testyPrzedPoprawka(faza.otwarteFindingi, kontrola)
     if (testyPrzed.p1.wymagane || testyPrzed.p2.wymagane) faza.testyPrzedPoprawka = polaczTestyPrzed(faza.testyPrzedPoprawka, testyPrzed, reviewWTymRunie)
     // JEDEN cykl poprawkowy, twardo. To kontrola wlasnej roboty pipeline'u, nie kolejna runda review —
@@ -3736,11 +3759,24 @@ function tylkoTestyLosowe(walidacja) {
 }
 
 /**
+ * Czerwony typecheck, lint albo build to porazka takze przy wynik=PASS (filar 3, ocena zewnetrzna 1.01.2027, A3). Wynik poprawiamy przed
+ * `padlKod`: tylko FAIL cofa porzadki, ktore popsuly build, a z PASS zadanie szlo do archiwum z kodem, ktory sie nie buduje.
+ */
+function wymusFailKrokow(walidacja) {
+  const czerwone = ['typecheck', 'lint', 'build'].filter((k) => walidacja[k] === 'FAIL')
+  if (!czerwone.length || walidacja.wynik === 'FAIL') return
+  log(`NIESPOJNOSC walidacji: ${czerwone.join(', ')} FAIL przy wynik=${walidacja.wynik} — wymuszam FAIL`)
+  walidacja.wynik = 'FAIL'
+  walidacja.bledy = [...(walidacja.bledy || []), ...czerwone.map((k) => `${k}: FAIL`)]
+}
+
+/**
  * Test, ktory padl w pelnym biegu i przeszedl w powtorce, idzie na te sama liste co flake infrastruktury. Vibersi 27.12: taki test cofnal cztery
  * dobre commity porzadkow i nie trafil do podsumowania. Wynik niezgodny z lista testow poprawia JS (filar 3), a nie zaufanie do agenta.
  */
 function odnotujLosowe(losowe, zbior, walidacja) {
   if (!walidacja) return
+  wymusFailKrokow(walidacja)
   for (const t of (walidacja.testyPadniete || []).filter((x) => x.powtorka === 'przeszedl')) {
     const plik = t.plik.trim()
     log(`Test losowy: „${jednaLinia(t.test)}” (${plik}) — padl w pelnym biegu, przeszedl w powtorce, nie jest porazka walidacji`)

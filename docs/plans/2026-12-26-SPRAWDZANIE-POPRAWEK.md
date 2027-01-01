@@ -239,6 +239,19 @@ wynik Strykera już był. W pozostałych fazach kończył w 1,5–9 min, więc n
 | PR-y Exam 83 i 84 zmieniły `package.json` i ustawienia testów bez recenzji bota | To samo słowo w tytule pomijało PR bez względu na zawartość | Słowo usunięte ze wzoru. Brakujące kontrole z `/sync-template` idą osobnym PR-em | PR z `package.json` i tytułem `chore(szablon)` dostaje recenzję |
 | Synchronizacja w Vibersi (PR 69) uruchomiła wszystkie testy, lint i build | Skrypt zakresu CI traktował `.claude/` jak kod aplikacji | Same pliki szablonu idą skrótem jak dokumentacja. Pełna kontrola zostaje, gdy projekt używa zmienionego pliku z `.claude/` albo ESLint go nie wyklucza | Podsumowanie przebiegu w Actions: „Zakres kontroli: dokumenty (same pliki szablonu…” |
 
+## Poprawione po ocenie zewnętrznej szablonu (1.01.2027)
+
+Wszystko w PR #52. Luki znalazła ocena kodu, a nie nieudane zadanie: w zapisach 146 faz żadna nie przepuściła błędu. Każda ma test, który
+na kodzie sprzed zmiany pada (`zielony-wynik.test.mjs`).
+
+| Co mogło się stać | Przyczyna | Co zmienione | Jak sprawdzić |
+|---|---|---|---|
+| Potwierdzona poważna uwaga znika i faza ma wynik „CZYSTE” | Listę uwag do naprawy przepisywał agent piszący raport | Lista, liczniki i wynik powstają w skrypcie. Agent dodaje tylko nowe uwagi z uruchomionych komend. Wyjątek: „checkbox [E2E] nieodhaczony”, gdy tester w tej samej recenzji zaliczył ten scenariusz; ślad zostaje w raporcie | Każda uwaga P1 i P2 z `review-faza-N.md` jest w commicie naprawy, w `known-issues.md` albo w decyzjach |
+| Poważna uwaga (P1) obalona jednym głosem, gdy dwóch z trzech sceptyków nie odpowiedziało | Większość liczona z oddanych głosów | P1 obalają co najmniej dwa głosy. Przy jednym zostaje z dopiskiem „NIEZWERYFIKOWANY” i z dowodem sceptyka | Szukaj „NIEZWERYFIKOWANY” w raportach recenzji |
+| Zadanie kończy się jako gotowe, chociaż build nie przechodzi | Skrypt wierzył polu `wynik` agenta i poprawiał je tylko przy czerwonych testach | Czerwony typecheck, lint albo build zatrzymuje zadanie i cofa porządki, które go zepsuły | Podsumowanie: żaden krok walidacji nie ma FAIL przy statusie OK |
+| Naprawa bez sprawdzonego testu wygląda jak sprawdzona | Pominięty wpis kontroli znaczył „bez uwag” | Kontrola odpowiada na numerowaną listę napraw. Brak odpowiedzi idzie do tury poprawek, a uwagi zamknięte bez zmiany kodu testu nie potrzebują | Sekcja „Test przed poprawką”: liczba z testem równa liczbie napraw albo powód w commicie tury poprawek |
+| Faza z kodem w `.mts`, `.java` albo `.php` bez żadnego recenzenta | Zamknięta lista rozszerzeń kodu | Kodem jest wszystko, co nie jest dokumentem, zasobem ani konfiguracją. Sam arkusz stylów czyta recenzent zgodności z planem | „Reviewerzy aktywni” w raporcie fazy z takim plikiem |
+
 ## Wyniki
 
 Po każdym sprawdzonym zadaniu dopisz jeden wiersz.

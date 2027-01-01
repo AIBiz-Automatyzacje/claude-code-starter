@@ -41,7 +41,7 @@ async function uruchom(plik, args, odpowiedz, podWorkflow = () => null) {
   return { wynik, etykiety, logi }
 }
 
-const SCRIBE = { fazaNumer: 1, findings: [], liczniki: { p1: 0, p2: 0, p3: 0, operator: 0, decyzje: 0 }, severityGate: 'CZYSTE', raportSciezka: 'r.md', e2e: { passed: 0, failed: 0, skipped: 0 } }
+const SCRIBE = { fazaNumer: 1, zKsiegowania: [], raportSciezka: 'r.md', e2e: { passed: 0, failed: 0, skipped: 0 } }
 /** @param {Agent} reviewer @returns {Promise<{ wynik: Wynik, etykiety: string[], logi: string[] }>} */
 const review = (reviewer) => uruchom('dev-docs-review-wf.js', { sciezka: SCIEZKA, faza: 1 }, (label, nr) => {
   if (label.startsWith('scribe:')) return SCRIBE

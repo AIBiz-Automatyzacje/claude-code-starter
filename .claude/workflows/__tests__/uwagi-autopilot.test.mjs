@@ -396,7 +396,7 @@ test('kontrola koncowa: nieudany zapis wiersza trafia do wyniku runu', async () 
 const DOSSIER = { pliki: [{ plik: 'src/a.ts', czegoDotyczy: 'dodany (+1)' }], warstwy: { ui: false, dane: false, typowanie: true, nowyModul: false }, e2eCheckboxy: 0 }
 
 /**
- * Cale review-wf: recenzenci z `osie` (reszta bez findingow), dedup z `duplikaty`, sceptyk potwierdza, scribe oddaje findingi z polecenia.
+ * Cale review-wf: recenzenci z `osie` (reszta bez findingow), dedup z `duplikaty`, sceptyk potwierdza, scribe mimo polecenia oddaje cala liste.
  * @param {{ uwagi?: unknown, osie?: Record<string, Obiekt>, duplikaty?: number[][], scribe?: boolean, args?: Obiekt, werdykt?: string, oddane?: (f: Finding) => Finding }} p
  */
 async function review({ uwagi, osie = {}, duplikaty = [], scribe = true, args = {}, werdykt = 'AGREE', oddane = (f) => f }) {
@@ -406,7 +406,7 @@ async function review({ uwagi, osie = {}, duplikaty = [], scribe = true, args = 
     if (etykieta.startsWith('verify-batch:')) return { werdykty: [0, 1, 2, 3].map((indeks) => ({ indeks, etykieta: werdykt, dowod: 'src/a.ts:1', uzasadnienie: '' })) }
     if (etykieta.endsWith(':inspekcja')) return { kompletny: true, raportSciezka: 'r.md', e2e: { passed: 0, failed: 0, skipped: 0 } }
     if (!etykieta.startsWith('scribe:') || !scribe) return null
-    return { fazaNumer: 4, findings: JSON.parse(/Findings \(JSON\):\n([\s\S]*?)\n\nPrzebiegi/.exec(prompt)?.[1] ?? '[]').map(oddane), liczniki: {}, severityGate: 'CZYSTE', raportSciezka: 'r.md' }
+    return { fazaNumer: 4, zKsiegowania: JSON.parse(/Findings \(JSON\):\n([\s\S]*?)\n\nPrzebiegi/.exec(prompt)?.[1] ?? '[]').map(oddane), raportSciezka: 'r.md' }
   })
 }
 
@@ -502,14 +502,10 @@ test('schemat recenzenta zgodnosci: uwagiZamkniete opcjonalne, z powodem', async
   assert.equal(schemat({ findings: [], uwagiZamkniete: [{ id: 'U2.1' }] }), false, 'zamkniecie bez powodu')
 })
 
-test('scribe zgubil poczatek opisu: identyfikator wraca na ten sam finding, a nie na inny z tego samego miejsca', async () => {
+test('scribe przepisal liste mimo polecenia, bez poczatku opisu: identyfikatory i liczba uwag zostaja', async () => {
   const bezPoczatku = (/** @type {Finding} */ f) => ({ ...f, opis: f.opis.replace(/^uwaga U\d+\.\d+: /, '') })
-  const uwagi = [uwaga('U2.1'), uwaga('U2.2')]
-  const opisy = async (/** @type {Finding[]} */ f, oddane = bezPoczatku) => (await review({ uwagi, osie: zgodnosc(f), oddane })).wynik.findings.map((/** @type {Finding} */ x) => x.opis)
-  assert.deepEqual(await opisy([finding('uwaga U2.1: brak walidacji'), finding('uwaga U2.2: zly limit')]), ['uwaga U2.1: brak walidacji', 'uwaga U2.2: zly limit'])
-  // Scribe pominal finding z uwagi: numer przypiety do sasiada zamknalby uwage po naprawie czego innego.
-  const pominiety = (/** @type {Finding} */ f) => (f.opis.startsWith('uwaga') ? { ...f, opis: 'zly warunek w petli' } : f)
-  assert.deepEqual(await opisy([finding('uwaga U2.1: brak walidacji'), finding('zly warunek w petli')], pominiety), ['zly warunek w petli', 'zly warunek w petli'])
+  const r = await review({ uwagi: [uwaga('U2.1'), uwaga('U2.2')], osie: zgodnosc([finding('uwaga U2.1: brak walidacji'), finding('uwaga U2.2: zly limit')]), oddane: bezPoczatku })
+  assert.deepEqual(r.wynik.findings.map((/** @type {Finding} */ x) => x.opis), ['uwaga U2.1: brak walidacji', 'uwaga U2.2: zly limit'])
 })
 
 // Walidacja koncowa cofa faze do review, a rozliczonej uwagi recenzent juz nie dostaje: scribe kasowal jej pozycje z listy.
@@ -519,7 +515,7 @@ test('scribe: pozycja operatora z uwagi przezywa powtorke review, a poczatek opi
   assert.match(scribe(bez), /stare pozycje, ktorych tu nie ma, usun\s+\(wiersze "Operator: uwaga U…" zostaja: nie wroca\)/)
   assert.doesNotMatch(scribe(bez), /zamkniete w review|przepisujesz 1:1 do wiersza/)
   const zUwagami = scribe(await review({ uwagi: [uwaga('U2.1'), uwaga('U3.4')] }))
-  assert.match(zUwagami, /Poczatek "uwaga U<faza>\.<n>:" z opisu findingu przepisujesz 1:1 do wiersza, do known-issues i do pola opis wyniku/)
+  assert.match(zUwagami, /Poczatek "uwaga U<faza>\.<n>:" z opisu findingu przepisujesz 1:1 do wiersza i do known-issues\./)
   assert.match(zUwagami, /Wiersze "Operator: uwaga U…" o uwagach z tego review usuwasz jak pozostale, gdy nie ma ich w findingach: U2\.1, U3\.4\./)
 })
 

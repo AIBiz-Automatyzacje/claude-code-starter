@@ -31,6 +31,7 @@ const { domknijWerdykty, skutecznoscOsi } = new Function(`
   ${wytnij(review, 'const sceptykLiczniki =', '\n')}
   ${wytnij(review, 'const NIZSZA_WAGA =', '\n')}
   ${wytnij(review, 'function etykietaGlosu(', '\n}')}
+  ${wytnij(review, 'const MIN_GLOSOW_P1 =', '\n')}
   ${wytnij(review, 'function domknijWerdykty(', '\n}')}
   ${wytnij(review, 'function skutecznoscOsi(', '\n}')}
   return { domknijWerdykty, skutecznoscOsi }`)()

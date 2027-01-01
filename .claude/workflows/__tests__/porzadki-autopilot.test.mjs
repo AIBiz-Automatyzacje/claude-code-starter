@@ -140,6 +140,13 @@ test('czerwona walidacja po porzadkach cofa je i biegnie drugi raz; zielona drug
 
 const padniety = (/** @type {string} */ powtorka, plik = 'src/menu.test.tsx', nazwa = 'menu > otwiera sie') => ({ plik, test: nazwa, powtorka })
 
+// Ocena zewnetrzna 1.01.2027 (A3): przy wynik=PASS czerwony build nie cofal porzadkow, ktore go popsuly.
+test('wynik PASS obok czerwonego builda cofa porzadki tak samo jak FAIL', async () => {
+  const r = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa': { ...ZIELONA, build: 'FAIL' }, 'walidacja-koncowa:retry': ZIELONA })
+  assert.deepEqual(r.kroki.slice(-3), ['walidacja-koncowa', 'porzadki:cofniecie', 'walidacja-koncowa:retry'])
+  assert.equal(r.wynik.status, 'OK')
+})
+
 test('losowy test nie cofa porzadkow i trafia do „Niestabilne testy”; test, ktory pada takze w powtorce, cofa je i ma nazwe w podsumowaniu', async () => {
   const losowy = await autopilot({ ...PO_PORZADKACH, 'walidacja-koncowa': { ...ZIELONA, testyPadniete: [padniety('przeszedl')] } })
   assert.deepEqual([losowy.wynik.status, losowy.wynik.porzadki.status, losowy.wynik.niestabilneTesty], ['OK', 'ok', ['src/menu.test.tsx']])

@@ -38,6 +38,7 @@ const fragment = [
   wytnij('const NIZSZA_WAGA', '}'),
   wytnij('function kluczPliku(', '\n}'),
   wytnij('function etykietaGlosu(', '\n}'),
+  wytnij('const MIN_GLOSOW_P1 =', '\n'),
   wytnij('function domknijWerdykty(', '\n}'),
   wytnij('function liniaFindingu(', '\n}'),
   wytnij('function porcjujPoPliku(', '\n}'),
@@ -177,6 +178,24 @@ test('P1 z dwoma glosami (trzeci sceptyk padl): jedno obalenie to nie wiekszosc'
   const wynik = domknijWerdykty(finding('P1', 'src/a.ts:1'), [glos(EVIDENCE, 'src/a.ts:9'), glos(AGREE)])
   assert.equal(wynik.potwierdzony, true)
   assert.equal(wynik.severity, 'P1')
+})
+
+// Ocena zewnetrzna 1.01.2027 (A2): dwoch sceptykow padlo, trzeci obalil P1 i powazna uwaga znikala bez naprawy.
+test('P1 z jednym glosem: sprzeciw (z dowodem albo bez) nie usuwa i nie obniza, a opis mowi, ze glosow bylo za malo', () => {
+  for (const sprzeciw of [glos(EVIDENCE, 'src/a.ts:9'), glos(CONCERN)]) {
+    const przed = liczniki().degradacje
+    const wynik = domknijWerdykty(finding('P1', 'src/a.ts:1'), [sprzeciw])
+    assert.deepEqual([wynik.potwierdzony, wynik.severity], [true, 'P1'])
+    assert.match(wynik.opis, /^\[NIEZWERYFIKOWANY — 1 glos sceptyka z 3[^\]]*\] problem w src\/a\.ts:1 \[sceptyk: sprzeciw — /, 'fix widzi sprzeciw z dowodem')
+    assert.equal(/** @type {any} */ (wynik)._bezGlosow, true, 'telemetria nie liczy uwagi jako obronionej')
+    assert.equal(liczniki().degradacje, przed)
+  }
+  const f = finding('P1', 'src/a.ts:1')
+  assert.equal(domknijWerdykty(f, [glos(AGREE)]).opis, f.opis, 'zgoda jednego sceptyka nie wymaga adnotacji')
+})
+
+test('P1 z dwoma glosami: dwa obalenia z dowodem wystarcza', () => {
+  assert.equal(domknijWerdykty(finding('P1', 'src/a.ts:1'), [glos(EVIDENCE, 'src/a.ts:9'), glos(EVIDENCE, 'src/a.ts:12')]).potwierdzony, false)
 })
 
 test('liczniki etykiet licza glosy, nie findingi', () => {

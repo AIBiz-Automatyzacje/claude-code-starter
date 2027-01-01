@@ -10,6 +10,7 @@
  * @property {string} plik
  * @property {string} opis
  * @property {string} [_zrodlo]
+ * @property {string} [os] os recenzenta w wyniku review (zOsia)
  */
 
 /**

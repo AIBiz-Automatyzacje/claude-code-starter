@@ -200,32 +200,28 @@ const VERDICTS_BATCH = {
   required: ['werdykty'],
 }
 
-const REVIEW_RESULT = {
+// Wynik scribe'a: tylko to, czego JS nie wie (uwagi z ksiegowania, sciezka raportu, liczby E2E). Listy uwag scribe nie oddaje: gdy
+// ja przepisywal, kazda pominieta pozycja znikala takze z naprawy, a faza z P1 wychodzila CZYSTA (ocena zewnetrzna 1.01.2027, A1).
+const ZAPIS_REVIEW = {
   type: 'object',
   additionalProperties: false,
   properties: {
     fazaNumer: { type: 'integer' },
-    findings: {
+    zKsiegowania: {
       type: 'array',
+      description: 'tylko NOWE uwagi z punktu 3b: komenda albo grep FAIL (P2), linia niejasna (P3); pusta tablica, gdy ich nie ma. Findingow z listy wejsciowej nie przepisuj',
       items: {
         type: 'object',
         additionalProperties: false,
         properties: {
-          severity: { type: 'string', enum: ['P1', 'P2', 'P3'] },
-          typ: { type: 'string', enum: ['KOD', 'TEST', 'E2E', 'OPERATOR', 'DECYZJA'] },
+          severity: { type: 'string', enum: ['P2', 'P3'] },
+          typ: { type: 'string', enum: ['KOD', 'TEST'] },
           plik: { type: 'string' },
           opis: { type: 'string' },
         },
         required: ['severity', 'typ', 'plik', 'opis'],
       },
     },
-    liczniki: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { p1: { type: 'integer' }, p2: { type: 'integer' }, p3: { type: 'integer' }, operator: { type: 'integer', description: 'findingi OPERATOR — poza fix, do operator-checklist' }, decyzje: { type: 'integer', description: 'findingi DECYZJA — poza fix, do sekcji decyzji w known-issues' } },
-      required: ['p1', 'p2', 'p3'],
-    },
-    severityGate: { type: 'string', enum: ['BLOKUJE', 'ZASTRZEZENIA', 'CZYSTE'] },
     e2e: {
       type: 'object',
       additionalProperties: false,
@@ -234,7 +230,7 @@ const REVIEW_RESULT = {
     },
     raportSciezka: { type: 'string' },
   },
-  required: ['fazaNumer', 'findings', 'liczniki', 'severityGate', 'raportSciezka'],
+  required: ['fazaNumer', 'zKsiegowania', 'raportSciezka'],
 }
 
 // Sentinel kompletnosci zapisu scribe'a: prompt scribe'a (krok 7) kaze wkleic ten blok DOKLADNIE
@@ -668,7 +664,7 @@ ${przebieg.uwagiZamkniete.map((u) => `   - ${u.id}: ${jednaLinia(u.tresc)} · za
    z markerem [E2E] zamienionym na [Manual]. Obie sekcje zapisz jako calosc z TEGO review: istniejaca kopie tej samej
    linii/flow zaktualizuj zamiast dodawac druga, stare pozycje, ktorych tu nie ma, usun
    (wiersze "Operator: uwaga U…" zostaja: nie wroca).
-${przebieg.uwagiZamkniete ? '   Poczatek "uwaga U<faza>.<n>:" z opisu findingu przepisujesz 1:1 do wiersza, do known-issues i do pola opis wyniku.\n   Wiersze "Operator: uwaga U…" o uwagach z tego review usuwasz jak pozostale, gdy nie ma ich w findingach: ' + przebieg.uwagiNaWejsciu.join(', ') + '.\n' : ''}   Findingi typu DECYZJA nie ida do zadnej z tych dwoch sekcji: zapisz je w ${sciezka}/known-issues.md w sekcji "## Decyzje operatora",
+${przebieg.uwagiZamkniete ? '   Poczatek "uwaga U<faza>.<n>:" z opisu findingu przepisujesz 1:1 do wiersza i do known-issues.\n   Wiersze "Operator: uwaga U…" o uwagach z tego review usuwasz jak pozostale, gdy nie ma ich w findingach: ' + przebieg.uwagiNaWejsciu.join(', ') + '.\n' : ''}   Findingi typu DECYZJA nie ida do zadnej z tych dwoch sekcji: zapisz je w ${sciezka}/known-issues.md w sekcji "## Decyzje operatora",
    jeden wiersz na finding: "- [DECYZJA · faza ${faza} · review] <plik:linia> — <opis>". Brak pliku — utworz go; brak sekcji — wstaw ja na poczatku pliku,
    pod naglowkiem pierwszego poziomu (gdy jest), przed pierwsza sekcja "## "; sekcja jest — dopisz brakujace wiersze bez duplikatow
    (ten sam plik:linia i opis = ten sam wiersz), istniejacych nie usuwaj i nie zmieniaj. Naglowek sekcji wystepuje w pliku dokladnie raz.
@@ -715,14 +711,14 @@ ${komendaKsiegowania(sciezka, faza, przebieg.e2ePrzebiegi || [], przebieg.e2eTes
      - [ ] Manual: \`<tresc>\` — wymaga operatora
      - [ ] Niejasne: \`<tresc>\` — wymaga przeformulowania w planie
      - [ ] FAIL: \`<tresc>\` — \`<skrot bledu>\` (P2)
-4. Policz liczniki: p1/p2/p3 rozlacznie, kazdy finding raz wg swojej wagi (tylko KOD/TEST/E2E) oraz operator (osobno — findingi OPERATOR) i decyzje (osobno — findingi DECYZJA). P2 z bookkeepingu: CLI FAIL, Grep FAIL; P3 z bookkeepingu: Niejasne.
-5. Ustaw severityGate: BLOKUJE (sa P1) / ZASTRZEZENIA (tylko P2) / CZYSTE (zero P1/P2 — sam P3/OPERATOR/DECYZJA nie blokuje gate'u).
+4. Policz liczniki do raportu: p1/p2/p3 rozlacznie, kazdy finding raz wg swojej wagi (tylko KOD/TEST/E2E, razem z P2 i P3 z punktu 3b), osobno findingi OPERATOR i osobno DECYZJA.
+5. Severity gate w naglowku raportu: BLOKUJE (sa P1) / ZASTRZEZENIA (tylko P2) / CZYSTE (zero P1/P2 — sam P3/OPERATOR/DECYZJA nie blokuje gate'u).
 6. Policz e2e {passed, failed, skipped} Z LISTY "Przebiegi E2E" (checkboxy bez wpisu licz jako skipped).
 7. Na koniec raportu wklej DOKLADNIE ten blok (1:1, NIE przeliczaj liczb — sa policzone przez orkiestratora):
 
 ${przebiegBlok(przebieg)}
 
-Zwroc obiekt zgodny ze schematem ReviewResult (findings = finalna lista po bookkeepingu, z findingami OPERATOR i DECYZJA wlacznie).`
+Zwroc obiekt zgodny ze schematem. zKsiegowania = tylko nowe uwagi z punktu 3b (P2 i P3); listy Findings nie przepisuj, orkiestrator ja ma.`
 }
 
 function inspekcjaPrompt(sciezka, faza) {
@@ -754,8 +750,8 @@ function podsumujFindingi(findings) {
 
 // ── Uwagi agentow budujacych (plan krotszego odbioru, IU-9) ─────────────────
 // Uwage rozlicza identyfikator na poczatku opisu findingu recenzenta zgodnosci. Modele pisza go roznie („**uwaga U2.1:**”, „U2.1 —”,
-// „uwaga U2.1, U2.3:”), wiec JS sprowadza poczatek do jednej postaci przed dedupem, a statusy liczy z listy potwierdzonej, nie z findingow
-// przepisanych przez scribe'a: zgubiony identyfikator dawal te sama pozycje operatora w kazdej nastepnej fazie.
+// „uwaga U2.1, U2.3:”), wiec JS sprowadza poczatek do jednej postaci przed dedupem, a statusy liczy z listy potwierdzonej:
+// zgubiony identyfikator dawal te sama pozycje operatora w kazdej nastepnej fazie.
 // Kolejny identyfikator bez slowa „uwaga” liczy sie tylko w wyliczeniu: po dwukropku i myslniku to juz tresc („uwaga U2.1: U2.3 jest
 // zrobiona”).
 const PO_ID = '(U\\d+\\.\\d+)(?!\\d)(?:\\s*\\(IU-[^)]*\\))?[*_`”)\\]]*\\s*(:|[,;]|[–—-](?=\\s))?[*_`”)\\]]*\\s*'
@@ -807,44 +803,36 @@ function rozliczenieUwag(uwagi, potwierdzone, zamkniete) {
     return wpis ? [{ id, status: 'zamknieta', powod: wpis.powod }] : []
   })
 }
-// Scribe przepisuje findingi do wyniku i bywa, ze gubi poczatek opisu. Bez identyfikatora fix nie wie, ze finding jest z uwagi, i sprawa
-// wraca w kazdej fazie: JS oddaje go findingowi o tym samym pliku, typie i poczatku tresci. Samo miejsce w kodzie nie wystarcza: numer
-// przypiety do cudzego findingu zamknalby uwage, ktorej nikt nie naprawil.
-const POCZATEK_TRESCI_ZN = 30
-function przywrocIdUwag(zwrocone, potwierdzone) {
-  const wynik = zwrocone.map((f) => ({ ...f }))
-  for (const p of potwierdzone) {
-    const prefiks = (PREFIKS_UWAGI.exec(p.opis) || ['', ''])[1]
-    if (!prefiks || wynik.some((f) => String(f.opis).includes(prefiks.trim()))) continue
-    const poczatek = (f) => String(f.opis).replace(PREFIKS_UWAGI, '').trim().slice(0, POCZATEK_TRESCI_ZN).toLowerCase()
-    const ten = wynik.find((f) => f.plik === p.plik && f.typ === p.typ && !PREFIKS_UWAGI.test(f.opis) && poczatek(f) === poczatek(p))
-    if (ten) ten.opis = `${prefiks}${ten.opis}`
-  }
-  return wynik
+// Lista wyniku = potwierdzone findingi z JS + uwagi, ktore scribe znalazl przy ksiegowaniu. Gdyby mimo polecenia przepisal finding
+// z wejscia, odpada po pliku i poczatku tresci. Typ nie wchodzi do porownania (pytanie
+// do operatora przepisane jako KOD poszloby do naprawy), a uwaga wazniejsza niz znana zostaje: komenda FAIL (P2) to nie nit (P3) o tej samej linii.
+const POCZATEK_TRESCI_ZN = 60
+function noweZKsiegowania(zwrocone, potwierdzone) {
+  const WAGI = ['P1', 'P2', 'P3']
+  const klucz = (f) => `${f.plik}|${String(f.opis).replace(PREFIKS_UWAGI, '').replace(/^(?:\[[^\]]*\]\s*)+/, '').trim().slice(0, POCZATEK_TRESCI_ZN).toLowerCase()}`
+  return (zwrocone || []).filter((f) => !potwierdzone.some((p) => klucz(p) === klucz(f) && WAGI.indexOf(p.severity) <= WAGI.indexOf(f.severity)))
 }
 // ── Koniec uwag agentow budujacych
 
-// Punkt 4 listy testow: os reviewera (_zrodlo) wraca do findingow wyniku jako pole os — autopilot wymaga testu przed poprawka
-// takze przy P2 osi correctness i security. Scribe przepisuje findingi bez pol wewnetrznych, wiec os dokladamy w JS: po pliku,
-// wadze i typie, a przy kilku kandydatach po poczatku opisu. Brak dopasowania = finding bez osi (fix bez wymogu testu dla P2).
-function dolozOs(zwrocone, potwierdzone) {
-  const poczatek = (f) => String(f.opis || '').replace(PREFIKS_UWAGI, '').trim().slice(0, POCZATEK_TRESCI_ZN).toLowerCase()
-  const wolne = potwierdzone.filter((p) => typeof p._zrodlo === 'string' && p._zrodlo !== '?')
-  return zwrocone.map((f) => {
-    const kandydaci = wolne.filter((p) => p.plik === f.plik && p.severity === f.severity && p.typ === f.typ)
-    const ten = kandydaci.length > 1 ? kandydaci.find((p) => poczatek(p) === poczatek(f)) || null : kandydaci[0]
-    if (!ten) return f
-    wolne.splice(wolne.indexOf(ten), 1)
-    return { ...f, os: ten._zrodlo }
-  })
-}
+// Punkt 4 listy testow: os reviewera (_zrodlo) idzie do findingow wyniku jako pole os — autopilot wymaga testu przed poprawka takze
+// przy P2 osi correctness i security.
 const zOsia = (findingi) => findingi.map(({ _zrodlo, ...f }) => (typeof _zrodlo === 'string' && _zrodlo !== '?' ? { ...f, os: _zrodlo } : f))
 
 // ── Dossier i routing (P7) ─────────────────────────────────────────────────
 // Dossier liczy skrypt .claude/scripts/dossier/ — w domknieciu execute-wf (pole dossier w EXECUTE_RESULT, autopilot
 // przekazuje je w args) albo tu, zapasowym agentem, gdy args go nie niosa (swiezy run po STOP-ie miedzy execute
 // a review, review uruchomione samodzielnie). Skrypt workflowu nie czyta plikow, wiec skrypt dossier uruchamia agent.
-const PLIK_KODU = /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|py|go|rs|sh|sql)$/i
+// Kod = kazdy plik, ktory nie jest dokumentem, zasobem ani konfiguracja. Lista dozwolonych rozszerzen przepuszczala bez recenzenta jezyki
+// i rozszerzenia, ktorych nie znala (.mts, .java, .kt, .php, .astro): faza miala wynik CZYSTE, chociaz nikt jej nie czytal. Nieznane
+// rozszerzenie = pelny sklad, a pomylka w te strone kosztuje tylko tokeny. Style maja osobna regule (WARUNKI, spec-compliance).
+const PLIK_BEZ_KODU = new RegExp([
+  '\\.(?:mdx?|markdown|txt|rst|adoc|pdf|docx?|excalidraw|mmd|html?|po|pot|css|scss|sass|less|pcss|postcss|styl)$', // dokumenty, teksty i style
+  '\\.(?:png|jpe?g|gif|webp|avif|svg|ico|icns|bmp|tiff?|heic|psd|woff2?|ttf|otf|eot|mp[34]|m4a|webm|wav|ogg|mov|glb|gltf|lottie|riv|vtt|srt|wasm|zip|gz|csv|tsv|xlsx?)$', // zasoby i dane
+  '\\.(?:json[cl5]?|ya?ml|toml|ini|conf|cfg|properties|plist|xml|lock|lockb|snap|map|example|sample|webmanifest|mod|sum|patch|diff|log|tsbuildinfo|pem|keystore)$', // konfiguracja i pliki narzedzi
+  '(?:^|/)\\.env[^/]*$', '(?:^|/)\\.[^./]+$', // .env.e2e, .gitignore, .nvmrc
+  '(?:^|/)(?:LICEN[CS]E(?:-[^/.]+)?|README|CHANGELOG|NOTICE|AUTHORS|CODEOWNERS|CNAME|VERSION)$',
+].join('|'), 'i')
+const plikKodu = (sciezka) => !PLIK_BEZ_KODU.test(sciezka)
 const WARSTWY_DOSSIER = ['ui', 'dane', 'typowanie', 'nowyModul']
 
 // Ksztalt pola dossier, z ktorego liczy sie routing. Niepelny obiekt = brak dossier (fail-open nizej).
@@ -875,11 +863,13 @@ Zwroc kodWyjscia (kod wyjscia komendy) i dossier = ten JSON 1:1, bez zmian i bez
 // i dokument z migracja. Wzorce po sciezce: katalogi tlumaczen, pliki HTML/PO, nazwy dokumentow prawnych.
 const PLIK_TEKSTOW_UI = /(^|\/)(locales?|i18n|translations?|lang|messages)\/|\.(html?|po)$/i
 const DOKUMENT_PRAWNY = /(^|\/)[^/]*(regulamin|polityk|privacy|terms|legal|rodo|gdpr|cookies?)[^/]*$/i
+// Sam arkusz stylow zmienia wyglad ekranu, a dotad nie czytal go nikt: spec porownuje zmiane z planem.
+const PLIK_STYLOW = /\.(css|scss|sass|less|pcss|postcss|styl)$/i
 const WARUNKI = {
   // D4: bez pliku kodu nie ma wejscia ani testu do oceny — security i test-coverage tylko w fazach z kodem.
   security: (_, plikiKodu) => plikiKodu > 0,
   'test-coverage': (_, plikiKodu) => plikiKodu > 0,
-  'spec-compliance': (_, plikiKodu, sciezki) => plikiKodu > 0 || sciezki.some((p) => PLIK_TEKSTOW_UI.test(p) || DOKUMENT_PRAWNY.test(p)),
+  'spec-compliance': (_, plikiKodu, sciezki) => plikiKodu > 0 || sciezki.some((p) => PLIK_TEKSTOW_UI.test(p) || PLIK_STYLOW.test(p) || DOKUMENT_PRAWNY.test(p)),
   performance: (w, plikiKodu) => (w.dane && plikiKodu > 0) || plikiKodu >= 5,
   // Faza z kodem. Dawna alternatywa (nowyModul || >= 3 || typowanie || kod) budzila code-quality w fazie bez kodu, bo
   // `typowanie` jest prawdziwe w kazdym projekcie z tsconfig.json; droga odwrotu do trzech reviewerow zniknela z ich plikami.
@@ -911,7 +901,7 @@ function trybTesteraE2e(warstwy, e2eLiczbaZnana, e2eCheckboxy, figmaScreens, sro
 function routingReviewerow(kontekst, srodowiskoE2E) {
   const plikiFazy = (kontekst && kontekst.pliki) || []
   const warstwy = (kontekst && kontekst.warstwy) || null
-  const plikiKodu = plikiFazy.filter((p) => PLIK_KODU.test(p.plik)).length
+  const plikiKodu = plikiFazy.filter((p) => plikKodu(p.plik)).length
   const sciezki = plikiFazy.map((p) => p.plik)
   const aktywni = REVIEWERZY.filter((r) => !warstwy || !WARUNKI[r.key] || WARUNKI[r.key](warstwy, plikiKodu, sciezki))
   // Liczba NIEZNANA (brak dossier), nie zero — bramkowanie retry/STOP licznikiem zamienialoby awarie w cicha degradacje.
@@ -1211,17 +1201,32 @@ function komendaKsiegowania(sciezka, faza, przebiegi, testerFail) {
   const brak = testerFail ? ` --brak-wpisu tester-padl --powod "${POWOD_PADU_TESTERA}"` : ''
   return `node .claude/scripts/e2e/e2e.mjs ksieguj --zadanie ${sciezka} --faza ${faza}${brak} <<'PRZEBIEGI_E2E'\n${JSON.stringify(wpisy)}\nPRZEBIEGI_E2E`
 }
+// Recenzent czyta plik zadan rownolegle z testerem, wiec potrafi zglosic „checkbox [E2E] <flow> nieodhaczony” o scenariuszu, ktory tester
+// w tym samym review odegral z PASS (dashboard E2, faza 6). Taki finding odpada przed naprawa. Wzorzec obejmuje CALY opis (poza nawiasem ze
+// streszczeniem scenariusza), P2 i P3: kazda inna tresc, druga nazwa, FAIL, SKIP albo brak przebiegu zostawiaja finding, bo zbedna naprawa
+// kosztuje mniej niz skasowana uwaga.
+const TYLKO_STAN_CHECKBOXA = new RegExp('^(?:IU-\\d+[,:]?\\s+)?(?:(?:checkbox|linia|scenariusz|Test:|Weryfikacja:)\\s+)*[„"`]*\\[E2E\\][„"”`\\s]*([\\w./-]*\\w)[„"”`]*\\s+'
+  + '(?:(?:jest|był|byl|był[ao]|byl[ao]|pozostaje)\\s+)?nie\\s?(?:(?:jest|został|zostal|został[ao]|zostal[ao])\\s+)?(?:odhaczon|odznaczon|zaznaczon)[yae](?:\\s+i\\s+bez\\s+przebiegu)?[\\s.]*$', 'i')
+function odegranyPrzezTestera(f, przebiegi) {
+  if (f.typ !== 'E2E' || f.severity === 'P1' || f._zrodlo === 'e2e') return false
+  const flow = TYLKO_STAN_CHECKBOXA.exec(f.opis.replace(/\s*\([^()]*\)/g, ''))?.[1]
+  const wpisy = przebiegi.filter((p) => kluczPrzebiegu(p) === flow)
+  return wpisy.length > 0 && wpisy.every((p) => p.wynik === 'PASS')
+}
 // ── Koniec E2E po testerze
 
 // Etykieta zrodla per finding — kolejnosc `wyniki` odpowiada kolejnosci `thunki` (aktywni z test-coverage,
 // potem opcjonalnie e2e). Potrzebna do sprawiedliwego przyciecia P3 (patrz wybierzNity):
 // bez niej `slice` ucinal po kolejnosci reviewerow, czyli wyciszal zawsze tych samych ostatnich.
 const etykietyZrodel = [...aktywni.map((r) => r.key), ...(e2eTryb !== 'pominiety' ? ['e2e'] : [])]
-const wszystkie = wyniki.flatMap((w, i) => (w ? w.findings.map((f) => ({
+const zgloszone = wyniki.flatMap((w, i) => (w ? w.findings.map((f) => ({
   ...f,
   ...(etykietyZrodel[i] === 'spec-compliance' ? { opis: opisZIdUwag(f.opis, uwagiBuilderow.map((u) => u.id)) } : {}),
   _zrodlo: etykietyZrodel[i] || '?',
 })) : []))
+const odegrane = zgloszone.filter((f) => odegranyPrzezTestera(f, e2ePrzebiegi))
+const wszystkie = zgloszone.filter((f) => !odegrane.includes(f))
+if (odegrane.length) log(`Checkbox [E2E] zgloszony jako nieodhaczony, a tester dal PASS w tym review — bez naprawy: ${odegrane.map((f) => `${f.plik} — ${f.opis.slice(0, 80)}`).join(' | ')}`)
 // Wejscie = przebiegi testera (P14: pole przyczyny, nie tekst findingow). Tylko w trybie `interaktywny` — w `bez-interakcji`
 // SKIP srodowiska jest stanem OCZEKIWANYM (srodowiska swiadomie nie ma), a nie awaria w trakcie runu.
 const blokerSrodowiska = e2eTryb === 'interaktywny'
@@ -1424,9 +1429,10 @@ function etykietaGlosu(v) {
 }
 
 // Domkniecie werdyktow -> finding. JEDNO miejsce dla P1 (3 glosy) i grupy P2 (1 glos).
-// Wiekszosc = wiecej niz polowa glosujacych: 1 z 1, 2 z 2, 2 z 3. Wiekszosc DISAGREE_EVIDENCE kasuje; wiekszosc
+// Wiekszosc = wiecej niz polowa glosujacych: 1 z 1 (tylko P2), 2 z 2, 2 z 3. Wiekszosc DISAGREE_EVIDENCE kasuje; wiekszosc
 // sprzeciwu bez wiekszosci dowodow obniza wage o jeden stopien (P1 -> P2, P2 -> P3 do known-issues), nie kasuje.
-// Pojedynczy glos nie rusza P1 (ominalby twardy STOP).
+// Pojedynczy glos nie rusza P1 (ominalby twardy STOP): gdy dwoch z trzech sceptykow padlo, P1 zostaje jako niezweryfikowany.
+const MIN_GLOSOW_P1 = 2
 function domknijWerdykty(f, glosy) {
   // 0 glosow (sceptyk padl albo nie zwrocil werdyktu dla tego indeksu) != konsensus — przepusc bez kill,
   // ale oznacz w opisie. Cicha zamiana na "obalony" gubilaby realne findingi na awarii infrastruktury.
@@ -1440,6 +1446,9 @@ function domknijWerdykty(f, glosy) {
   const wiekszosc = Math.floor(glosy.length / 2) + 1
   const dowody = etykiety.filter((e) => e === 'DISAGREE_EVIDENCE').length
   const sprzeciwy = etykiety.filter((e) => e !== 'AGREE').length
+  if (f.severity === 'P1' && glosy.length < MIN_GLOSOW_P1 && sprzeciwy) {
+    return { ...f, potwierdzony: true, _bezGlosow: true, _uzasadnienie, opis: `[NIEZWERYFIKOWANY — 1 glos sceptyka z 3, za malo na obalenie P1] ${f.opis} [sceptyk: sprzeciw — ${_uzasadnienie}]` }
+  }
   if (dowody >= wiekszosc) return { ...f, potwierdzony: false, _uzasadnienie }
   const nizsza = NIZSZA_WAGA[f.severity]
   if (sprzeciwy < wiekszosc || !nizsza) return { ...f, potwierdzony: true, _uzasadnienie }
@@ -1565,6 +1574,8 @@ const obalone = zweryfikowane.filter(Boolean).filter((f) => !f.potwierdzony).map
   zrodlo: f._zrodlo,
   powodObalenia: f._uzasadnienie || '(sceptyk nie podal uzasadnienia)',
 }))
+// Checkbox [E2E] z PASS testera takze zostawia slad w raporcie.
+obalone.push(...odegrane.map((f) => ({ severity: f.severity, typ: f.typ, plik: f.plik, opis: f.opis, zrodlo: f._zrodlo, powodObalenia: 'tester E2E dal PASS temu scenariuszowi w tym review' })))
 const potwierdzone = doDecyzji([
   ...potwierdzoneKod,
   ...e2eBezVerify,
@@ -1621,14 +1632,14 @@ const przebieg = {
 
 // Faza 3: scribe zapisuje raport + bookkeeping + liczy severity gate
 phase('Zapis')
-let wynik = await agent(scribePrompt(sciezka, faza, potwierdzone, przebieg, obalone, bezKsiegowaniaE2e), zEffortem({ schema: REVIEW_RESULT, agentType: 'klasa-orkiestracyjny', label: `scribe:faza-${faza}` }, tiery.scribe))
+let wynik = await agent(scribePrompt(sciezka, faza, potwierdzone, przebieg, obalone, bezKsiegowaniaE2e), zEffortem({ schema: ZAPIS_REVIEW, agentType: 'klasa-orkiestracyjny', label: `scribe:faza-${faza}` }, tiery.scribe))
 if (!wynik) {
   // Scribe padl — jedna ponowna proba (to JEDYNY agent zapisujacy review-faza-N.md i sekcje
   // "Do poprawy"; bez tych artefaktow fix dziala bez kontekstu, a czlowiek bez widoku).
   log(`Scribe fazy ${faza} padl — ponawiam raz`)
   wynik = await agent(
     `${scribePrompt(sciezka, faza, potwierdzone, przebieg, obalone, bezKsiegowaniaE2e)}\n\n(PONOWNA PROBA — poprzedni zapis nie zwrocil wyniku. Pliki zapisuj idempotentnie: nadpisz raport w calosci, sekcje w zadaniach ZASTAP zamiast dopisywac duplikat.)`,
-    zEffortem({ schema: REVIEW_RESULT, agentType: 'klasa-orkiestracyjny', label: `scribe:faza-${faza}:retry` }, tiery.scribe)
+    zEffortem({ schema: ZAPIS_REVIEW, agentType: 'klasa-orkiestracyjny', label: `scribe:faza-${faza}:retry` }, tiery.scribe)
   )
 }
 if (!wynik) {
@@ -1674,4 +1685,9 @@ if (!wynik) {
 }
 // przebieg, blokerSrodowiska i e2eTesterFail dokladane w JS (nie przez schemat agenta) — orkiestrator zapisuje
 // przebieg w stanie i telemetrii, a po blokerze puszcza faze bez przegladarki; nastepna zaczyna od restartu serwera (P17).
-return { ...wynik, findings: dolozOs(przywrocIdUwag(wynik.findings || [], potwierdzone), potwierdzone), przebieg, blokerSrodowiska, e2eTesterFail, uwagi }
+// Findingi, liczniki i gate tak samo z JS: scribe decyduje tylko o tresci raportu.
+const findings = [...zOsia(potwierdzone), ...noweZKsiegowania(wynik.zKsiegowania, potwierdzone)]
+return {
+  fazaNumer: faza, findings, ...podsumujFindingi(findings), raportSciezka: wynik.raportSciezka,
+  e2e: wynik.e2e || { passed: 0, failed: 0, skipped: 0 }, przebieg, blokerSrodowiska, e2eTesterFail, uwagi,
+}
