@@ -126,6 +126,8 @@ CI sprawdza hooki i telemetrię na Windows oraz cały zestaw na Macu.
 PR #52 zamyka pięć miejsc, w których autopilot mógł oddać zielony wynik bez pokrycia: zgubiona uwaga, jeden głos sceptyka, czerwony build,
 brak wyniku kontroli naprawy i kod w nieznanym rozszerzeniu.
 
+PR #53 zamyka odczyt haseł z `.env` drogami innymi niż `cat`: narzędzia `Read`, `Grep` i `Monitor` oraz kod w `node -e`, `python -c` i heredocu.
+
 ## Co musisz pamiętać jako operator
 
 - Zmiany hooków, ustawień `.claude/` i konfiguracji bramek w projekcie robisz sam albo przez `/sync-template`. Gdy chcesz,

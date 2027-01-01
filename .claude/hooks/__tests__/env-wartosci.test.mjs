@@ -133,7 +133,7 @@ test('CLI hooka: blokada = kod 2 i powod z bezpieczna alternatywa na stderr; inn
   assert.equal(blokada.status, 2)
   assert.match(blokada.stderr, /wypisałaby wartości z \.env\.e2e/)
   assert.match(blokada.stderr, /grep -oE '\^\[A-Z0-9_\]\+=' \.env\.e2e/)
-  assert.match(blokada.stderr, /set -a; \. \.env\.e2e; set \+a/)
+  assert.match(blokada.stderr, /set -a; \. \.\/\.env\.e2e; set \+a/)
   const ok = uruchom({ tool_name: 'Bash', tool_input: { command: "grep -oE '^[A-Z0-9_]+=' .env.e2e" } })
   assert.equal(ok.status, 0)
   assert.equal(ok.stderr, '')
