@@ -43,7 +43,7 @@ function bashCzytaKod(komenda) {
     if (!nazwa || slowa.indexOf(nazwa) > 2) return false
     const argumenty = slowa.slice(slowa.indexOf(nazwa) + 1).filter((s) => !s.startsWith('-'))
     if (argumenty.some(czyKod)) return true
-    return SZUKAJACE.has(nazwa) && argumenty.slice(1).some((s) => s.includes('/') && !/^\/dev\//.test(s) && !POZA_KODEM.test(s))
+    return SZUKAJACE.has(nazwa) && argumenty.slice(1).some((s) => /[\\/]/.test(s) && !/^\/dev\//.test(s) && !pozaKodem(s))
   })
 }
 

@@ -8,7 +8,8 @@ import { join, posix } from 'node:path'
 
 const PLIK_MARKERA = join('.claude', '.template-version')
 const PLIK_HASHY = join('.claude', '.template-hashes')
-const KATALOG_WORKFLOWOW = join('.claude', 'workflows')
+// Klucz w .template-hashes, wiec z `/` takze na Windows.
+const KATALOG_WORKFLOWOW = posix.join('.claude', 'workflows')
 
 /**
  * Hash bloba gita (`git hash-object`) bez wywolania gita.

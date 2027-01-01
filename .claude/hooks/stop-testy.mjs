@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url'
 
 import { PROFIL } from '../scripts/stack/profil.mjs'
 import { ustawieniaProjektu } from '../scripts/stack/ustawienia-projektu.mjs'
-import { KOD_BRAKU_PROGRAMU, NA_WINDOWS, polecenie } from '../scripts/system/platforma.mjs'
+import { KOD_BRAKU_PROGRAMU, polecenie, sciezkaSystemu } from '../scripts/system/platforma.mjs'
 
 const KOD_BLOKADY = 2
 export const KLUCZ_TRYBU = 'testyNaKoniec'
@@ -98,8 +98,8 @@ function uruchomTesty(projekt, pliki) {
   const ogon = `${w.stdout ?? ''}${w.stderr ?? ''}`.split('\n').filter((l) => l.trim()).slice(-OGON_WYJSCIA).join('\n')
   if (w.error && /** @type {NodeJS.ErrnoException} */ (w.error).code === 'ETIMEDOUT') return { wynik: 'za-dlugo', ogon, sekundy }
   if (w.error || w.status === null) return { wynik: 'blad', ogon: w.error ? w.error.message : ogon, sekundy }
-  // Na Windows brak programu to kod powloki, nie w.error: awaria narzedzia nie jest czerwonym testem.
-  if (NA_WINDOWS && w.status === KOD_BRAKU_PROGRAMU) return { wynik: 'blad', ogon, sekundy }
+  // Brak programu (na Windows zawsze, gdzie indziej w shimie `.bin`) to kod powloki, nie w.error: awaria narzedzia nie jest czerwonym testem.
+  if (w.status === KOD_BRAKU_PROGRAMU) return { wynik: 'blad', ogon, sekundy }
   return { wynik: w.status === 0 ? 'pass' : 'fail', ogon, sekundy }
 }
 
@@ -214,7 +214,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   } catch {
     process.exit(0)
   }
-  const projekt = resolve(process.env.CLAUDE_PROJECT_DIR || (typeof wejscie.cwd === 'string' ? wejscie.cwd : process.cwd()))
+  const projekt = resolve(sciezkaSystemu(process.env.CLAUDE_PROJECT_DIR || (typeof wejscie.cwd === 'string' ? wejscie.cwd : process.cwd())))
   try {
     if (!statSync(projekt).isDirectory()) process.exit(0)
     const w = ocenStop(wejscie, projekt)

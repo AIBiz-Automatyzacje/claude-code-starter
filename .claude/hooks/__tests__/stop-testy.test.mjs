@@ -115,6 +115,14 @@ test('plik ze spacją i nawiasami w nazwie trafia do runnera jako jeden argument
   assert.equal(dziennik()[0]?.wynik, 'pass')
 }))
 
+test('brak programu w shimie runnera (kod 127) to błąd narzędzia, nie czerwone testy', () => wProjekcie(({ projekt, uruchom, dziennik }) => {
+  ustawTryb(projekt, 'blokada')
+  writeFileSync(join(projekt, 'node_modules', '.bin', NARZEDZIE), '#!/bin/sh\nexit 127\n')
+  writeFileSync(join(projekt, 'src', 'a.ts'), 'export const a = 2\n')
+  assert.equal(uruchom().status, 0)
+  assert.equal(dziennik()[0]?.wynik, 'blad')
+}))
+
 test('blokada: po naprawie zielone testy przechodzą', () => wProjekcie(({ projekt, uruchom, wywolania }) => {
   ustawTryb(projekt, 'blokada')
   writeFileSync(join(projekt, 'src', 'a.ts'), 'export const a = 2\n')

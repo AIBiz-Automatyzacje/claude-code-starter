@@ -92,7 +92,7 @@ describe('stanCi', () => {
   })
 })
 
-describe('CLI', () => {
+describe('CLI', { skip: process.platform === 'win32' && 'atrapa gh to skrypt z shebangiem: na Windows ruszylby prawdziwy gh' }, () => {
   /** @param {string} trescGh @param {...string} argumenty */
   function uruchom(trescGh, ...argumenty) {
     const katalog = mkdtempSync(join(tmpdir(), 'ci-pr-'))

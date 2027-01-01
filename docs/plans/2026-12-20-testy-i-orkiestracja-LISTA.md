@@ -120,6 +120,9 @@ Wszystkie paczki są w `main` od 26.12.2026. Żadna nie przeszła jeszcze prawdz
 
 PR #27 naprawia losowo padający test szablonu na Windows.
 
+PR #51 naprawia blokady haseł i bramek na Windows, testy na koniec odpowiedzi w ścieżce ze spacją i telemetrię ze ścieżkami Windows.
+CI sprawdza hooki i telemetrię na Windows oraz cały zestaw na Macu.
+
 ## Co musisz pamiętać jako operator
 
 - Zmiany hooków, ustawień `.claude/` i konfiguracji bramek w projekcie robisz sam albo przez `/sync-template`. Gdy chcesz,

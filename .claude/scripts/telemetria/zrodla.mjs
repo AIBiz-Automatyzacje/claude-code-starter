@@ -119,7 +119,7 @@ export function katalogRepo(sciezka) {
  * @param {string} plikGit @returns {string | null}
  */
 function glownyWorktree(plikGit) {
-  const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(plikGit, 'utf8'))?.[1]?.trim()
+  const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(plikGit, 'utf8'))?.[1]?.trim().replaceAll('\\', '/')
   const i = gitdir ? gitdir.indexOf('/.git/worktrees/') : -1
   return gitdir && i > 0 ? resolve(dirname(plikGit), gitdir.slice(0, i)) : null
 }

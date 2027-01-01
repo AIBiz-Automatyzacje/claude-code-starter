@@ -71,7 +71,7 @@ function cwdSesji(projekty, slug, sesja) {
  * Projekt rekordu: nazwa katalogu repo, bez repo — katalogu sesji (cwd), a bez cwd — ze sciezki transkryptu (slug).
  * @param {string} slug @param {string | null} katalog @returns {string}
  */
-const nazwaProjektu = (slug, katalog) => (katalog ? basename(katalog) : slug.replace(/^-Users-[^-]+-/, ''))
+const nazwaProjektu = (slug, katalog) => (katalog ? basename(katalog) : slug.replace(/^(?:-|[A-Za-z]--)Users-[^-]+-/, ''))
 
 /**
  * @param {import('./zrodla.mjs').Run} run
