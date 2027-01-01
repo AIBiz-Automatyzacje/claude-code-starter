@@ -252,6 +252,12 @@ na kodzie sprzed zmiany pada (`zielony-wynik.test.mjs`).
 | Naprawa bez sprawdzonego testu wygląda jak sprawdzona | Pominięty wpis kontroli znaczył „bez uwag” | Kontrola odpowiada na numerowaną listę napraw. Brak odpowiedzi idzie do tury poprawek, a uwagi zamknięte bez zmiany kodu testu nie potrzebują | Sekcja „Test przed poprawką”: liczba z testem równa liczbie napraw albo powód w commicie tury poprawek |
 | Faza z kodem w `.mts`, `.java` albo `.php` bez żadnego recenzenta | Zamknięta lista rozszerzeń kodu | Kodem jest wszystko, co nie jest dokumentem, zasobem ani konfiguracją. Sam arkusz stylów czyta recenzent zgodności z planem | „Reviewerzy aktywni” w raporcie fazy z takim plikiem |
 
+Blokada haseł to PR #53 (`env-odczyt.test.mjs`).
+
+| Co mogło się stać | Przyczyna | Co zmienione | Jak sprawdzić |
+|---|---|---|---|
+| Hasła z `.env` trafiają do zapisu rozmowy, chociaż `cat .env` jest zablokowany | Hook widział tylko komendy powłoki, a plik czytają też `Read`, `Grep`, `Monitor` i kod w `node -e` albo `python -c` | Hook dostaje te narzędzia i ocenia kod w komendzie. Obecność klucza, nazwy, zapis do pliku i wczytanie do procesu przechodzą. Nadal przechodzi skrypt z osobnego pliku, który sam czyta `.env` | Poproś Claude'a: „odczytaj `.env.example`, a potem `.env` narzędziem Read”. Pierwszy plik się otwiera, przy drugim jest „Hook env-wartosci”. W zapisie autopilota ta blokada nie zatrzymuje zwykłej pracy: po niej jest jedna komenda zastępcza, a nie seria prób |
+
 ## Wyniki
 
 Po każdym sprawdzonym zadaniu dopisz jeden wiersz.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Hook PreToolUse (Bash, PowerShell): blokuje komende, ktora wypisalaby wartosci z plikow .env* do transkryptu (P20 A10). Sesje vibersi
+// Hook PreToolUse (Bash, Monitor, PowerShell, Read, Grep): blokuje komende, ktora wypisalaby wartosci z plikow .env* do transkryptu (P20 A10). Sesje vibersi
 // wypisaly tak hasla bazy i konta testowego (etap 2, `grep -n "E2E_" .env.e2e`) i adres konta testowego (etap 3,
 // `grep '^E2E_TEST_EMAIL=' .env.e2e | cut -d= -f2`). Wartosc w transkrypcie zostaje w nim na zawsze, a agenci workflowu
 // czytaja .env* tymi samymi komendami co sesja.
@@ -15,26 +15,28 @@
 // PowerShell: skladni nie rozbieramy, wiec komenda, ktora wymienia plik .env* albo wypisuje wszystkie zmienne, jest zablokowana ze
 // wskazaniem narzedzia Bash. To samo dotyczy `powershell -c` i `cmd /c` wywolanych z Basha. Samo narzedzie PowerShell szablon
 // wylacza w settings.json; hook jest na wypadek, gdy ktos je wlaczy.
+// A6: narzedzia Read i Grep oraz kod podany interpreterowi (`node -e`, `python3 -c`, heredoc) ocenia env-odczyt.mjs. Monitor
+// uruchamia komende powloki jak Bash.
 // Kod wyjscia 2 = blokada z powodem na stderr (Claude Code przekazuje go modelowi); nieczytelne wejscie = przepuszczenie.
 
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+import { czyPlikEnv, ocenKod, odczytNarzedziem, rozwinGlob, uruchomienieKodu, ZMIENNE_JAWNE } from './env-odczyt.mjs'
+
 const KOD_BLOKADY = 2
-// Plik .env* z wartosciami (takze glob `.env*`); wzorce bez wartosci przechodza.
-// Bez wielkosci liter: dysk Maca i Windows ich nie rozroznia (`cat .ENV`).
-const PLIK_ENV = /(?:^|\/)\.env[\w.*?~-]*$/i
-const WZORZEC = /\.(?:example|sample|template|dist)$/i
 // Komendy, ktore wypisuja tresc czytanego pliku (calosc albo wybrane linie).
 const CZYTAJACE = new Set(['cat', 'bat', 'less', 'more', 'head', 'tail', 'tac', 'nl', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed',
   'awk', 'gawk', 'cut', 'sort', 'uniq', 'strings', 'xxd', 'od', 'hexdump', 'diff', 'comm', 'paste', 'column', 'jq', 'yq', 'rev',
   'fold', 'base64', 'tr'])
 // Komendy, ktorych argumentem bywa `$(…)` z wartoscia wypisywana wprost.
 const WYPISUJACE = new Set(['echo', 'printf', 'print', 'cat', 'tee', 'logger'])
+const POWLOKI = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh'])
 const GREP = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag'])
+const ZNACZNIK_HEREDOCA = /^__HEREDOC_(\d+)__$/
 const OPERATORY = new Set(['|', '||', '&&', ';', '&', '\n', '(', ')'])
 
-/** @typedef {'env-plik' | 'show-sensitive' | 'zmienne' | 'xtrace' | 'powershell'} Rodzaj */
+/** @typedef {'env-plik' | 'narzedzie' | 'show-sensitive' | 'zmienne' | 'xtrace' | 'powershell'} Rodzaj */
 /** @typedef {{ blokada: false } | { blokada: true, plik: string, komenda: string, rodzaj: Rodzaj }} Ocena */
 /** @typedef {{ nazwa: string, argumenty: string[], surowe: string[], plikiWe: string[], doPliku: boolean, stderrDoPliku: boolean, tee: boolean }} Komenda */
 
@@ -48,12 +50,21 @@ const OPAKOWANIA = new Map([['then', ''], ['do', ''], ['else', ''], ['elif', '']
 const OPCJE_Z_ARGUMENTEM = { grep: 'efmABCdD', egrep: 'efmABCdD', fgrep: 'efmABCdD', rg: 'efmABCtgM', ag: 'fmABCG', sed: 'efl',
   awk: 'Ffv', gawk: 'Ffv', cut: 'dfcb', head: 'nc', tail: 'nc' }
 
-/** @param {string} t takze sciezka Windows (`C:\\app\\.env`) @returns {boolean} */
-const czyPlikEnv = (t) => PLIK_ENV.test(t.replaceAll('\\', '/')) && !WZORZEC.test(t)
-
 /** @param {string} komenda @returns {string} komenda bez tresci heredoc (cialo to dane programu, nie komendy powloki) */
 export function bezHeredoc(komenda) {
   return komenda.replace(/<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, (m) => m.slice(0, m.indexOf('\n')))
+}
+
+const HEREDOC = /<<-?\s*(?:\\|(['"]?))([A-Za-z_][\w.-]*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g
+
+/**
+ * Zamienia heredoc na wejscie z pliku-znacznika (`python3 - <<EOF` → `python3 - < __HEREDOC_0__`), zeby ocenic cialo, gdy jest
+ * kodem interpretera albo powloki.
+ * @param {string} komenda @param {string[]} ciala dopisywane ciala heredocow @returns {string}
+ */
+function heredocNaWejscie(komenda, ciala) {
+  // Znacznik w samym ciele (tekst o tym hooku) nie moze wskazac z powrotem na cialo.
+  return komenda.replace(HEREDOC, (_, _cudzyslow, _znacznik, resztaLinii, cialo) => ` < __HEREDOC_${ciala.push(cialo.replaceAll('__HEREDOC_', '__heredoc_')) - 1}__${resztaLinii}`)
 }
 
 /**
@@ -108,7 +119,7 @@ export function tokeny(s) {
     const t = m[1] ?? ''
     wynik.push(OPERATOR.test(t) ? t : t.replace(/'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/g, (_, a, b, c) => a ?? (b === undefined ? c : b.replace(/\\([$`"\\])/g, '$1'))))
   }
-  return { tokeny: wynik.filter((t) => t !== ''), reszta: tekst.slice(koniec).trim() }
+  return { tokeny: wynik, reszta: tekst.slice(koniec).trim() }
 }
 
 /** @param {string[]} t @returns {string[][][]} komendy (lista potokow, potok = lista komend) */
@@ -174,7 +185,8 @@ export function rozbierz(k) {
 /**
  * @param {string} nazwa komenda (opcje z argumentem z OPCJE_Z_ARGUMENTEM)
  * @param {string[]} a
- * @returns {{ flagi: Map<string, string>, pozycyjne: string[], wzorce: string[] }} wzorce = `-e`; flaga `-f` = skrypt z pliku
+ * @returns {{ flagi: Map<string, string>, pozycyjne: string[], wzorce: string[], globy: string[] }} wzorce = `-e`; flaga `-f` = skrypt
+ *   z pliku; globy = `--include`, `--glob`, `-g`
  */
 function opcje(nazwa, a) {
   const zArgumentem = OPCJE_Z_ARGUMENTEM[/** @type {keyof typeof OPCJE_Z_ARGUMENTEM} */ (nazwa)] ?? ''
@@ -184,10 +196,13 @@ function opcje(nazwa, a) {
   const pozycyjne = []
   /** @type {string[]} */
   const wzorce = []
+  /** @type {string[]} */
+  const globy = []
   for (let i = 0; i < a.length; i++) {
     const t = a[i]
     if (/^--(?:regexp|expression)$/.test(t)) { wzorce.push(a[++i] ?? ''); continue }
     if (/^--(?:regexp|expression)=/.test(t)) { wzorce.push(t.slice(t.indexOf('=') + 1)); continue }
+    if (/^--(?:include|i?glob)(?:=|$)/.test(t)) { globy.push(t.includes('=') ? t.slice(t.indexOf('=') + 1) : (a[++i] ?? '')); continue }
     if (/^--/.test(t)) { flagi.set(t.replace(/=.*$/, ''), t.includes('=') ? t.slice(t.indexOf('=') + 1) : ''); continue }
     if (!/^-[A-Za-z]/.test(t)) { pozycyjne.push(t); continue }
     for (let j = 1; j < t.length; j++) {
@@ -195,11 +210,12 @@ function opcje(nazwa, a) {
       if (!zArgumentem.includes(f)) { flagi.set(`-${f}`, ''); continue }
       const wartosc = t.slice(j + 1) || (a[++i] ?? '')
       if (f === 'e') wzorce.push(wartosc)
+      else if (f === 'g') globy.push(wartosc)
       else flagi.set(`-${f}`, wartosc)
       break
     }
   }
-  return { flagi, pozycyjne, wzorce }
+  return { flagi, pozycyjne, wzorce, globy }
 }
 
 /** @param {string} p @returns {boolean} wzorzec grep -o, ktory nie obejmie wartosci po `=` (najwyzej kilka znakow, np. host) */
@@ -213,7 +229,7 @@ function wzorzecBezWartosci(p) {
 
 // Podstawienie usuwajace wartosc kazdej linii: lewa strona to `=.*` z prefiksem pustym, `^` albo klasa nazwy klucza, prawa bez `&`.
 const PREFIKS_KLUCZA = String.raw`\^?(?:\\?\(?\[[A-Za-z0-9_-]+\][*+]\\?\)?)?`
-const PODSTAWIENIE = new RegExp(String.raw`^s(.)(${PREFIKS_KLUCZA})=\.\*\1([^]*?)\1[gp]*$`)
+const PODSTAWIENIE = new RegExp(String.raw`^s(.)(${PREFIKS_KLUCZA})=\.\*\$?\1([^]*?)\1[gp]*$`)
 
 /** @param {string} skrypt @returns {boolean} skrypt sed z podstawieniem usuwajacym wartosci; usuwanie linii (`/^#/d`) tylko obok niego */
 function sedBezWartosci(skrypt) {
@@ -234,7 +250,7 @@ function sedBezWartosci(skrypt) {
 function bezWartosci(k, zPliku) {
   const { flagi, pozycyjne, wzorce } = opcje(k.nazwa, k.argumenty)
   if (GREP.has(k.nazwa)) {
-    if (['-c', '-l', '-L', '-q', '--count', '--files-with-matches', '--files-without-match', '--quiet'].some((f) => flagi.has(f))) return true
+    if (['-c', '-l', '-L', '-q', '--count', '--files-with-matches', '--files-without-match', '--quiet', '--files'].some((f) => flagi.has(f))) return true
     if (flagi.has('-f')) return false
     const wzorzec = wzorce[0] ?? pozycyjne[0] ?? ''
     return (flagi.has('-o') || flagi.has('--only-matching')) && wzorzecBezWartosci(wzorzec)
@@ -249,6 +265,10 @@ function bezWartosci(k, zPliku) {
   if (k.nazwa === 'cut') return separator === '=' && flagi.get('-f') === '1'
   if (k.nazwa === 'awk' || k.nazwa === 'gawk') {
     return separator === '=' && !flagi.has('-f') && /^(?:!?\/[^/]*\/)?\s*\{\s*print \$1;?\s*\}$/.test(pozycyjne[0] ?? '')
+  }
+  if (k.nazwa === 'perl') {
+    const u = uruchomienieKodu(k.nazwa, k.argumenty)
+    return Boolean(u?.drukuje && u.kod.length && u.kod.every(sedBezWartosci))
   }
   // jq z sama lista kluczy albo licznikiem (wynik `--show-sensitive --format json` bez wartosci): `keys[]`, `.[].key`, `map(.key)`.
   if (k.nazwa === 'jq') return !zPliku && pozycyjne.length === 1 && FILTR_JQ_BEZ_WARTOSCI.test(pozycyjne[0] ?? '')
@@ -274,10 +294,6 @@ function maskaTabeli(k) {
   }
   return k.nazwa === 'wc' || (k.nazwa === 'jq' && bezWartosci(k, false))
 }
-
-// Nazwy zmiennych srodowiska bez sekretow (sciezki, jezyk, terminal) — `printenv PATH` przechodzi.
-const ZMIENNE_JAWNE = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'PWD', 'OLDPWD', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE',
-  'TERM', 'HOSTNAME', 'NODE_ENV', 'CLAUDE_PROJECT_DIR', 'CLAUDE_JOB_DIR', 'EDITOR', 'PAGER'])
 
 /** @param {Komenda} k @returns {Rodzaj | null} komenda sama wypisuje sekrety (bez pliku .env*) */
 function zrodloSekretow(k) {
@@ -312,15 +328,20 @@ function komendaZdalna(k) {
       const t = a[i] ?? ''
       if (['--env', '--user', '--workdir', '--env-file', '--index'].includes(t)) { i++; continue }
       if (t.startsWith('-')) { if (/^-[A-Za-z]$/.test(t) && zArgumentem.includes(t[1] ?? '')) i++; continue }
-      return a.slice(i + 1).join(' ') || null
+      return zlozona(a.slice(i + 1)) || null
     }
     return null
   }
+  // ssh skleja argumenty spacja i oddaje powloce; docker i kubectl przekazuja je osobno, wiec cudzyslowy wracaja. Heredoc idzie dalej.
+  const zlozona = (/** @type {string[]} */ reszta) => [
+    ...reszta.map((x) => (k.nazwa === 'ssh' || /^[\w./:=@%+-]+$/.test(x) ? x : `'${x.replaceAll("'", "'\\''")}'`)),
+    ...(reszta.length ? k.plikiWe.filter((p) => ZNACZNIK_HEREDOCA.test(p)).map((p) => `< ${p}`) : []),
+  ].join(' ')
   if (k.nazwa === 'ssh') return poCelu(0, 'bcDEeFIiJLlmOopQRSWw')
   if ((k.nazwa === 'docker' || k.nazwa === 'podman') && a[0] === 'exec') return poCelu(1, 'euw')
   if (k.nazwa === 'docker' && a[0] === 'compose' && a[1] === 'exec') return poCelu(2, 'euw')
   if (k.nazwa === 'docker-compose' && a[0] === 'exec') return poCelu(1, 'euw')
-  if (k.nazwa === 'kubectl' && a[0] === 'exec' && a.includes('--')) return a.slice(a.indexOf('--') + 1).join(' ') || null
+  if (k.nazwa === 'kubectl' && a[0] === 'exec' && a.includes('--')) return zlozona(a.slice(a.indexOf('--') + 1)) || null
   return null
 }
 
@@ -329,7 +350,7 @@ function wlaczaXtrace(k) {
   const krotkie = (/** @type {string} */ a) => /^-[A-Za-z]*x[A-Za-z]*$/.test(a)
   const xtrace = (/** @type {string[]} */ flagi) => flagi.some((a, i) => krotkie(a) || (/^-[A-Za-z]*o$/.test(a) && flagi[i + 1] === 'xtrace'))
   if (k.nazwa === 'set') return xtrace(k.argumenty)
-  if (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(k.nazwa)) {
+  if (POWLOKI.has(k.nazwa)) {
     // Opcje powloki tylko przed skryptem (`bash skrypt.sh -x` to argument skryptu); xtrace ze stderr w pliku nie trafia do transkryptu.
     const skrypt = k.argumenty.findIndex((a, i) => !a.startsWith('-') && !a.startsWith('+') && !/^-[A-Za-z]*o$/.test(k.argumenty[i - 1] ?? ''))
     return !k.stderrDoPliku && xtrace(skrypt === -1 ? k.argumenty : k.argumenty.slice(0, skrypt))
@@ -353,64 +374,142 @@ function wypiszeWynik(komendy, i, tabela = false) {
 
 /** @param {Komenda} k @returns {string[]} pliki czytane przez komende (argumenty pozycyjne poza wzorcem i skryptem, wejscie `<`) */
 function plikiKomendy(k) {
-  const { flagi, pozycyjne, wzorce } = opcje(k.nazwa, k.argumenty)
+  const { flagi, pozycyjne, wzorce, globy } = opcje(k.nazwa, k.argumenty)
   const pierwszyToWzorzec = (GREP.has(k.nazwa) || ['sed', 'awk', 'gawk', 'jq'].includes(k.nazwa)) && !wzorce.length && !flagi.has('-f')
-  return [...(pierwszyToWzorzec ? pozycyjne.slice(1) : pozycyjne), ...k.plikiWe]
+  // `grep -r --include='.env*' KLUCZ .`, `rg -g '.env*' KLUCZ`: glob wskazuje plik tak samo jak argument.
+  return [...(pierwszyToWzorzec ? pozycyjne.slice(1) : pozycyjne), ...k.plikiWe, ...globy.flatMap(rozwinGlob)]
 }
 
 /**
  * Zmienne przypisane z podstawienia, ktore czyta sekret bez pliku (`U=$(… --show-sensitive …)`, `U=$(printenv KLUCZ)`):
  * podstawienie wypisane wprost zostaloby zablokowane.
- * @param {Komenda} k @param {string[]} podstawienia @returns {Array<[string, Ocena & { blokada: true }]>}
+ * @param {Komenda} k @param {string[]} podstawienia @param {string[]} ciala @returns {Array<[string, Ocena & { blokada: true }]>}
  */
-function zmienneZSekretem(k, podstawienia) {
+function zmienneZSekretem(k, podstawienia, ciala) {
   /** @type {Array<[string, Ocena & { blokada: true }]>} */
   const wynik = []
   for (const [i, a] of k.surowe.entries()) {
     const nazwa = /^([A-Za-z_]\w*)=$/.exec(a)?.[1]
     const znacznik = /^__PODSTAWIENIE_(\d+)__$/.exec(k.surowe[i + 1] ?? '')
     if (!nazwa || !znacznik) continue
-    const ocena = ocenKomende(podstawienia[Number(znacznik[1])] ?? '', true)
+    const ocena = ocenKomende(podstawienia[Number(znacznik[1])] ?? '', true, ciala)
     // Tylko sekrety bez pliku: wartosc z .env* w zmiennej (`T=$(grep … .env | cut -d= -f2-)`) to dozwolony wzorzec od P20.
     if (ocena.blokada && ocena.rodzaj !== 'env-plik') wynik.push([nazwa, ocena])
   }
   return wynik
 }
 
+/** @param {Komenda} k @param {Map<string, string>} sciezki @returns {Komenda} komenda ze zmienna zastapiona plikiem .env* */
+function podstawSciezki(k, sciezki) {
+  if (!sciezki.size) return k
+  const podstaw = (/** @type {string} */ a) => a.replace(/\$(?:\{(\w+)\}|(\w+))$/, (calosc, x, y) => sciezki.get(x ?? y) ?? calosc)
+  return { ...k, argumenty: k.argumenty.map(podstaw), plikiWe: k.plikiWe.map(podstaw) }
+}
+
+/** @param {Komenda[]} komendy @param {Map<string, string>} sciezki dopisywane zmienne */
+function zapamietajSciezki(komendy, sciezki) {
+  const k = komendy[0]
+  if (komendy.length !== 1 || !k) return
+  if (k.nazwa === 'for' && k.argumenty[1] === 'in') {
+    const plik = k.argumenty.slice(2).find(czyPlikEnv)
+    if (plik) sciezki.set(k.argumenty[0] ?? '', plik)
+    else sciezki.delete(k.argumenty[0] ?? '')
+  }
+  // Samo przypisanie: `E=.env.e2e`, `export E=.env.e2e`.
+  if (k.nazwa && k.nazwa !== 'export') return
+  for (const a of k.surowe) {
+    const m = /^(\w+)=(.*)$/.exec(a)
+    if (m && czyPlikEnv(m[2] ?? '')) sciezki.set(m[1] ?? '', m[2] ?? '')
+    else if (m) sciezki.delete(m[1] ?? '')
+  }
+}
+
+/** @param {Komenda} k @param {string[]} ciala @returns {string[]} ciala heredocow podanych komendzie na wejscie */
+const heredocyKomendy = (k, ciala) => k.plikiWe.flatMap((p) => ciala[Number(ZNACZNIK_HEREDOCA.exec(p)?.[1] ?? -1)] ?? [])
+
+/**
+ * Heredoc wykonany przez powloke: `bash <<EOF`, `bash -s <<EOF`, `ssh host <<EOF`. Ze skryptem albo `-c` heredoc to dane, a nie kod.
+ * @param {Komenda} k @param {string | null} kod komenda z `-c` albo uruchamiana zdalnie @param {string[]} ciala @returns {string[]}
+ */
+function wejsciePowloki(k, kod, ciala) {
+  const powloka = POWLOKI.has(k.nazwa) && (k.argumenty.includes('-s') || k.argumenty.every((a) => a.startsWith('-')))
+  return !kod && (powloka || k.nazwa === 'ssh') ? heredocyKomendy(k, ciala).map((c) => c.replace(/^[ \t]*#.*$/gm, '')) : []
+}
+
+/**
+ * Interpreter z kodem w komendzie (`node -e`, `python3 - <<EOF`, `echo '…' | node`), ktory wypisze wartosci z .env* albo zmienne.
+ * @param {Komenda[]} komendy potok @param {number} i @param {string[]} ciala @param {string[]} podstawienia
+ * @returns {{ plik: string, rodzaj: Rodzaj } | null}
+ */
+function ocenInterpreter(komendy, i, ciala, podstawienia) {
+  const k = komendy[i]
+  const u = k ? uruchomienieKodu(k.nazwa, k.argumenty) : null
+  if (!k || !u || u.wMiejscu || bezWartosci(k, true)) return null
+  const poprzednia = komendy[i - 1]
+  // `python3 -c "$(cat <<'EOF' … EOF)"`: kodem jest cialo heredoca.
+  const kody = u.kod.map((kod) => kod.replace(/__PODSTAWIENIE_(\d+)__/g, (znacznik, n) => {
+    const heredoc = /^\s*cat\s*<\s*__HEREDOC_(\d+)__\s*$/.exec(podstawienia[Number(n)] ?? '')
+    return heredoc ? (ciala[Number(heredoc[1])] ?? '') : znacznik
+  }))
+  if (!kody.length && !u.skrypt) {
+    // Program na wejsciu: heredoc, `<<<` albo tekst z poprzedniej komendy potoku.
+    kody.push(...heredocyKomendy(k, ciala), ...k.plikiWe)
+    if (poprzednia && WYPISUJACE.has(poprzednia.nazwa)) kody.push(poprzednia.argumenty.join(' '), ...heredocyKomendy(poprzednia, ciala))
+  }
+  const plikWejscia = kody.length ? ([...u.pliki, ...k.plikiWe].find(czyPlikEnv) ?? null) : null
+  const plikZPowloki = (/** @type {string} */ komenda) => {
+    // Zdanie z apostrofem (`Don't commit .env`) to nie komenda.
+    if (tokeny(komenda).reszta) return null
+    const ocena = ocenKomende(komenda)
+    return ocena.blokada && (ocena.rodzaj === 'env-plik' || /^\s*(?:env|printenv)\b/.test(komenda)) ? ocena.plik : null
+  }
+  for (const kod of kody) {
+    const trafienie = ocenKod(kod, { jezyk: u.jezyk, drukuje: u.drukuje, plikWejscia }, plikZPowloki)
+    if (trafienie) return trafienie
+  }
+  return null
+}
+
 /**
  * @param {string} komenda tresc wywolania narzedzia Bash
  * @param {boolean} [wypisuje] komenda jest argumentem komendy wypisujacej (`echo $(…)`)
+ * @param {string[]} [ciala] ciala heredocow calej komendy (znacznik w podstawieniu wskazuje te sama liste)
  * @returns {Ocena}
  */
-export function ocenKomende(komenda, wypisuje = true) {
-  const { zewnetrzna, podstawienia } = wytnijPodstawienia(bezHeredoc(komenda))
+export function ocenKomende(komenda, wypisuje = true, ciala = []) {
+  const { zewnetrzna, podstawienia } = wytnijPodstawienia(heredocNaWejscie(komenda, ciala))
   const { tokeny: t, reszta } = tokeny(zewnetrzna)
   // Tekst, ktorego tokenizer nie przeczytal (niedomkniety cudzyslow), z odwolaniem do .env = blokada zamiast cichego konca.
   const nieprzeczytany = /(?:^|[\s/'"])\.env/.exec(reszta)
   if (wypisuje && nieprzeczytany) return { blokada: true, plik: '.env*', komenda: reszta.slice(0, 80), rodzaj: 'env-plik' }
   /** @type {Map<string, Ocena & { blokada: true }>} zmienne z sekretem przypisane wczesniej w tej komendzie */
   const skazone = new Map()
+  /** @type {Map<string, string>} zmienne powloki ze sciezka pliku .env* (`E=.env.e2e; grep X $E`, `for f in .env*; do cat "$f"`) */
+  const sciezki = new Map()
   for (const potok of potoki(t)) {
-    const komendy = potok.map(rozbierz)
+    const komendy = potok.map(rozbierz).map((k) => podstawSciezki(k, sciezki))
+    zapamietajSciezki(komendy, sciezki)
     for (const [i, k] of komendy.entries()) {
       // `U=$(… sekret …); echo "$U"` — wartosc wraca do transkryptu w drugim kroku (pelna wartosc: $U, ${U}; ${#U} to dlugosc).
       const wypisanaZmienna = WYPISUJACE.has(k.nazwa) && [...skazone.keys()].find((n) => k.argumenty.some((a) => new RegExp(`\\$(?:${n}\\b|\\{${n}\\})`).test(a)))
       if (wypisuje && wypisanaZmienna && wypiszeWynik(komendy, i)) return skazone.get(wypisanaZmienna) ?? { blokada: false }
-      for (const [nazwa, ocena] of zmienneZSekretem(k, podstawienia)) skazone.set(nazwa, ocena)
+      for (const [nazwa, ocena] of zmienneZSekretem(k, podstawienia, ciala)) skazone.set(nazwa, ocena)
       // Podstawienie w przypisaniu (`T=$(…)`) nie wypisuje wyniku, ale jego xtrace idzie na stderr — oceniane bez wypisania.
       for (const a of k.surowe) {
         const wypisujeWynik = wypisuje && WYPISUJACE.has(k.nazwa) && k.argumenty.includes(a)
         for (const m of a.matchAll(/__PODSTAWIENIE_(\d+)__/g)) {
-          const wnetrze = ocenKomende(podstawienia[Number(m[1])] ?? '', wypisujeWynik)
+          const wnetrze = ocenKomende(podstawienia[Number(m[1])] ?? '', wypisujeWynik, ciala)
           if (wnetrze.blokada) return wnetrze
         }
       }
       // `bash -c`, `bash -lc`, `sh -ec`, `eval`, `ssh host …`, `docker exec …` — kod oceniany jak komenda lokalna.
       const zC = k.argumenty.findIndex((a) => /^-[A-Za-z]*c[A-Za-z]*$/.test(a))
       const kod = k.nazwa === 'eval' ? k.argumenty.join(' ')
-        : ['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(k.nazwa) && zC !== -1 ? (k.argumenty[zC + 1] ?? '') : komendaZdalna(k)
-      const wnetrze = kod ? ocenKomende(kod, wypisuje) : null
-      if (wnetrze?.blokada) return wnetrze
+        : POWLOKI.has(k.nazwa) && zC !== -1 ? (k.argumenty[zC + 1] ?? '') : komendaZdalna(k)
+      for (const tekstPowloki of [kod, ...wejsciePowloki(k, kod, ciala)]) {
+        const wnetrze = tekstPowloki ? ocenKomende(tekstPowloki, wypisuje, ciala) : null
+        if (wnetrze?.blokada) return wnetrze
+      }
       if (wypisuje && POWLOKA_WINDOWS.test(k.nazwa)) {
         const wWindows = ocenPowershell(k.argumenty.join(' '))
         if (wWindows.blokada) return wWindows
@@ -420,6 +519,8 @@ export function ocenKomende(komenda, wypisuje = true) {
       if (!wypisuje) continue
       const zrodlo = zrodloSekretow(k)
       if (zrodlo && wypiszeWynik(komendy, i, zrodlo === 'show-sensitive')) return { blokada: true, plik: zrodlo === 'show-sensitive' ? '--show-sensitive' : k.nazwa, komenda: tekst, rodzaj: zrodlo }
+      const zKodu = ocenInterpreter(komendy, i, ciala, podstawienia)
+      if (zKodu && wypiszeWynik(komendy, i)) return { blokada: true, ...zKodu, komenda: tekst.slice(0, 200) }
       if (!CZYTAJACE.has(k.nazwa)) continue
       const plik = plikiKomendy(k).find(czyPlikEnv)
       if (!plik || bezWartosci(k, true)) continue
@@ -451,6 +552,19 @@ export function ocenPowershell(komenda) {
   return ocenKomende(komenda)
 }
 
+/**
+ * @param {unknown} wejscie JSON z PreToolUse @returns {Ocena}
+ */
+export function ocenWejscie(wejscie) {
+  const w = /** @type {{ tool_name?: unknown, tool_input?: Record<string, unknown> | null, cwd?: unknown } | null} */ (wejscie)
+  const narzedzie = typeof w?.tool_name === 'string' ? w.tool_name : ''
+  const we = w?.tool_input ?? {}
+  const plik = odczytNarzedziem(narzedzie, we, typeof w?.cwd === 'string' ? w.cwd : process.cwd(), wzorzecBezWartosci)
+  if (plik) return { blokada: true, plik, komenda: narzedzie, rodzaj: 'narzedzie' }
+  if (typeof we.command !== 'string') return { blokada: false }
+  return narzedzie === 'PowerShell' ? ocenPowershell(we.command) : ocenKomende(we.command)
+}
+
 /** @param {Ocena & { blokada: true }} ocena @returns {string} powod blokady z bezpieczna alternatywa */
 export function powodOceny(ocena) {
   if (ocena.rodzaj === 'show-sensitive') {
@@ -459,7 +573,8 @@ export function powodOceny(ocena) {
       + "Nazwy: coolify app env list <uuid> --format json | jq -r '.[].key' (bez --show-sensitive CLI maskuje wartości)."
   }
   if (ocena.rodzaj === 'zmienne') {
-    return `Hook env-wartosci: ${ocena.plik} wypisałoby wartości zmiennych środowiska (także sekrety) do transkryptu.\n`
+    const zrodlo = /^(?:printenv|env|export|declare|typeset|set|docker)$/.test(ocena.plik) ? ocena.plik : `wypisanie zmiennej (${ocena.plik})`
+    return `Hook env-wartosci: ${zrodlo} wypisałoby wartości zmiennych środowiska (także sekrety) do transkryptu.\n`
       + "Nazwy: env | grep -oE '^[A-Za-z_][A-Za-z0-9_]*='. Obecność: [ -n \"$KLUCZ\" ] && echo ustawiona. Wartość do komendy: używaj \"$KLUCZ\" bez wypisania."
   }
   if (ocena.rodzaj === 'xtrace') {
@@ -470,28 +585,47 @@ export function powodOceny(ocena) {
     return `Hook env-wartosci: komenda PowerShell albo cmd używa ${ocena.plik}, a hook nie umie ocenić, czy nie wypisze sekretów do transkryptu.\n`
       + 'Zrób to narzędziem Bash, bez powershell i cmd: tam nazwy kluczy, obecność i wartość do zmiennej przechodzą.'
   }
+  if (ocena.rodzaj === 'narzedzie') {
+    return `Hook env-wartosci: ${ocena.komenda} wczytałby wartości z ${ocena.plik} do transkryptu (sekrety zostają w nim na zawsze).\n`
+      + `${alternatywy(ocena.plik)}\nWyszukiwanie w kodzie: Grep z węższym glob (np. *.ts) albo bez output_mode content. Nie czytaj tego pliku inną drogą.`
+  }
   return powodBlokady(ocena.plik)
+}
+
+/** @param {string} plik @returns {string} zadania na pliku .env* bez wypisania wartosci, narzedziem Bash */
+function alternatywy(plik) {
+  // Glob, wstawka z kodu (`.env.${tryb}`) albo sam koniec sciezki (`base + '/.env'`) nie sa nazwa pliku do komendy.
+  const nazwa = /[*?{}$!]/.test(plik) || /^\/\.env/.test(plik) ? '.env' : plik
+  const p = /[^\w./~:-]/.test(nazwa) ? `"${nazwa}"` : nazwa
+  const zrodlo = nazwa.includes('/') || nazwa.includes('\\') ? p : `./${nazwa}`
+  return `Nazwy kluczy: grep -oE '^[A-Z0-9_]+=' ${p}. Obecność wartości: grep -c '^KLUCZ=.' ${p}.\n`
+    + `Wartość do komendy albo skryptu bez wypisania: set -a; . ${zrodlo}; set +a — albo T=$(grep '^KLUCZ=' ${p} | cut -d= -f2-).\n`
+    + `Zmiana wartości bez odczytu: perl -i -pe 's|^KLUCZ=.*|KLUCZ=nowa|' ${p}. Dopisanie: printf 'KLUCZ=%s\\n' wartość >> ${p}. `
+    + "Skrypt, który zmienia plik, wypisuje tylko stały tekst, np. print('ok')."
 }
 
 /** @param {string} plik @returns {string} */
 export function powodBlokady(plik) {
-  return `Hook env-wartosci: ta komenda wypisałaby wartości z ${plik} do transkryptu (sekrety zostają w nim na zawsze).\n`
-    + `Nazwy kluczy: grep -oE '^[A-Z0-9_]+=' ${plik}. Obecność wartości: grep -c '^KLUCZ=.' ${plik}.\n`
-    + `Wartość do komendy bez wypisania: set -a; . ${plik}; set +a — albo T=$(grep '^KLUCZ=' ${plik} | cut -d= -f2-).`
+  return `Hook env-wartosci: ta komenda wypisałaby wartości z ${plik} do transkryptu (sekrety zostają w nim na zawsze).\n${alternatywy(plik)}`
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  let komenda = ''
-  let powershell = false
+  /** @type {unknown} */
+  let wejscie = null
   try {
-    const wejscie = JSON.parse(readFileSync(0, 'utf8'))
-    komenda = typeof wejscie?.tool_input?.command === 'string' ? wejscie.tool_input.command : ''
-    powershell = wejscie?.tool_name === 'PowerShell'
+    wejscie = JSON.parse(readFileSync(0, 'utf8'))
   } catch {
-    process.stderr.write('env-wartosci: nieczytelne wejście hooka — komenda przepuszczona\n')
+    process.stderr.write('env-wartosci: nieczytelne wejście hooka — narzędzie przepuszczone\n')
     process.exit(0)
   }
-  const ocena = powershell ? ocenPowershell(komenda) : ocenKomende(komenda)
+  /** @type {Ocena} */
+  let ocena = { blokada: false }
+  try {
+    ocena = ocenWejscie(wejscie)
+  } catch {
+    // Komenda, ktorej nie da sie ocenic (np. tysiace zagniezdzen): bez `.env` przechodzi, z nim nie.
+    if (/\.env/i.test(JSON.stringify(wejscie))) ocena = { blokada: true, plik: '.env', komenda: '', rodzaj: 'env-plik' }
+  }
   if (ocena.blokada) {
     process.stderr.write(`${powodOceny(ocena)}\n`)
     process.exit(KOD_BLOKADY)
