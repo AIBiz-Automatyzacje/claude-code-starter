@@ -26,6 +26,8 @@ const CZEKANIE_NA_BLOKADE_SEKUND = 600
 const BLOKADA_PORZUCONA_SEKUND = 1200
 const KROK_CZEKANIA_MS = 1000
 const PLIK_PROCESU = 'pid'
+// Windows odmawia dostepu do katalogu, ktory inny proces wlasnie usuwa albo przenosi; za chwile go nie ma. W innych systemach odmowa jest prawdziwa.
+const CHWILOWA_ODMOWA = process.platform === 'win32' ? ['EPERM', 'EACCES', 'EBUSY'] : []
 // Stryker czyta sciezke jak wzorzec, wiec `app/[examId]/x.ts` nie pasuje do pliku o tej nazwie, a zakresu linii przy wzorcu nie przyjmuje
 // (Exam Platform: kazda strona w katalogu z nawiasem). Przecinek dzieli liste --mutate. Samo `(auth)` i `@modal` wzorcem nie jest.
 const SCIEZKA_JAK_WZORZEC = /[[\]{}*?,]|[!+@]\(|^!/
@@ -151,7 +153,7 @@ function wlasciciel(katalog) {
   try {
     return Number(readFileSync(join(katalog, PLIK_PROCESU), 'utf8')) || 0
   } catch (e) {
-    if (kodBledu(e, ['ENOENT'])) return 0
+    if (kodBledu(e, ['ENOENT', ...CHWILOWA_ODMOWA])) return 0
     throw e
   }
 }
@@ -181,7 +183,7 @@ function zajmij(katalog) {
     writeFileSync(join(katalog, PLIK_PROCESU), String(process.pid))
     return true
   } catch (e) {
-    if (kodBledu(e, ['EEXIST', 'ENOENT'])) return false
+    if (kodBledu(e, ['EEXIST', 'ENOENT', ...CHWILOWA_ODMOWA])) return false
     throw e
   }
 }
@@ -196,7 +198,7 @@ function usunPorzucona(katalog) {
   try {
     renameSync(katalog, naBok)
   } catch (e) {
-    if (kodBledu(e, ['ENOENT', 'EPERM', 'EACCES'])) return
+    if (kodBledu(e, ['ENOENT', ...CHWILOWA_ODMOWA])) return
     throw e
   }
   if (!porzucona(naBok)) {
@@ -204,10 +206,10 @@ function usunPorzucona(katalog) {
       renameSync(naBok, katalog)
       return
     } catch (e) {
-      if (!kodBledu(e, ['EEXIST', 'ENOTEMPTY', 'EPERM'])) throw e
+      if (!kodBledu(e, ['EEXIST', 'ENOTEMPTY', ...CHWILOWA_ODMOWA])) throw e
     }
   }
-  rmSync(naBok, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  rmSync(naBok, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 }
 
 /**
@@ -234,7 +236,7 @@ export function zBlokada(projekt, praca, o = {}) {
     return praca()
   } finally {
     // Po 20 minutach blokade mogl przejac inny proces; jego blokady nie zwalniamy.
-    if (wlasciciel(katalog) === process.pid) rmSync(katalog, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    if (wlasciciel(katalog) === process.pid) rmSync(katalog, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 }
 
@@ -243,7 +245,7 @@ function wiekSekund(sciezka) {
   try {
     return (Date.now() - statSync(sciezka).mtimeMs) / 1000
   } catch (e) {
-    if (kodBledu(e, ['ENOENT'])) return null
+    if (kodBledu(e, ['ENOENT', ...CHWILOWA_ODMOWA])) return null
     throw e
   }
 }
