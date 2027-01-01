@@ -258,7 +258,7 @@ Blokada haseł to PR #53 (`env-odczyt.test.mjs`).
 |---|---|---|---|
 | Hasła z `.env` trafiają do zapisu rozmowy, chociaż `cat .env` jest zablokowany | Hook widział tylko komendy powłoki, a plik czytają też `Read`, `Grep`, `Monitor` i kod w `node -e` albo `python -c` | Hook dostaje te narzędzia i ocenia kod w komendzie. Obecność klucza, nazwy, zapis do pliku i wczytanie do procesu przechodzą. Nadal przechodzi skrypt z osobnego pliku, który sam czyta `.env` | Próba na pliku z fałszywą wartością, nigdy na prawdziwym `.env`: w terminalu projektu `echo 'KLUCZ=falszywa-wartosc' > .env.proba`, a w nowej sesji „odczytaj `.env.proba` narzędziem Read”. Ma się pojawić „Hook env-wartosci”. Potem usuń plik. W zapisie autopilota ta blokada nie zatrzymuje zwykłej pracy: po niej jest jedna komenda zastępcza, a nie seria prób |
 
-Luki A7–A9 to osobny PR po #53.
+Luki A7–A9 to PR #54.
 
 | Co mogło się stać | Przyczyna | Co zmienione | Jak sprawdzić |
 |---|---|---|---|
