@@ -414,7 +414,8 @@ a stary plik idzie do `docs/archiwum/` — przestaje ładować się do każdego 
    na miejscu: popraw `paths` albo wpisy wg Fazy 1.7 i uruchom `wiedza.mjs indeks --zapisz`, a stary plik przenieś
    dopiero po zapisanym indeksie.
 5. `odwolania` z wyniku `zastosuj` (`plik:linia` spoza `docs/`, które nadal wskazują stary plik): w `.coderabbit.yaml`
-   zamień ścieżkę na `docs/learned-patterns.md` (bez tego bot szuka kontekstu w usuniętym pliku) i dołącz plik do commitu;
+   zamień wpis w `filePatterns` na obiekt `- files: "docs/learned-patterns.md"` z polem `applyTo: "**/*"` (stara ścieżka kieruje bota do
+   usuniętego pliku, a sama nowa ścieżka bez `applyTo` działa tylko na pliki w `docs/`) i dołącz plik do commitu;
    pozostałe wypisz w raporcie dla operatora — CLAUDE.md nie edytujesz.
    Commit: `git add -A docs/solutions docs/learned-patterns.md docs/archiwum .claude/rules` (plus `.coderabbit.yaml`, gdy go
    poprawiłeś) i `docs(wiedza): konwersja learned-patterns do wiedzy projektu`.

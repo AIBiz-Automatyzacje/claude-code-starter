@@ -54,8 +54,12 @@ Najpierw `node .claude/scripts/pr/tryb-recenzji.mjs`. `recenzjaPr: "bez-bota"` z
      stałej z sekcji „Pliki skilla”,
    - w `knowledge_base.code_guidelines.filePatterns` wpisz TYLKO istniejące pliki —
      sprawdź kolejno: pliki ze stałych `CODING_RULES` i `STACK_RULES`, `CLAUDE.md`,
-     dodatkowe konwencje w `docs/` (np. `docs/figma-build-conventions.md`); gdy pliku
-     ze stałej nie ma, usuń go także z bloku `**/*.{ts,tsx}`,
+     `docs/learned-patterns.md` (spis reguł projektu) i dodatkowe konwencje w `docs/`
+     (np. `docs/figma-build-conventions.md`); gdy pliku ze stałej nie ma, usuń go także
+     z bloku `**/*.{ts,tsx}`,
+   - każdy plik z `docs/` wpisz jako obiekt z polami `files` i `applyTo` (wzór w template; `applyTo` to ścieżki
+     kodu, którego plik dotyczy, a dla reguł całego projektu `"**/*"`). Plik wpisany samym tekstem obowiązuje
+     tylko w swoim katalogu, więc bot nie stosuje go do kodu,
    - jeśli branch główny to nie `main` (sprawdź `git symbolic-ref refs/remotes/origin/HEAD`
      lub `git branch`) — popraw `base_branches`.
 
