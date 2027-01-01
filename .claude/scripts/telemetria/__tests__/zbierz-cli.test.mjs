@@ -19,7 +19,8 @@ function uruchom(argumenty, stdin) {
   const wyjscie = mkdtempSync(join(tmpdir(), 'telemetria-cli-'))
   const pliki = { plik: join(wyjscie, 'pipeline.jsonl'), bledy: join(wyjscie, 'bledy.log'), znacznik: join(wyjscie, 'znacznik.txt') }
   const wynik = spawnSync(process.execPath, [CLI, ...argumenty, '--projekty', projekty, '--plik', pliki.plik, '--bledy', pliki.bledy, '--znacznik', pliki.znacznik], {
-    input: stdin, encoding: 'utf8',
+    // HOME fixture'u: wylacznik telemetrii ustawiony na komputerze nie moze zmieniac wyniku testu.
+    input: stdin, encoding: 'utf8', env: { ...process.env, HOME: wyjscie, USERPROFILE: wyjscie },
   })
   return { wynik, pliki, sprzatnij: () => { rmSync(projekty, { recursive: true, force: true }); rmSync(wyjscie, { recursive: true, force: true }) } }
 }

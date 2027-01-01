@@ -7,6 +7,9 @@ import { polecenie } from '../system/platforma.mjs'
 // Raport ESLint/knip/Strykera na duzym projekcie ma kilka MB JSON.
 const BUFOR_WYJSCIA = 64 * 1024 * 1024
 
+/** Tytul ostrzezenia GitHub Actions o kontroli, ktora padla zamiast sprawdzic kod (pisze bramki.mjs, czyta ci-pr.mjs). */
+export const TYTUL_OSTRZEZENIA_CI = 'Kontrola nie zadziałała'
+
 /** @typedef {{ plik: string | null, linia: number | null, regula: string, opis: string }} Trafienie */
 /**
  * Status: ok | porazka (trafienia do naprawy) | brak (narzedzie lub dane nieobecne) | blad (narzedzie padlo, powod)

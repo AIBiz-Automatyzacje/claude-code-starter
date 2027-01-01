@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path'
 import test, { describe } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { TYTUL_OSTRZEZENIA_CI } from '../../bramki/uruchom.mjs'
 import { linieBledow, LINII_NA_CHECK, ocenCi, stanCi } from '../ci-pr.mjs'
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'ci-pr.mjs')
@@ -57,8 +58,8 @@ describe('linieBledow', () => {
 })
 
 describe('stanCi', () => {
-  /** @param {ReturnType<typeof check>[][]} kolejne */
-  function zrodlo(kolejne) {
+  /** @param {ReturnType<typeof check>[][]} kolejne @param {Record<string, { title?: string | null, message?: string }[]>} [adnotacje] */
+  function zrodlo(kolejne, adnotacje = {}) {
     let teraz = 0
     let nr = 0
     /** @type {string[]} */
@@ -70,6 +71,7 @@ describe('stanCi', () => {
       gh: {
         checki: async () => kolejne[Math.min(nr++, kolejne.length - 1)],
         log: async (/** @type {string} */ run, /** @type {string} */ zadanie) => { logi.push(`${run}/${zadanie}`); return LOG },
+        adnotacje: async (/** @type {string} */ zadanie) => adnotacje[zadanie] ?? [],
       },
     }
   }
@@ -80,6 +82,14 @@ describe('stanCi', () => {
     assert.equal(stan.stan, 'czerwone')
     assert.deepEqual(stan.padle.map((p) => p.linie), [LINIE, []])
     assert.deepEqual([z.logi, z.czas()], [['52359/16194'], 40_000])
+  })
+
+  test('kontrola, ktora padla w zielonym checku, trafia do niesprawdzone; inne ostrzezenia i checki spoza Actions nie', async () => {
+    const zielone = [check('bramki domknięcia', 'pass'), check('inne-ci', 'pass', 'https://ci.example/1')]
+    const z = zrodlo([zielone], { 16194: [{ title: TYTUL_OSTRZEZENIA_CI, message: 'knip: kod 2' }, { title: null, message: 'Node 20 is deprecated' }] })
+    assert.deepEqual(await stanCi(z.gh, z.zegar, { czekajMin: 0, coS: 20 }), { stan: 'zielone', padle: [], wToku: [], niesprawdzone: ['knip: kod 2'] })
+    const bez = zrodlo([zielone])
+    assert.deepEqual(await stanCi(bez.gh, bez.zegar, { czekajMin: 0, coS: 20 }), { stan: 'zielone', padle: [], wToku: [] })
   })
 
   test('koniec okna przy trwajacych checkach: w-toku; bez okna ani razu nie spi', async () => {
@@ -110,6 +120,14 @@ describe('CLI', { skip: process.platform === 'win32' && 'atrapa gh to skrypt z s
     const gh = `if (a === 'pr checks 7 --json name,bucket,link') { process.stdout.write(${JSON.stringify(JSON.stringify([check('quality', 'fail')]))}); process.exit(1) }
 if (a === 'run view 52359 --job 16194 --log-failed') process.stdout.write(${JSON.stringify(LOG)})`
     assert.deepEqual(uruchom(gh, '--pr', '7'), { status: 0, wynik: { stan: 'czerwone', padle: [{ nazwa: 'quality', link: LINK, linie: LINIE }], wToku: [] } })
+  })
+
+  test('ostrzezenia zielonego checku z API; blad ich odczytu nie psuje stanu CI', () => {
+    const checki = `if (a.startsWith('pr checks')) process.stdout.write(${JSON.stringify(JSON.stringify([check('bramki domknięcia', 'pass')]))})\n`
+    const adnotacje = JSON.stringify(JSON.stringify([{ title: TYTUL_OSTRZEZENIA_CI, message: 'sizeLimit: build padł' }]))
+    const api = `else if (a === 'api repos/{owner}/{repo}/check-runs/16194/annotations?per_page=100') process.stdout.write(${adnotacje})`
+    assert.deepEqual(uruchom(checki + api).wynik, { stan: 'zielone', padle: [], wToku: [], niesprawdzone: ['sizeLimit: build padł'] })
+    assert.deepEqual(uruchom(`${checki}else { process.stderr.write('HTTP 403'); process.exit(1) }`).wynik, { stan: 'zielone', padle: [], wToku: [] })
   })
 
   test('PR bez checkow = brak; blad gh i zle argumenty nie udaja zielonego CI', () => {

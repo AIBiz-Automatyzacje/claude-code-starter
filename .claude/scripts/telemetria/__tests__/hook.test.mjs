@@ -2,7 +2,7 @@
 // przez powloke, z $CLAUDE_PROJECT_DIR i wejsciem hooka na stdin. HOME podstawiony, zeby nie dotykac prawdziwej telemetrii.
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,6 +69,40 @@ test('pierwszy hook bez znacznika nie robi pelnego skanu historii (tylko ostatni
   try {
     assert.equal(wynik.status, 0)
     assert.equal(odczytajRekordy(plik).ostatnie.has('wf_aaa-111|run|wf_aaa-111'), false, 'stara historia = reczny --skan, nie hook')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+// Ocena szablonu 1.01.2027 (A8): skan obejmuje wszystkie projekty komputera, wiec operator musi moc go wylaczyc jednym poleceniem.
+test('wylacznik: po --wylacz hook, --skan i raport niczego nie czytaja, a dane zostaja; --wlacz przywraca zbieranie', () => {
+  const home = mkdtempSync(join(tmpdir(), 'telemetria-home-'))
+  try {
+    const projekty = join(home, '.claude', 'projects')
+    mkdirSync(projekty, { recursive: true })
+    zbudujFixture(projekty)
+    const plik = join(home, '.claude', 'telemetry', 'pipeline.jsonl')
+    const uruchom = (/** @type {string} */ skrypt, /** @type {string[]} */ ...a) => spawnSync(process.execPath, [join(REPO, '.claude', 'scripts', 'telemetria', skrypt), ...a],
+      { input: '{"session_id":"inna"}', encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } })
+
+    const wylaczenie = uruchom('zbierz.mjs', '--wylacz')
+    assert.equal(wylaczenie.status, 0, wylaczenie.stderr)
+    assert.match(wylaczenie.stdout, /we wszystkich projektach na tym komputerze/)
+    const hook = uruchom('zbierz.mjs', '--hook')
+    assert.deepEqual([hook.status, hook.stdout], [0, ''])
+    assert.match(uruchom('zbierz.mjs', '--skan').stdout, /telemetria jest wylaczona/)
+    const raport = uruchom('raport.mjs', '--od', '2026-01-01', '--do', '2026-12-31', '--wyj', join(home, 'raport'))
+    assert.equal(raport.status, 0, raport.stderr)
+    assert.match(raport.stderr, /tylko z danych zebranych wczesniej/)
+    assert.equal(existsSync(plik), false, 'nic nie zebrano')
+
+    mkdirSync(dirname(plik), { recursive: true })
+    writeFileSync(plik, '{"klucz":"stary","typ":"run"}\n')
+    uruchom('zbierz.mjs', '--wylacz')
+    assert.equal(readFileSync(plik, 'utf8'), '{"klucz":"stary","typ":"run"}\n', 'wylaczenie nie kasuje danych')
+    assert.equal(uruchom('zbierz.mjs', '--wlacz').status, 0)
+    assert.equal(uruchom('zbierz.mjs', '--skan').status, 0)
+    assert.ok(odczytajRekordy(plik).ostatnie.has('wf_aaa-111|run|wf_aaa-111'))
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

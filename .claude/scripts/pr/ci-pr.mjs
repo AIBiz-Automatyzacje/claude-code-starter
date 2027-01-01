@@ -5,8 +5,9 @@
 //
 // Uzycie: node .claude/scripts/pr/ci-pr.mjs [--pr <numer>] [--czekaj-min 0, najwyzej 9] [--co-s 20]
 //   bez --pr: PR biezacej galezi; --czekaj-min: czeka, az checki sie skoncza, najwyzej tyle minut.
-// Wynik: jedna linia JSON { stan, padle: [{ nazwa, link, linie }], wToku: [nazwy] } albo { stan: 'blad', powod }.
+// Wynik: jedna linia JSON { stan, padle: [{ nazwa, link, linie }], wToku: [nazwy], niesprawdzone?: [teksty] } albo { stan: 'blad', powod }.
 //   stan: zielone | czerwone | w-toku | brak (PR bez checkow poza botem) | blad
+//   niesprawdzone = kontrole, ktore padly w zielonym checku i niczego nie sprawdzily (ostrzezenia bramki.mjs); pole tylko, gdy sa
 //   linie = linie bledow z logu padlego zadania GitHub Actions (najwyzej LINII_NA_CHECK); pusta lista = log niedostepny albo inne CI
 // Kod wyjscia: 0 = stan ustalony, 2 = zle argumenty.
 
@@ -16,6 +17,7 @@ import { setTimeout as spij } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 
+import { TYTUL_OSTRZEZENIA_CI } from '../bramki/uruchom.mjs'
 import { LOGIN_BOTA } from './bot.mjs'
 
 const KOD_ZLYCH_ARGUMENTOW = 2
@@ -41,7 +43,8 @@ const wykonaj = promisify(execFile)
 
 /** @typedef {{ name: string, bucket: string, link: string }} Check */
 /** @typedef {{ nazwa: string, link: string, linie: string[] }} PadlyCheck */
-/** @typedef {{ stan: 'zielone' | 'czerwone' | 'w-toku' | 'brak', padle: PadlyCheck[], wToku: string[] }} StanCi */
+/** @typedef {{ stan: 'zielone' | 'czerwone' | 'w-toku' | 'brak', padle: PadlyCheck[], wToku: string[], niesprawdzone?: string[] }} StanCi */
+/** @typedef {{ title?: string | null, message?: string | null }} Adnotacja */
 
 /**
  * @param {Check[]} checki z `gh pr checks --json name,bucket,link`
@@ -66,23 +69,28 @@ export function linieBledow(log) {
 }
 
 /**
- * @param {{ checki: () => Promise<Check[]>, log: (run: string, zadanie: string) => Promise<string> }} zrodlo
+ * @param {{ checki: () => Promise<Check[]>, log: (run: string, zadanie: string) => Promise<string>, adnotacje: (zadanie: string) => Promise<Adnotacja[]> }} zrodlo
  * @param {{ teraz: () => number, spij: (ms: number) => Promise<void> }} zegar
  * @param {{ czekajMin: number, coS: number }} op
  * @returns {Promise<StanCi>}
  */
 export async function stanCi(zrodlo, zegar, { czekajMin, coS }) {
   const koniec = zegar.teraz() + czekajMin * 60_000
-  let stan = ocenCi(await zrodlo.checki())
+  let checki = await zrodlo.checki()
+  let stan = ocenCi(checki)
   while (stan.wToku.length && zegar.teraz() + coS * 1000 <= koniec) {
     await zegar.spij(coS * 1000)
-    stan = ocenCi(await zrodlo.checki())
+    checki = await zrodlo.checki()
+    stan = ocenCi(checki)
   }
   for (const p of stan.padle.slice(0, CHECKOW_Z_LOGIEM)) {
     const m = ZADANIE_ACTIONS.exec(p.link)
     if (m) p.linie = linieBledow(await zrodlo.log(m[1], m[2]))
   }
-  return stan
+  const zielone = checki.filter((c) => c.bucket === 'pass').flatMap((c) => ZADANIE_ACTIONS.exec(c.link)?.[2] ?? [])
+  const adnotacje = (await Promise.all(zielone.map((id) => zrodlo.adnotacje(id)))).flat()
+  const niesprawdzone = adnotacje.filter((a) => a.title === TYTUL_OSTRZEZENIA_CI).map((a) => (a.message ?? '').slice(0, ZNAKOW_NA_LINIE))
+  return niesprawdzone.length ? { ...stan, niesprawdzone } : stan
 }
 
 /** @param {string[]} argumenty @returns {Promise<{ stdout: string, blad: string | null }>} */
@@ -111,6 +119,12 @@ function zrodloGh(numer) {
       const { stdout, blad } = await gh(['run', 'view', run, '--job', zadanie, '--log-failed'])
       if (blad) process.stderr.write(`ci-pr: log zadania ${zadanie}: ${blad}\n`)
       return stdout
+    },
+    /** Id zadania Actions = id check-runu. Blad odczytu nie zmienia stanu CI. @param {string} zadanie @returns {Promise<Adnotacja[]>} */
+    async adnotacje(zadanie) {
+      const { stdout, blad } = await gh(['api', `repos/{owner}/{repo}/check-runs/${zadanie}/annotations?per_page=100`])
+      if (blad) process.stderr.write(`ci-pr: ostrzezenia zadania ${zadanie}: ${blad}\n`)
+      return blad || !stdout.trim() ? [] : JSON.parse(stdout)
     },
   }
 }

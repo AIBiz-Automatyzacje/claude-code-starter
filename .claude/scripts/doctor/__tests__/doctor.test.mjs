@@ -148,6 +148,53 @@ test('wersja Claude Code: dzialajaca sesja (AI_AGENT) wygrywa z claude z PATH', 
   assert.deepEqual(wiersz(doctor(s, { AI_AGENT: 'inny-agent' }).stdout, 'Claude Code').slice(1, 3), ['OK', '2.1.360 (claude z PATH)'])
 }))
 
+// Ocena szablonu 1.01.2027 (A9): doctor mowil OK przy kazdej wersji Node, a skrypty szablonu na Node 20 padaja (Map.groupBy).
+// Windows: atrapa node w PATH zastapilaby tez node, ktorym doctor uruchamia swoje skrypty, wiec test jest dla powloki Unix.
+test('wersja Node: ponizej 22 → BRAK z naprawa i exit ≠ 0, od 22 → OK, nieczytelna → UWAGA', { skip: WINDOWS && 'atrapa node to skrypt sh' }, () => zSrodowiskiem((s) => {
+  const zWersja = (/** @type {string} */ v) => {
+    rmSync(join(s.bin, 'node'))
+    atrapa(s.bin, 'node', `[ "$1" = --version ] && { echo "${v}"; exit 0; }\nexec '${process.execPath}' "$@"`)
+    return doctor(s)
+  }
+  const stary = zWersja('v20.20.2')
+  assert.notEqual(stary.status, 0)
+  assert.deepEqual(wiersz(stary.stdout, 'node').slice(1, 3), ['BRAK', 'v20.20.2, minimum 22'])
+  assert.match(wiersz(stary.stdout, 'node')[3], /^brew install node \(przez nvm: nvm install 22/)
+  assert.match(stary.stdout, /WYNIK: BRAK obowiązkowych: node/)
+  assert.deepEqual(wiersz(zWersja('v9.11.2').stdout, 'node').slice(1, 2), ['BRAK'], 'porownanie liczbowe, nie tekstowe')
+  for (const v of ['v22.0.0', 'v24.1.0', 'v100.0.0']) {
+    const nowy = zWersja(v)
+    assert.equal(nowy.status, 0, nowy.stdout)
+    assert.deepEqual(wiersz(nowy.stdout, 'node').slice(1, 3), ['OK', v])
+  }
+  assert.deepEqual(wiersz(zWersja('dziwne').stdout, 'node').slice(1, 3), ['UWAGA', 'nie odczytano wersji (minimum 22)'])
+}))
+
+test('psql: bez scenariuszy albo bazy nie dotyczy, baza bez seedow → UWAGA, seedy → BRAK z instalacja, psql w PATH → OK', () => zSrodowiskiem((s) => {
+  atrapa(s.bin, NARZEDZIE_JAZDY.nazwa, 'echo 1.0.0')
+  atrapa(s.bin, 'supabase', 'echo 3.0.0')
+  assert.equal(wiersz(doctor(s).stdout, 'psql')[2], 'brak checkboxów [E2E] w docs/')
+  plik(s.projekt, 'docs/active/x/x-zadania.md', '- [ ] Test: [E2E] `logowanie` — /login → panel\n')
+  assert.equal(wiersz(doctor(s).stdout, 'psql')[2], 'projekt bez bazy e2e')
+
+  mkdirSync(join(s.projekt, 'supabase'))
+  const bezSeedow = doctor(s)
+  assert.equal(bezSeedow.status, 0, bezSeedow.stdout)
+  assert.deepEqual(wiersz(bezSeedow.stdout, 'psql').slice(1, 3), ['UWAGA', 'brak w PATH'])
+
+  plik(s.projekt, `${PROFIL.e2e.katalogSeedow}/logowanie-seed.sql`, 'select 1;\n')
+  const brak = doctor(s)
+  assert.notEqual(brak.status, 0)
+  assert.match(brak.stdout, /WYNIK: BRAK obowiązkowych: psql/)
+  // libpq z Homebrew nie trafia do PATH bez brew link.
+  assert.match(wiersz(brak.stdout, 'psql')[3], WINDOWS ? /scoop install postgresql/ : /brew link --force libpq/)
+
+  atrapa(s.bin, 'psql', 'echo "psql (PostgreSQL) 18.1"')
+  const jest = doctor(s)
+  assert.equal(jest.status, 0, jest.stdout)
+  assert.deepEqual(wiersz(jest.stdout, 'psql').slice(1, 3), ['OK', 'psql (PostgreSQL) 18.1'])
+}))
+
 /** @param {string} katalog @param {string} sciezka @param {string} tresc */
 function plik(katalog, sciezka, tresc) {
   mkdirSync(dirname(join(katalog, sciezka)), { recursive: true })
@@ -378,6 +425,14 @@ test('telemetria swieza (zapis < 24 h) → OK bez skanu', () => zSrodowiskiem((s
   const w = wiersz(doctor(s).stdout, 'telemetria')
   assert.deepEqual(w.slice(1, 3), ['OK', 'ostatni zapis < 24 h'])
   assert.equal(existsSync(join(s.dom, '.claude/telemetry/zbierz-znacznik.txt')), false, 'doctor puscil skan mimo swiezej telemetrii')
+}))
+
+test('telemetria wylaczona na komputerze → nie dotyczy z poleceniem wlaczenia, bez skanu', () => zSrodowiskiem((s) => {
+  const env = domFixture(s)
+  assert.equal(spawnSync(process.execPath, [resolve(REPO_DOCTORA, '..', 'telemetria', 'zbierz.mjs'), '--wylacz'], { env: { ...process.env, ...env } }).status, 0)
+  const w = doctor(s)
+  assert.deepEqual(wiersz(w.stdout, 'telemetria').slice(1), ['nie dotyczy', 'wyłączona na tym komputerze', 'włączenie: node .claude/scripts/telemetria/zbierz.mjs --wlacz'])
+  assert.equal(existsSync(join(s.dom, '.claude/telemetry')), false, 'doctor puscil skan mimo wylacznika')
 }))
 
 test('telemetria bez zapisu z ostatniej doby → doctor uruchamia zbierz.mjs --skan', () => zSrodowiskiem((s) => {

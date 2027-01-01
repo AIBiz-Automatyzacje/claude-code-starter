@@ -242,6 +242,8 @@ wszystkich tur: przekazujesz je bez zmian etapowi `compound`.
 wtedy, gdy bot nie zrecenzował czubka. `stan: "czerwone"` → wymień każdy check z `padle` (nazwa, padły test z `linie`, link) i co z nim
 zrobiono (`naprawy`). `nieruszone` to przyczyny poza kodem z tym, co ma zrobić operator: podajesz je w całości. `w-toku` → napisz, które
 checki trwają. `nieznane` → napisz, że stanu CI nie udało się odczytać. Czerwonego CI nigdy nie zostawiasz do odkrycia operatorowi.
+`niesprawdzone` (przy każdym stanie, także zielonym) → wypisz każdą pozycję: ta kontrola padła i niczego nie sprawdziła, więc zielony
+check o niej nie mówi. Merge'a nie zatrzymuje.
 
 - `status: "OK"` → pole `merge` jest wynikiem bramki merge'a. Idziesz do kroku 6 i czytasz je jak wynik etapu `merge`;
   samego etapu `merge` nie wołasz przed pytaniem operatora drugi raz.
@@ -412,7 +414,7 @@ Rekomendacja: <rekomendacja z ostatniego etapu zbierz albo merge, 1:1; po merge'
    Tury: <N wykonanych> / <limit albo "interaktywnie"> (sufit 3)
    Wątki: naprawione <a> · odrzucone z dokumentem decyzji <b> · do operatora <c> · nieruszone <d>
    Walidacja ostatniej tury: PASS/FAIL/BRAK-KOMEND
-   CI PR: <zielone / czerwone: check i padły test, co zrobiono / w toku: które / nie odczytano>
+   CI PR: <zielone / czerwone: check i padły test, co zrobiono / w toku: które / nie odczytano> [· nie sprawdzono: <pozycje `niesprawdzone`>]
    Merge: <zmergowany / gotowy do decyzji: lista niespełnionych warunków / warunki spełnione, operator: „Jeszcze nie”>
    CI po merge'u: <ciGlownej z compoundu albo kroku CLAUDE.md, 1:1; failure/cancelled = „deploy commitu merge'a niepotwierdzony”>
    Strona po wdrożeniu: <wynik z `references/po-mergu.md`; bez merge'a „nie dotyczy”>

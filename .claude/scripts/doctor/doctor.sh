@@ -44,6 +44,8 @@ instalacja() {
     case "$1" in
       supabase) echo "brew install supabase/tap/supabase" ;;
       docker) echo "brew install --cask docker" ;;
+      # libpq jest „keg-only”: bez brew link psql nie trafia do PATH.
+      psql) echo "brew install libpq && brew link --force libpq" ;;
       *) echo "brew install $1" ;;
     esac
     return
@@ -54,6 +56,7 @@ instalacja() {
     gh) echo "winget install --id GitHub.cli -e" ;;
     jq) echo "winget install --id jqlang.jq -e" ;;
     docker) echo "winget install --id Docker.DockerDesktop -e" ;;
+    psql) echo "zainstaluj Scoop (https://scoop.sh) && scoop install postgresql" ;;
     supabase) echo "zainstaluj Scoop (https://scoop.sh) && scoop bucket add supabase https://github.com/supabase/scoop-bucket.git && scoop install supabase" ;;
   esac
 }
@@ -135,6 +138,24 @@ sprawdz_claude() {
   fi
 }
 
+# Skrypty szablonu używają funkcji, których nie ma w Node 20 (np. Map.groupBy): raport i hook telemetrii padają, a hook jest niemy.
+MIN_NODE=22
+sprawdz_node() {
+  local obecna wzor='^v([0-9]+)\.'
+  if ! command -v node >/dev/null 2>&1; then
+    wiersz node BRAK "brak w PATH" "$(instalacja node)"
+    return
+  fi
+  obecna="$(wersja node --version)"
+  if [[ ! "$obecna" =~ $wzor ]]; then
+    wiersz node UWAGA "nie odczytano wersji (minimum $MIN_NODE)" "sprawdź: node --version"
+  elif [[ "${BASH_REMATCH[1]}" -ge "$MIN_NODE" ]]; then
+    wiersz node OK "$obecna" "—"
+  else
+    wiersz node BRAK "$obecna, minimum $MIN_NODE" "$(instalacja node) (przez nvm: nvm install $MIN_NODE && nvm alias default $MIN_NODE), potem nowy terminal"
+  fi
+}
+
 nie_dotyczy() {
   wiersz "$1" "nie dotyczy" "$2" "—"
 }
@@ -174,6 +195,20 @@ sprawdz_narzedzie_jazdy() {
   fi
   IFS=$'\t' read -r element stan szczegol instalacja <<< "$wynik"
   wiersz "$element" "$stan" "$szczegol" "$instalacja"
+}
+
+# psql przy scenariuszach E2E z bazą: stan braku (BRAK, UWAGA albo „nie dotyczy”) liczy psql.mjs.
+sprawdz_psql() {
+  local stan
+  if ! command -v node >/dev/null 2>&1; then
+    wiersz psql UWAGA "nie sprawdzono (brak node)" "$(instalacja node)"
+  elif ! stan="$(node "$KATALOG_DOCTORA/psql.mjs" "$PROJEKT" 2>/dev/null)"; then
+    wiersz psql UWAGA "nie sprawdzono, czy projekt go potrzebuje" "node .claude/scripts/doctor/psql.mjs ."
+  elif [[ "$stan" == "nie dotyczy" ]]; then
+    nie_dotyczy psql "projekt bez bazy e2e"
+  else
+    narzedzie psql "$stan" "$(instalacja psql)"
+  fi
 }
 
 ma_hook_z_jq() {
@@ -366,7 +401,9 @@ sprawdz_warstwe() {
 # = hook mógł nie działać, więc doctor nadrabia pełnym skanem. Nie blokuje — błąd skanu to UWAGA.
 sprawdz_telemetrie() {
   local dane="$HOME/.claude/telemetry/pipeline.jsonl" zbierz="$KATALOG_DOCTORA/../telemetria/zbierz.mjs" wynik
-  if [[ -n "$(find "$dane" -mmin -1440 2>/dev/null)" ]]; then
+  if [[ -e "$HOME/.claude/telemetria-wylaczona" ]]; then
+    wiersz telemetria "nie dotyczy" "wyłączona na tym komputerze" "włączenie: node .claude/scripts/telemetria/zbierz.mjs --wlacz"
+  elif [[ -n "$(find "$dane" -mmin -1440 2>/dev/null)" ]]; then
     wiersz telemetria OK "ostatni zapis < 24 h" "—"
   elif ! command -v node >/dev/null 2>&1; then
     wiersz telemetria UWAGA "brak zapisu z ostatniej doby, skan niemożliwy (brak node)" "$(instalacja node)"
@@ -399,7 +436,7 @@ echo "|---|---|---|---|"
 sprawdz_claude
 narzedzie git BRAK "$(instalacja git)"
 sprawdz_gh
-narzedzie node BRAK "$(instalacja node)"
+sprawdz_node
 sprawdz_menedzera
 if ma_hook_z_jq; then narzedzie jq BRAK "$(instalacja jq)"; else nie_dotyczy jq "hooki projektu go nie wołają"; fi
 if [[ -d "$PROJEKT/supabase" ]]; then
@@ -407,7 +444,13 @@ if [[ -d "$PROJEKT/supabase" ]]; then
 else
   nie_dotyczy supabase "brak katalogu supabase/"
 fi
-if ma_scenariusze_e2e; then sprawdz_narzedzie_jazdy "$PROJEKT"; else sprawdz_narzedzie_jazdy --nie-dotyczy "brak checkboxów [E2E] w docs/"; fi
+if ma_scenariusze_e2e; then
+  sprawdz_narzedzie_jazdy "$PROJEKT"
+  sprawdz_psql
+else
+  sprawdz_narzedzie_jazdy --nie-dotyczy "brak checkboxów [E2E] w docs/"
+  nie_dotyczy psql "brak checkboxów [E2E] w docs/"
+fi
 if ma_coolify; then
   if [[ -f "$KATALOG_DOCTORA/../../skills/coolify-manager/scripts/install_coolify_cli.sh" ]]; then
     narzedzie coolify UWAGA "bash .claude/skills/coolify-manager/scripts/install_coolify_cli.sh" wersja_coolify

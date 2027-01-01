@@ -8,6 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { wariantMa } from '../narzedzia.mjs'
+import { TYTUL_OSTRZEZENIA_CI } from '../uruchom.mjs'
 import { FIXTURES, atrapa, commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
 const CLI = resolve(FIXTURES, '..', '..', 'bramki.mjs')
@@ -78,6 +79,22 @@ test('defekty mechaniczne: blad typu i edycja migracji z bazy -> kod 1, porazki 
     assert.equal(kod, 1)
     assert.deepEqual(wynik.typecheck.trafienia.map((/** @type {{ regula: string }} */ t) => t.regula), ['TS2322'])
     assert.deepEqual(wynik.migracje.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), [MIGRACJA])
+  } finally {
+    usun(repo)
+  }
+})
+
+// Ocena szablonu 1.01.2027 (A7): kontrola, ktora padla, ma status `blad` i kod 0, wiec check w CI byl zielony bez slowa o niej.
+test('GitHub Actions: kontrola, ktora padla, daje ostrzezenie na stderr w jednej linii i nadal kod 0; poza CI cisza', () => {
+  const { repo, baza } = projekt()
+  try {
+    writeFileSync(join(repo, 'node_modules', '.bin', 'knip'), '#!/bin/sh\necho "Unable to load 100% vitest.config.ts" >&2\necho "druga linia" >&2\nexit 2\n')
+    const srodowisko = process.platform === 'win32' ? process.env : { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }
+    const wCi = cli(['--baza', baza, '--projekt', repo], { ...srodowisko, GITHUB_ACTIONS: 'true' })
+    assert.deepEqual([wCi.kod, wCi.wynik.knip.status], [0, 'blad'])
+    assert.deepEqual(wCi.stderr.split('\n').filter((l) => l.startsWith('::')),
+      [`::warning title=${TYTUL_OSTRZEZENIA_CI}::knip: knip: kod 2, Unable to load 100%25 vitest.config.ts%0Adruga linia`])
+    assert.doesNotMatch(cli(['--baza', baza, '--projekt', repo], { ...srodowisko, GITHUB_ACTIONS: '' }).stderr, /::warning/)
   } finally {
     usun(repo)
   }

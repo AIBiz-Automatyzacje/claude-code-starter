@@ -1318,6 +1318,8 @@ test('ryzyko: start dopisuje sekcje skryptem do opisu PR, merge zwraca obszary, 
 
 test('odczytCi: ostatnia linia JSON; nieczytelny wynik albo blad skryptu to „nieznane”, nigdy zielone', () => {
   assert.deepEqual(P.odczytCi('uwaga\n{"stan":"zielone","padle":[],"wToku":[]}\n'), { stan: 'zielone', padle: [], wToku: [] })
+  assert.deepEqual(P.odczytCi('{"stan":"zielone","niesprawdzone":["knip: kod 2"]}'), { stan: 'zielone', padle: [], wToku: [], niesprawdzone: ['knip: kod 2'] })
+  assert.match(skillPr, /`niesprawdzone` \(przy każdym stanie, także zielonym\)/)
   assert.equal(P.odczytCi('{"stan":"czerwone","padle":[{"nazwa":"quality"}]}').padle.length, 1)
   for (const zly of [undefined, '', 'Error: gh', '{"stan":"blad","powod":"gh: 401"}', 'null']) assert.equal(P.odczytCi(zly).stan, 'nieznane', String(zly))
   assert.equal(P.odczytCi('{"stan":"blad","powod":"gh: 401"}').powod, 'gh: 401')
