@@ -3,7 +3,7 @@
 // celem, wiec bramka nie daje porazki. Raport JSON czytany i usuwany (drzewo robocze zostaje czyste).
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -24,6 +24,8 @@ export const KATALOG_ROBOCZY = '.stryker-tmp'
 // wiec dwa przebiegi naraz niszcza sobie piaskownice. Blokada ustawia je w kolejce.
 const CZEKANIE_NA_BLOKADE_SEKUND = 600
 const BLOKADA_PORZUCONA_SEKUND = 1200
+// Przejecie trwa ulamek sekundy; starsze zostawil zabity proces.
+const PRZEJECIE_PORZUCONE_SEKUND = 60
 const KROK_CZEKANIA_MS = 1000
 const PLIK_PROCESU = 'pid'
 // Windows odmawia dostepu do katalogu, ktory inny proces wlasnie usuwa albo przenosi; za chwile go nie ma. W innych systemach odmowa jest prawdziwa.
@@ -188,28 +190,25 @@ function zajmij(katalog) {
   }
 }
 
+/** @param {string} katalog */
+const usunKatalog = (katalog) => rmSync(katalog, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+
 /**
- * Usuwa porzucona blokade. Dwa czekajace procesy widza ja naraz, wiec najpierw zmiana nazwy: udaje sie tylko jednemu. Gdy w tym czasie
- * zajal ja juz zywy proces, blokada wraca na miejsce.
+ * Usuwa porzucona blokade. Kilka czekajacych procesow widzi ja naraz, a spozniony moglby usunac juz nowa, zywa blokade. Dlatego sprawdza
+ * i usuwa tylko ten, kto zalozyl katalog przejecia; pozostali czekaja.
  * @param {string} katalog blokada
  */
 function usunPorzucona(katalog) {
-  const naBok = `${katalog}-${process.pid}-${Date.now()}`
+  const przejecie = `${katalog}-przejecie`
+  if (!zajmij(przejecie)) {
+    if ((wiekSekund(przejecie) ?? 0) > PRZEJECIE_PORZUCONE_SEKUND) usunKatalog(przejecie)
+    return
+  }
   try {
-    renameSync(katalog, naBok)
-  } catch (e) {
-    if (kodBledu(e, ['ENOENT', ...CHWILOWA_ODMOWA])) return
-    throw e
+    if (porzucona(katalog)) usunKatalog(katalog)
+  } finally {
+    usunKatalog(przejecie)
   }
-  if (!porzucona(naBok)) {
-    try {
-      renameSync(naBok, katalog)
-      return
-    } catch (e) {
-      if (!kodBledu(e, ['EEXIST', 'ENOTEMPTY', ...CHWILOWA_ODMOWA])) throw e
-    }
-  }
-  rmSync(naBok, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 }
 
 /**
@@ -236,7 +235,7 @@ export function zBlokada(projekt, praca, o = {}) {
     return praca()
   } finally {
     // Po 20 minutach blokade mogl przejac inny proces; jego blokady nie zwalniamy.
-    if (wlasciciel(katalog) === process.pid) rmSync(katalog, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    if (wlasciciel(katalog) === process.pid) usunKatalog(katalog)
   }
 }
 
