@@ -18,11 +18,15 @@ Decyduje skrypt `.claude/scripts/bramki/ci.mjs`, więc poprawki zakresu przychod
   z włączonym pokryciem biegną w całości.
 - **Sama dokumentacja** (`docs/` bez plików kodu oraz pliki `.md` w korzeniu) pomija pełną kontrolę. Biegną tylko testy,
   które te dokumenty czytają. Gdy dokument czyta sama aplikacja (np. regulamin), kontrola jest pełna.
+- **Same pliki szablonu** (`.claude/` i `.coderabbit.yaml`, czyli PR z `/sync-template`) też pomijają pełną kontrolę, bo aplikacja
+  ich nie używa. Biegną tylko testy, które wspominają `.claude`. Kontrola jest pełna, gdy kod, `package.json` albo `tsconfig.json`
+  wskazuje zmieniony plik z `.claude/`, gdy ESLint nie wyklucza `.claude/**` i po zmianie `.claude/akceptacja.json`. Własnych testów
+  trzymanych w `.claude/` ten skrót nie uruchamia: trzymaj je poza tym katalogiem.
 - **Po scaleniu** ten sam kod nie jest sprawdzany drugi raz. Zielony przebieg zostawia artefakt z nazwą liczoną z całej
   treści repo, a `main` go szuka. Jedna inna linia w kodzie = pełna kontrola.
 - **W każdej wątpliwości biegnie wszystko:** brak zielonego wyniku z ostatnich 90 dni, błąd GitHuba, nieznana historia.
 
-Powód decyzji jest w podsumowaniu przebiegu, np. „Zakres kontroli: dokumenty (sama dokumentacja, żaden test jej nie czyta)”.
+Powód decyzji jest w podsumowaniu przebiegu, np. „Zakres kontroli: dokumenty (sama dokumentacja, żaden test tego nie czyta)”.
 
 ## Instalacja (raz na projekt)
 

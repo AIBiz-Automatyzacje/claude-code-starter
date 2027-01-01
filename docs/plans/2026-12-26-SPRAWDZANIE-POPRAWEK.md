@@ -231,6 +231,14 @@ Wszystko w PR #47. Każdą sprawdź po następnym zadaniu na zsynchronizowanym s
 Do obserwacji: recenzja fazy 1 czekała ok. 20 min na recenzenta testów, który sam psuł kod i za każdym razem uruchamiał 88 plików testów, choć
 wynik Strykera już był. W pozostałych fazach kończył w 1,5–9 min, więc na razie bez zmian.
 
+## Poprawione po synchronizacji trzech projektów (1.01.2027)
+
+| Co się stało | Przyczyna | Co zmienione | Jak sprawdzić |
+|---|---|---|---|
+| Dwa PR-y z samym `.coderabbit.yaml` (Vibersi 70, dashboard 258) zużyły cały godzinowy limit recenzji i nie dały żadnej uwagi | Bot pomijał PR po słowie `chore(szablon)` w tytule, a te PR-y go nie miały | O pominięciu decydują pliki: wzór wyklucza `.coderabbit.yaml` obok `.claude/`. Doctor i start `/dev-pr` ostrzegają o starym configu | PR z synchronizacją albo samymi ustawieniami bota: komentarz bota „Review was skipped due to path filters” |
+| PR-y Exam 83 i 84 zmieniły `package.json` i ustawienia testów bez recenzji bota | To samo słowo w tytule pomijało PR bez względu na zawartość | Słowo usunięte ze wzoru. Brakujące kontrole z `/sync-template` idą osobnym PR-em | PR z `package.json` i tytułem `chore(szablon)` dostaje recenzję |
+| Synchronizacja w Vibersi (PR 69) uruchomiła wszystkie testy, lint i build | Skrypt zakresu CI traktował `.claude/` jak kod aplikacji | Same pliki szablonu idą skrótem jak dokumentacja. Pełna kontrola zostaje, gdy projekt używa zmienionego pliku z `.claude/` albo ESLint go nie wyklucza | Podsumowanie przebiegu w Actions: „Zakres kontroli: dokumenty (same pliki szablonu…” |
+
 ## Wyniki
 
 Po każdym sprawdzonym zadaniu dopisz jeden wiersz.

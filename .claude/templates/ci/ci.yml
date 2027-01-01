@@ -1,6 +1,7 @@
 # CI projektu z szablonu claude-code-starter. Sprawdza każdy PR niezależnie od tego, co zrobił agent.
-# Kontrole biegną naraz, a testy dużego projektu w częściach. Zmiana samej dokumentacji pomija pełną kontrolę, a po scaleniu
-# ten sam kod nie jest sprawdzany drugi raz. O zakresie decyduje .claude/scripts/bramki/ci.mjs; w każdej wątpliwości biegnie wszystko.
+# Kontrole biegną naraz, a testy dużego projektu w częściach. Zmiana samej dokumentacji albo samych plików
+# szablonu (.claude/) pomija pełną kontrolę, a po scaleniu ten sam kod nie jest sprawdzany drugi raz. O zakresie decyduje
+# .claude/scripts/bramki/ci.mjs; w każdej wątpliwości biegnie wszystko.
 # Instalacja, ochrona gałęzi i pomiar czasu: .claude/templates/ci/README.md. Nazwa joba „sprawdzenie” to nazwa checka w ochronie gałęzi.
 name: ci
 

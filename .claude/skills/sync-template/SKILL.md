@@ -134,21 +134,25 @@ przyjął, można wtedy z pliku usunąć.
 
 ## Domknięcie synca
 
-Zmiany z synca idą na gałąź główną własnym PR-em, bez czekania na recenzję bota: PR z samą maszynerią bot prawie w całości
-pomija filtrami albo nie zgłasza do niego uwag.
+Zmiany z synca idą na gałąź główną własnym PR-em, bez czekania na recenzję bota: bot pomija PR, w którym każdy zmieniony plik
+jest na liście wykluczeń `path_filters`, a `.claude/` i `.coderabbit.yaml` na niej są.
 
 1. Gałąź `chore/szablon-<data>` (np. `chore/szablon-2026-11-07`) od aktualnej gałęzi głównej.
-2. Commit zmian z synca.
-3. PR z tytułem zaczynającym się od `chore(szablon)`, np. `chore(szablon): sync do <sha>`.
-4. CI tam, gdzie się uruchamia: poczekaj na wynik, czerwony check napraw przed merge'em.
-5. Merge bez czekania na recenzję bota. Gdy merge oznacza deploy, powiedz to operatorowi w pytaniu o zgodę.
+2. Commit zmian z synca. Poprawki `.coderabbit.yaml` z linii `HIGIENA`, na które user się zgodził, dołóż do tego samego PR-a. Zmiany
+   kodu, `package.json`, konfiguracji testów i CI daj do osobnego: jeden taki plik włącza recenzję bota i pełne testy.
+3. PR z tytułem zaczynającym się od `chore(szablon)`, np. `chore(szablon): sync do <sha>`. Tytuł jest tylko dla porządku.
+4. CI tam, gdzie się uruchamia: poczekaj na wynik, czerwony check napraw przed merge'em. CI z szablonu pomija przy samym `.claude/`
+   i `.coderabbit.yaml` testy aplikacji.
+5. Merge bez czekania na recenzję bota, ale tylko gdy `gh pr diff --name-only` pokazuje wyłącznie `.claude/` i `.coderabbit.yaml`.
+   Inny plik w PR: poczekaj na recenzję. Gdy merge oznacza deploy, powiedz to operatorowi w pytaniu o zgodę.
 6. Po merge'u, który oznacza deploy: sprawdź produkcję.
 
 Push, utworzenie PR i merge to publikacja: każda z tych czynności wymaga zgody operatora w tej sesji.
 
-Słowo `chore(szablon)` wyłącza recenzję tylko wtedy, gdy `.coderabbit.yaml` projektu ma je w
-`reviews.auto_review.ignore_title_keywords`. Sync tego pliku nie rusza: słowo dopisuje `/coderabbit-setup` albo jedna linia
-w configu, zanim powstanie PR. PR synca nie idzie przez `/dev-pr`: nie ma zadania, a `/dev-pr` w projekcie z botem czeka na jego recenzję.
+Starszy `.coderabbit.yaml` wymaga dwóch poprawek. Bez wykluczenia `!.coderabbit.yaml` PR z samymi ustawieniami bota zużywa recenzję
+z limitu. Słowo `chore(szablon)` w `ignore_title_keywords` wyłącza recenzję także wtedy, gdy PR zmienia kod. Sync tego pliku nie rusza,
+zgłasza to linią `HIGIENA: CodeRabbit`. PR synca nie idzie przez
+`/dev-pr`: nie ma zadania, a `/dev-pr` w projekcie z botem czeka na jego recenzję.
 
 ## Pierwsze wprowadzenie do projektu
 

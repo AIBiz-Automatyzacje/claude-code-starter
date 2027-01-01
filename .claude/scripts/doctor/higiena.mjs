@@ -185,7 +185,7 @@ export function konfiguracjaCodeRabbit(projekt) {
   // Weryfikacja partii, punkt 55 (28): ostrzezenie synca widzial tylko etap start /dev-pr, przez ktory PR synca nie idzie.
   // Ostrzezenia o bazie PR (inny temat) tu nie przenosimy.
   const synca = ostrzezeniaSynca(readFileSync(plik, 'utf8'))
-  if (synca.length) return { element, stan: 'UWAGA', szczegol: synca.join('; '), instalacja: 'dopisz "chore(szablon)" do ignore_title_keywords albo /coderabbit-setup' }
+  if (synca.length) return { element, stan: 'UWAGA', szczegol: synca.join('; '), instalacja: 'popraw te wiersze w .coderabbit.yaml albo /coderabbit-setup' }
   const kod = ostrzezenieKoduWDocs(readFileSync(plik, 'utf8'), plikiDocs(projekt))
   if (kod.length) return { element, stan: 'UWAGA', szczegol: kod.join('; '), instalacja: 'zamien wiersz "!docs/**" w .coderabbit.yaml albo /coderabbit-setup' }
   const wytyczne = ostrzezenieWytycznychZDocs(readFileSync(plik, 'utf8'), (p) => existsSync(join(projekt, p)))

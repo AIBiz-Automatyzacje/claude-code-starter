@@ -13,13 +13,14 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { PLIK_INDEKSU } from '../wiedza/indeks.mjs'
-import { filtrySciezek } from './rozmiar.mjs'
+import { doRecenzji, filtrySciezek } from './rozmiar.mjs'
 
 export const WYMAGANE_WYKLUCZENIA = ['!.claude/**', '!docs/**/*.md', '!**/CLAUDE.md']
 // Config sprzed 30.12.2026 wyklucza cale docs/: to nadal zgodne z kontraktem, a o niewidocznym kodzie mowi ostrzezenieKoduWDocs.
 const CALE_DOCS = '!docs/**'
 const PLIK_KODU = /\.(?:[cm]?[jt]sx?|py|sh|sql|rb|php|go|rs|swift|kt|ps1|service)$/
-// Tytul PR synca szablonu (/sync-template, sekcja „Domkniecie synca”) zaczyna sie od tego slowa, a config z szablonu ma je w ignore_title_keywords.
+// Do 1.01.2027 bot pomijal PR synca po tym slowie w tytule. Tytul nie mowi, co PR zmienia: aa-exam PR #83 i #84 mialy to slowo i zmiany
+// w package.json i w ustawieniach testow, wiec weszly bez recenzji. Teraz decyduja pliki (path_filters), a slowo w configu to ostrzezenie.
 export const SLOWO_SYNCA = 'chore(szablon)'
 const PLIK = '.coderabbit.yaml'
 const KOD_ZLYCH_ARGUMENTOW = 2
@@ -136,15 +137,22 @@ export function ostrzezeniaBazy(claudeMd, galaz) {
 }
 
 /**
- * Config bez slowa synca: PR synca szablonu czeka na recenzje bota (aa-exam PR #52, dashboard PR #127). Ostrzezenie, nie
- * odstepstwo: odstepstwo zatrzymaloby start /dev-pr w kazdym projekcie z configiem sprzed tej zmiany.
+ * O pominieciu recenzji decyduja zmienione pliki, nie tytul. PR z samym .coderabbit.yaml zuzywal recenzje z limitu (vibersi PR #70,
+ * dashboard PR #258, 0 uwag). Ostrzezenia, nie odstepstwa: odstepstwo zatrzymaloby start /dev-pr w kazdym projekcie ze starszym configiem.
  * @param {string} tresc
  * @returns {string[]}
  */
 export function ostrzezeniaSynca(tresc) {
-  // Bot porownuje slowa tytulu bez wzgledu na wielkosc liter, wiec „Chore(Szablon)” tez wylacza recenzje.
-  if (lista(tresc, 'ignore_title_keywords')?.some((s) => s.toLowerCase() === SLOWO_SYNCA.toLowerCase())) return []
-  return [`ignore_title_keywords bez "${SLOWO_SYNCA}": PR synca szablonu poczeka na recenzje bota (dopisz slowo albo /coderabbit-setup)`]
+  const wynik = []
+  // Bot szuka slowa w tytule bez wzgledu na wielkosc liter, wiec samo „chore” tez pomija PR synca.
+  const slowo = lista(tresc, 'ignore_title_keywords')?.find((s) => s && SLOWO_SYNCA.includes(s.toLowerCase()))
+  if (slowo) {
+    wynik.push(`ignore_title_keywords ma "${slowo}", wiec bot pomija PR z tym tytulem takze wtedy, gdy zmienia kod albo package.json: usun ten wiersz`)
+  }
+  if (doRecenzji(PLIK, filtrySciezek(tresc))) {
+    wynik.push(`path_filters bez "!${PLIK}", wiec PR z samymi ustawieniami bota zuzywa recenzje z limitu: dopisz ten wiersz`)
+  }
+  return wynik
 }
 
 /**

@@ -9,14 +9,15 @@
 //
 // Tryby:
 //   pelny      — typecheck, lint, build, testy i (na PR-ze) bramki.
-//   dokumenty  — zmiana dotyka samej dokumentacji, a kod sprzed niej ma zielona kontrole: biegna tylko testy, ktore czytaja dokumenty.
+//   dokumenty  — zmiana dotyka samej dokumentacji albo maszynerii szablonu (.claude/), a kod sprzed niej ma zielona kontrole: biegna tylko
+//                testy, ktore czytaja te pliki. Osobnego trybu dla .claude/ nie ma celowo: ci.yml projektu moze odrzucac nieznany tryb.
 //   zielone    — push na main z dokladnie tym samym drzewem plikow, ktore przeszlo kontrole w PR-ze: nic sie nie powtarza.
 // Zielona kontrola = artefakt `zielone-<drzewo>` z joba `sprawdzenie`; drzewo to skrot gita calej tresci repo, wiec jeden inny
 // bajt daje inna nazwe. Kazda watpliwosc (blad API, brak historii, nieznany runner) = tryb pelny.
 
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { git } from './diff.mjs'
@@ -39,6 +40,17 @@ const PROSTY_RUNNER = /^(?:\w+=\S+\s+)*(?:npx\s+|pnpm\s+exec\s+)?(vitest|jest)(?
 // Prog pokrycia liczony na jednej czesci testow zawsze by nie wystarczyl, wiec takiego zestawu nie dzielimy.
 const POKRYCIE_W_CONFIGU = /collectCoverage["']?\s*:\s*true|coverage["']?\s*:\s*\{[^}]*\benabled["']?\s*:\s*true/
 const CONFIG_RUNNERA = /^(?:vitest|vite|jest)\.config\.(?:[cm]?[jt]s|json)$/
+
+// Sciezka do pliku albo katalogu w .claude/. Samo `.claude/**` z listy wykluczen lintera albo runnera niczego nie wskazuje, wiec nie pasuje;
+// `.claude/${x}` wskazuje cokolwiek.
+const SCIEZKA_MASZYNERII = /(?<![\w.-])\.claude\/(?:[\w.-][\w./-]*|(?=\$\{))/g
+// Katalog podany osobnym napisem, np. join(KORZEN, '.claude', 'scripts'). W pliku konfiguracji to zwykle wykluczenie.
+const KATALOG_MASZYNERII = /(['"`])\.claude\1/
+const PLIK_KONFIGURACJI = /(?:\.config\.[cm]?[jt]s|\.json)$/
+const KOMENTARZ = /^\s*(?:\/\/|\/?\*|#|\{\/\*)/
+const IMPORT_WZGLEDNY = /\b(?:from|import|require|new\s+URL)\s*\(?\s*(['"])(\.{1,2}\/[^'"\n]+)\1/g
+// Config bota recenzji: przychodzi zwykle z synchronizacja szablonu, a nie czyta go ani aplikacja, ani zadna kontrola.
+const CONFIG_BOTA = '.coderabbit.yaml'
 
 /** @typedef {{ nazwa: string, argumenty: string[] }} Czesc */
 /** @typedef {{ tryb: 'pelny' | 'dokumenty' | 'zielone', powod: string, czesci: Czesc[] }} Zakres */
@@ -65,6 +77,59 @@ export function wskazujeDokument(tresc, dokumenty) {
     if (dokumenty.some((d) => (sciezka !== null ? d === sciezka || d.startsWith(`${sciezka}/`) : !d.includes('/') && basename(napis) === d))) return true
   }
   return false
+}
+
+/**
+ * Maszyneria szablonu: sync zmienia dziesiatki plikow w .claude/, a aplikacja ich nie buduje ani nie testuje (vibersi PR #69 i #70: 4 czesci
+ * testow dla samego .claude/ i dla samego .coderabbit.yaml). Lista zatwierdzonych testow akceptacyjnych to juz ustawienie kontroli projektu.
+ * @param {string} plik @returns {boolean}
+ */
+export function maszyneria(plik) {
+  return plik === CONFIG_BOTA || (plik.startsWith('.claude/') && plik !== PLIK_AKCEPTACJI)
+}
+
+/**
+ * Pliki .claude/, na ktorych polega projekt: wskazane sciezka poza komentarzem i wszystko, co same importuja.
+ * @param {string[]} pliki kod projektu, package.json i tsconfig.json
+ * @param {(plik: string) => string} czytaj
+ * @returns {Set<string>} pliki i katalogi; `.claude` = cokolwiek w tym katalogu
+ */
+export function uzywanaMaszyneria(pliki, czytaj) {
+  /** @type {Set<string>} */
+  const uzywane = new Set()
+  const kolejka = pliki.flatMap((p) => czytaj(p).split('\n').filter((l) => l.includes('.claude') && !KOMENTARZ.test(l)).flatMap((l) => [
+    ...(l.match(SCIEZKA_MASZYNERII) ?? []),
+    ...(KATALOG_MASZYNERII.test(l) && !PLIK_KONFIGURACJI.test(p) ? ['.claude'] : []),
+  ]))
+  for (let s = kolejka.pop(); s !== undefined; s = kolejka.pop()) {
+    const sciezka = posix.normalize(s).replace(/\/+$/, '')
+    if (uzywane.has(sciezka)) continue
+    uzywane.add(sciezka)
+    for (const [, , wzgledna] of czytaj(sciezka).matchAll(IMPORT_WZGLEDNY)) kolejka.push(posix.join(posix.dirname(sciezka), wzgledna))
+  }
+  return uzywane
+}
+
+/**
+ * Powod pelnej kontroli mimo zmiany samych plikow szablonu albo null.
+ * @param {string} projekt @param {string[]} kod @param {string[]} szablon zmienione pliki szablonu
+ * @returns {string | null}
+ */
+function szablonWUzyciu(projekt, kod, szablon) {
+  const pliki = git(projekt, ['ls-files', '-z']).split('\0')
+  const ustawienia = pliki.filter((p) => !p.startsWith('.claude/') && /(?:^|\/)(?:package|tsconfig[\w.-]*)\.json$/.test(p))
+  const skrypty = ustawienia.map((p) => tresc(projekt, p)).join('\n')
+  // Skrypt powloki albo Pythona liczy sie tylko wtedy, gdy wola go package.json: pozostale to narzedzia uruchamiane recznie (vibersi:
+  // e2e/poczta-e2e.sh wlaczal pelna kontrole przy kazdej zmianie bramek).
+  const uruchamiane = kod.filter((p) => !/\.(?:py|sh)$/.test(p) || skrypty.includes(p))
+  const uzywane = [...uzywanaMaszyneria([...ustawienia, ...uruchamiane], (s) => tresc(projekt, s))]
+  // `${u}.`: import bez rozszerzenia.
+  const uzyty = szablon.find((z) => uzywane.some((u) => z === u || z.startsWith(`${u}/`) || z.startsWith(`${u}.`)))
+  if (uzyty) return `projekt używa zmienionego pliku szablonu ${uzyty}`
+  // `eslint .` czyta tez katalogi z kropka, wiec bez wykluczenia nowy plik szablonu moze dac czerwony lint.
+  const eslint = pliki.find((p) => /^eslint\.config\.[cm]?[jt]s$/.test(p))
+  if (eslint && !`${tresc(projekt, eslint)}${skrypty}`.includes('.claude')) return `${eslint} nie wyklucza .claude/** z lintu`
+  return null
 }
 
 /**
@@ -144,25 +209,30 @@ export async function ustalZakres(projekt, { zdarzenie, przed, zielone }) {
   const drzewoPodstawy = podstawa ? drzewo(projekt, podstawa) : null
   if (!drzewoPodstawy) return pelny('nie wiadomo, od czego liczyć zmianę')
   const zmienione = git(projekt, ['diff', '--name-only', '--no-renames', '-z', drzewoPodstawy, 'HEAD']).split('\0').filter(Boolean)
-  const kod = zmienione.filter((z) => !dokument(z))
+  const szablon = zmienione.filter(maszyneria)
+  const dokumenty = zmienione.filter(dokument)
+  const kod = zmienione.filter((z) => !dokument(z) && !maszyneria(z))
   if (!zmienione.length) return pelny('pusta zmiana')
   if (kod.length) return pelny(`zmieniony kod: ${kod.slice(0, 3).join(', ')}${kod.length > 3 ? ` i ${kod.length - 3} więcej` : ''}`)
   const akceptacja = tresc(projekt, PLIK_AKCEPTACJI)
   if (zmienione.some((z) => akceptacja.includes(`"${z}"`))) return pelny('zmieniony plan zatwierdzony z testami akceptacyjnymi')
-  const czytajacy = p.kod.find((k) => wskazujeDokument(tresc(projekt, k), zmienione))
+  const czytajacy = dokumenty.length ? p.kod.find((k) => wskazujeDokument(tresc(projekt, k), dokumenty)) : undefined
   if (czytajacy) return pelny(`zmieniony dokument czyta ${czytajacy}`)
+  const uzycie = szablon.length ? szablonWUzyciu(projekt, p.kod, szablon) : null
+  if (uzycie) return pelny(uzycie)
+  const opis = szablon.length ? (dokumenty.length ? 'same pliki szablonu i dokumentacja' : 'same pliki szablonu') : 'sama dokumentacja'
   // Bez tego sama dokumentacja dalaby zielony wynik na galezi, ktorej kod jest czerwony.
-  if (!await zielone(drzewoPodstawy)) return pelny('sama dokumentacja, ale kod sprzed niej nie ma zapisanej zielonej kontroli')
+  if (!await zielone(drzewoPodstawy)) return pelny(`${opis}, ale kod sprzed tej zmiany nie ma zapisanej zielonej kontroli`)
 
   const nazwy = zmienione.filter((z) => !z.includes('/'))
   const testy = p.testy.filter((t) => {
     const s = tresc(projekt, t)
-    return /\bdocs\b/.test(s) || nazwy.some((n) => s.includes(n))
+    return (dokumenty.length > 0 && /\bdocs\b/.test(s)) || (szablon.length > 0 && /\.claude\b/.test(s)) || nazwy.some((n) => s.includes(n))
   })
-  if (!testy.length || p.skrypt === null) return { tryb: 'dokumenty', powod: 'sama dokumentacja, żaden test jej nie czyta', czesci: [] }
-  if (!p.runner || p.pokrycie) return { tryb: 'dokumenty', powod: 'sama dokumentacja, którą czytają testy', czesci: wszystkie }
+  if (!testy.length || p.skrypt === null) return { tryb: 'dokumenty', powod: `${opis}, żaden test tego nie czyta`, czesci: [] }
+  if (!p.runner || p.pokrycie) return { tryb: 'dokumenty', powod: `${opis}, czytają to testy`, czesci: wszystkie }
   const argumenty = [...(p.runner === 'jest' ? ['--runTestsByPath'] : []), '--passWithNoTests', ...testy]
-  return { tryb: 'dokumenty', powod: `sama dokumentacja, testów, które ją czytają: ${testy.length}`, czesci: [{ nazwa: 'dokumenty', argumenty }] }
+  return { tryb: 'dokumenty', powod: `${opis}, testów, które to czytają: ${testy.length}`, czesci: [{ nazwa: 'dokumenty', argumenty }] }
 }
 
 /**
