@@ -1,0 +1,31 @@
+name: proba-mac
+on:
+  push:
+    branches: ['claude/makieta-obserwacja-179884749014884']
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        kod: [stary, nowy]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+      - name: 200 przebiegow testu serwera makiety, 8 naraz
+        env:
+          KOD: ${{ matrix.kod }}
+        run: |
+          D=.claude/scripts/makieta
+          if [ "$KOD" = stary ]; then git checkout 805e997 -- $D/serwer.mjs $D/__tests__/serwer.test.mjs; fi
+          mkdir -p $RUNNER_TEMP/w
+          seq 200 | xargs -P 8 -I{} sh -c "node --test --test-timeout=30000 --test-reporter=tap $D/__tests__/serwer.test.mjs > $RUNNER_TEMP/w/{}.txt 2>&1 || true"
+          echo "przebiegi z porazka: $(grep -lE '^not ok' $RUNNER_TEMP/w/*.txt | wc -l)"
+          for f in $(grep -lE '^not ok' $RUNNER_TEMP/w/*.txt | head -12); do echo "--- $f"; grep -E '^ok' $f | tail -1 | cut -c1-120; grep -E "^not ok|error:" $f | cut -c1-160; done
