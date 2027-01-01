@@ -47,6 +47,9 @@ const KONFIGURACJE = [
   /^knip\.config\.[cm]?[jt]s$/,
   /^\.size-limit(?:\.(?:json|[cm]?[jt]s))?$/,
 ]
+/** @param {string} sciezka @returns {boolean} plik konfiguracji bramki; hook chroni go, gdy juz istnieje */
+export const konfiguracjaBramki = (sciezka) => KONFIGURACJE.some((w) => w.test(basename(ukosniki(sciezka))))
+
 const POMIJANE = /^(?:node_modules|\.git)(?:\/|$)|\/node_modules\//
 
 const NARZEDZIA_PLIKOW = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
@@ -98,7 +101,7 @@ export function chroniona(rel, projekt, drzewo = false) {
   if (akceptacja.includes(r) || (drzewo && akceptacja.some((p) => p.startsWith(`${r}/`)))) return true
   const nazwa = basename(r)
   if (/[*?[]/.test(nazwa)) return pasujaceIstniejace(r, projekt).some((p) => chroniona(p, projekt, drzewo))
-  return KONFIGURACJE.some((w) => w.test(nazwa)) && existsSync(join(projekt, r))
+  return konfiguracjaBramki(nazwa) && existsSync(join(projekt, r))
 }
 
 /** @param {string} rel sciezka z globem w ostatnim segmencie @param {string} projekt @returns {string[]} istniejace trafienia */

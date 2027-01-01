@@ -2,7 +2,7 @@
 // (funkcja czysta), oraz bramka na atrapie z nagranym raportem Strykera 10 (fixtures/stryker-*.json): przezyte mutanty = lista.
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import test from 'node:test'
@@ -286,6 +286,38 @@ test('zBlokada: blokada po zabitym procesie jest przejmowana od razu, a zywego p
     writeFileSync(join(blokada, 'pid'), String(numerMartwegoProcesu()))
     assert.equal(zBlokada(repo, () => readFileSync(join(blokada, 'pid'), 'utf8'), { czekajSekund: 0 }), String(process.pid))
     assert.equal(existsSync(blokada), false)
+  } finally {
+    rmSync(blokada, { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+test('zBlokada: kilka procesow przejmuje naraz porzucona blokade; zaden nie pada i nigdy nie pracuja dwa', async () => {
+  const { repo } = projekt()
+  const blokada = katalogBlokady(repo)
+  const kod = `
+    import { rmdirSync, mkdirSync } from 'node:fs'
+    import { zBlokada } from ${JSON.stringify(new URL('../stryker.mjs', import.meta.url).href)}
+    for (let i = 0; i < 20; i++) zBlokada(process.argv[1], () => { mkdirSync(process.argv[1] + '/sam'); rmdirSync(process.argv[1] + '/sam') }, { czekajSekund: 0 })`
+  try {
+    mkdirSync(blokada)
+    writeFileSync(join(blokada, 'pid'), String(numerMartwegoProcesu()))
+    const bledy = await Promise.all(Array.from({ length: 6 }, () => new Promise((gotowe) => {
+      execFile(process.execPath, ['--input-type=module', '-e', kod, repo], (_, __, stderr) => gotowe(stderr))
+    })))
+    assert.deepEqual(bledy, Array(6).fill(''))
+  } finally {
+    rmSync(blokada, { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+test('zBlokada: blokady przejetej w trakcie pracy przez inny proces nie zwalnia', () => {
+  const { repo } = projekt()
+  const blokada = katalogBlokady(repo)
+  try {
+    zBlokada(repo, () => writeFileSync(join(blokada, 'pid'), '1'))
+    assert.equal(existsSync(blokada), true)
   } finally {
     rmSync(blokada, { recursive: true, force: true })
     usun(repo)

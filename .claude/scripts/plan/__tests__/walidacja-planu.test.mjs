@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { chronionePlikiPlanu } from '../chronione.mjs'
 import { parsujPlan } from '../plan-techniczny.mjs'
 import { liczLinieKodu } from '../budzet-pliku.mjs'
 import { KOMENDY_CLI, PROG_ESLINT, bladBrakuFastCheck, rozmiarIu, rozmiarZadania, sprawdzPlan, uwagaBrakuE2e, uwagiBrakuWlasnosci, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
@@ -114,6 +115,15 @@ test('chroniony plik w tabeli: blad przed startem autopilota, w zadaniu w toku u
     rmSync(korzen, { recursive: true, force: true })
   }
   assert.deepEqual(sprawdz(zmien(WIERSZ_SERWISU, `${WIERSZ_SERWISU}\n| Stwórz | \`knip.json\` | 0 → 2 | — | nowy |`)).bledy, [])
+})
+
+test('konfiguracja bramki utworzona w jednej jednostce i zmieniana w nastepnej: blad z nazwa pierwszej', () => {
+  const plan = parsujPlan(FIXTURE)
+  const jednostki = plan.fazy.flatMap((f) => f.iu)
+  const wiersz = { akcja: 'Stwórz', sciezka: 'knip.json', dzis: 0, po: 2, wymiary: '—', werdykt: 'nowy' }
+  const { wiersze } = chronionePlikiPlanu(jednostki.slice(0, 2).map((iu) => ({ ...iu, pliki: [wiersz] })), '/nie-ma-takiego-projektu')
+  assert.equal(wiersze.length, 1)
+  assert.match(wiersze[0], new RegExp(`^${jednostki[1].id}: .knip\\.json. tworzy już ${jednostki[0].id}`))
 })
 
 test('chroniony plik: maszyneria .claude/ i zatwierdzony test akceptacyjny tez sa bledem; wylaczenie hooka w sesji nic nie zmienia', () => {

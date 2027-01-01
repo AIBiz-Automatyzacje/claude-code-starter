@@ -1407,6 +1407,7 @@ Opis takiej pozycji podaje, co podnosi rachunek, i rozwiazanie bez oplaty, jezel
 Komendy walidacji, ktorych nie da sie uruchomic przez srodowisko agenta (sandbox blokuje Dockera albo port, brak uslugi), to nie FAIL:
 zwroc walidacja "NIE-URUCHOMIONO" z walidacjaPrzyczyna (co zablokowalo, ktore komendy zostaly), zacommituj zmiany jak zwykle. FAIL oznacza, ze kod albo test padl.
 
+Przed commitem \`node .claude/scripts/bramki/formatowanie.mjs --pliki <zmienione pliki po przecinku>\` (projekt bez format:check = status pominieta).
 Po poprawkach: pelna walidacja (typecheck, test — komendy z package.json; build — krok build wg .claude/stack/walidacja.md), commit
 \`fix(${sciezka.split('/').pop()}): kontrola diffu naprawczego fazy ${numerFazy}\` (temat dokladnie taki) z jawnym pathspec zmienionych plikow
 (ZAKAZ \`git add -A\` i \`git add .\`). ${BLOK_STEMPLA}

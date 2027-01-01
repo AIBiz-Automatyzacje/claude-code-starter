@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { bezKomentarzy, wpisyNawiasu } from '../pr/czytanie-kodu.mjs'
 import { PROFIL } from '../stack/profil.mjs'
 import { PLIK_USTAWIEN, ustawieniaProjektu } from '../stack/ustawienia-projektu.mjs'
 import { pakietPliku } from './pakiety.mjs'
@@ -37,9 +38,13 @@ const MIEJSCE_WARTOSCI = /\{+\s*[\w.-]+\s*(?:,[^{}]*)?\}+/g
 const OPAKOWANIE_CZLONU = /^["'„«([{*]+|["'”»)\]}*.,:;!?…]+$/g
 
 // Skrypt uruchamiany z terminala czyta swoje argumenty; tylko w nim szukamy nazw polecen.
-const SKRYPT_TERMINALA = /\bprocess\.argv\b|\bparseArgs\s*\(/
-const NAZWA_POLECENIA = /(?:\bcase\s+|[!=]==?\s*)["'`]([a-z][\w-]*)["'`]/g
-const LISTA_POLECEN = /\[([^[\]]*)\]\s*\.includes\(/g
+const SKRYPT_TERMINALA = /\bprocess\.argv\b|\bparseArgs\s*\(|\.command\(\s*["'`]/
+// Zmienna z argumentem skryptu: `const [polecenie] = positionals`, `const { positionals: [p] } = parseArgs(…)`. Nazwa parametru, ktora
+// sama mowi, czym jest, wystarcza bez deklaracji; wynik funkcji (`const stan = zapisz(polecenie)`) argumentem nie jest.
+const DEKLARACJA = /\b(?:const|let|var)\s+(\{[^=;]*\}|\[[^=;]*\]|[\w$]+)\s*(?::[^=;]+)?=\s*([^\n;]*)/g
+const ZRODLO_ARGUMENTOW = /^(?:process\.argv\b|(?:util\.)?parseArgs\s*\()/
+const PARAMETR_POLECENIA = ['polecenie', 'komenda', 'command', 'subcommand']
+const NAPIS = /["'`]([a-z][\w-]*)["'`]/g
 // Slowo, po ktorym stoi nazwa polecenia: „Polecenie ponow czyta…”, „w trybie usun”.
 const ZAPOWIEDZ_POLECENIA = /^(?:polece[nń]\p{L}*|komend\p{L}*|tryb\p{L}*|command|argument\p{L}*)$/iu
 const W_CUDZYSLOWIE = /^["'`„«][^\s]*["'`”»][.,:;)]*$/
@@ -64,24 +69,59 @@ function zWielkosciaLiter(wzor, zapis) {
   return zapis[0] === zapis[0].toUpperCase() ? wzor[0].toUpperCase() + wzor.slice(1) : wzor
 }
 
-/**
- * Nazwy polecen skryptu: napisy, z ktorymi porownuje on swoj argument (`case "usun":`, `=== 'ponow'`, `['usun'].includes(`).
- * @param {string} kod @returns {Set<string>} puste dla pliku, ktory nie czyta argumentow z terminala
- */
-export function nazwyPolecen(kod) {
-  if (!SKRYPT_TERMINALA.test(kod)) return new Set()
-  const zListy = [...kod.matchAll(LISTA_POLECEN)].flatMap((m) => [...m[1].matchAll(/["'`]([a-z][\w-]*)["'`]/g)].map((n) => n[1]))
-  return new Set([...[...kod.matchAll(NAZWA_POLECENIA)].map((m) => m[1]), ...zListy])
+/** @param {string} kod bez komentarzy @returns {string} wzorzec (zrodlo regexu) wyrazenia, ktore jest argumentem skryptu */
+function argumentSkryptu(kod) {
+  const nazwy = new Set(PARAMETR_POLECENIA)
+  for (const [, lewa, prawa] of kod.matchAll(DEKLARACJA)) {
+    const zmienna = /^([\w$]+)(?!\s*\()/.exec(prawa)?.[1]
+    if (ZRODLO_ARGUMENTOW.test(prawa) || (zmienna && nazwy.has(zmienna))) for (const n of lewa.match(/[\w$]+/g) ?? []) nazwy.add(n)
+  }
+  return `(?<![\\w$.])(?:process\\.argv|${[...nazwy].map((n) => n.replaceAll('$', '\\$')).join('|')})(?:\\[\\d+\\]|\\??\\.\\w+(?!\\s*\\())*!?(?![\\w$])`
+}
+
+/** @param {string} kod bez komentarzy @param {string} nazwa stala z lista albo mapa polecen @returns {string[]} elementy listy albo klucze obiektu */
+function poleceniaStalej(kod, nazwa) {
+  const m = new RegExp(`\\bconst\\s+${nazwa.replaceAll('$', '\\$')}\\b[^=\\n]*=\\s*(?:Object\\.freeze\\(|new\\s+(?:Set|Map)(?:<[^=\\n]*>)?\\()?\\s*([[{])`).exec(kod)
+  if (!m) return []
+  const { wpisy } = wpisyNawiasu(kod, m.index + m[0].length)
+  const wzor = m[1] === '[' ? /^\s*\[?\s*["'`]([a-z][\w-]*)["'`]/ : /^\s*(?:async\s+)?["'`]?([a-z][\w-]*)/
+  return wpisy.flatMap((w) => wzor.exec(w)?.[1] ?? [])
 }
 
 /**
- * Czlon zdania stoi na miejscu nazwy polecenia: na poczatku wiersza instrukcji, za sciezka skryptu, za innym poleceniem, w cudzyslowie
+ * Nazwy polecen skryptu: napisy, z ktorymi porownuje on swoj argument (`case "usun":`, `=== 'ponow'`, lista, klucze mapy funkcji) albo
+ * ktore rejestruje w `.command('usun <adres>')`. Porownanie z czyms innym (`stan === 'blad'`) polecenia nie tworzy.
+ * @param {string} surowy @returns {Set<string>} puste dla pliku, ktory nie czyta argumentow z terminala
+ */
+export function nazwyPolecen(surowy) {
+  if (!SKRYPT_TERMINALA.test(surowy)) return new Set()
+  const kod = bezKomentarzy(surowy)
+  const arg = argumentSkryptu(kod)
+  const grupy = (/** @type {string} */ wzorzec) => [...kod.matchAll(new RegExp(wzorzec, 'g'))]
+  const napisy = (/** @type {string} */ t) => [...t.matchAll(NAPIS)].map((m) => m[1])
+  return new Set([
+    ...grupy(`${arg}\\s*[!=]==?\\s*["'\`]([a-z][\\w-]*)["'\`]`).map((m) => m[1]),
+    ...grupy(`["'\`]([a-z][\\w-]*)["'\`]\\s*[!=]==?\\s*${arg}`).map((m) => m[1]),
+    ...grupy(`\\bswitch\\s*\\(\\s*${arg}\\s*\\)\\s*\\{`).flatMap((m) => grupyCase(wpisyNawiasu(kod, m.index + m[0].length).wpisy.join(','))),
+    ...grupy(`\\[([^[\\]]*)\\]\\s*\\)?\\s*\\.(?:includes|has)\\(\\s*${arg}`).flatMap((m) => napisy(m[1])),
+    ...grupy(`([\\w$]+)\\s*(?:\\.(?:includes|has|get)\\(|(?:\\?\\.)?\\[)\\s*${arg}`).flatMap((m) => poleceniaStalej(kod, m[1])),
+    ...grupy(`${arg}\\s+in\\s+([\\w$]+)|hasOwn\\(\\s*([\\w$]+)\\s*,\\s*${arg}`).flatMap((m) => poleceniaStalej(kod, m[1] ?? m[2])),
+    ...grupy('\\.command\\(\\s*["\'`]([a-z][\\w-]*)').map((m) => m[1]),
+  ])
+}
+
+/** @param {string} blok tresc switcha @returns {string[]} */
+const grupyCase = (blok) => [...blok.matchAll(/\bcase\s+["'`]([a-z][\w-]*)["'`]/g)].map((m) => m[1])
+
+/**
+ * Czlon zdania stoi na miejscu nazwy polecenia: na poczatku wiersza instrukcji przed argumentem albo opisem, za sciezka skryptu, za innym poleceniem, w cudzyslowie
  * albo po zapowiedzi „polecenie”. To samo slowo w srodku zdania („Nie udalo sie usun…”) jest zwyklym bledem.
  * @param {string[]} czlony @param {number} i @param {Set<string>} polecenia @returns {boolean}
  */
 function miejscePolecenia(czlony, i, polecenia) {
   const poprzedni = i > 0 ? czlony[i - 1] : null
-  if (poprzedni === null || W_CUDZYSLOWIE.test(czlony[i]) || /[|]/.test(czlony[i])) return true
+  if (W_CUDZYSLOWIE.test(czlony[i]) || /[|]/.test(czlony[i])) return true
+  if (poprzedni === null) return i + 1 >= czlony.length || czlony[i].endsWith(':') || /^[<[|–—-]/.test(czlony[i + 1])
   const goly = poprzedni.replace(OPAKOWANIE_CZLONU, '')
   return CZLON_TECHNICZNY.test(goly) || goly === '|' || polecenia.has(goly) || ZAPOWIEDZ_POLECENIA.test(goly)
 }

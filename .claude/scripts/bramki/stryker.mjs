@@ -3,7 +3,7 @@
 // celem, wiec bramka nie daje porazki. Raport JSON czytany i usuwany (drzewo robocze zostaje czyste).
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -143,17 +143,71 @@ export function katalogBlokady(projekt) {
   return join(tmpdir(), `stryker-blokada-${createHash('sha256').update(resolve(projekt)).digest('hex').slice(0, 16)}`)
 }
 
+/** @param {unknown} e @param {string[]} kody @returns {boolean} */
+const kodBledu = (e, kody) => e instanceof Error && 'code' in e && kody.includes(String(e.code))
+
+/** @param {string} katalog blokada @returns {number} numer procesu, ktory ja zalozyl; 0, gdy go nie ma (takze gdy blokada wlasnie znikla) */
+function wlasciciel(katalog) {
+  try {
+    return Number(readFileSync(join(katalog, PLIK_PROCESU), 'utf8')) || 0
+  } catch (e) {
+    if (kodBledu(e, ['ENOENT'])) return 0
+    throw e
+  }
+}
+
 /** @param {string} katalog blokada @returns {boolean} true, gdy proces, ktory ja zalozyl, juz nie istnieje; bez zapisanego numeru procesu nie wiadomo */
 function wlascicielNieZyje(katalog) {
-  const plik = join(katalog, PLIK_PROCESU)
-  const pid = existsSync(plik) ? Number(readFileSync(plik, 'utf8')) : 0
-  if (!Number.isInteger(pid) || pid <= 0) return false
+  const pid = wlasciciel(katalog)
+  if (pid <= 0) return false
   try {
     process.kill(pid, 0)
     return false
   } catch (e) {
-    return e instanceof Error && 'code' in e && e.code === 'ESRCH'
+    return kodBledu(e, ['ESRCH'])
   }
+}
+
+/** @param {string} katalog blokada @returns {boolean} */
+function porzucona(katalog) {
+  const wiek = wiekSekund(katalog)
+  return wiek !== null && (wiek > BLOKADA_PORZUCONA_SEKUND || wlascicielNieZyje(katalog))
+}
+
+/** @param {string} katalog blokada @returns {boolean} false = zajal ja ktos inny */
+function zajmij(katalog) {
+  try {
+    mkdirSync(katalog)
+    writeFileSync(join(katalog, PLIK_PROCESU), String(process.pid))
+    return true
+  } catch (e) {
+    if (kodBledu(e, ['EEXIST', 'ENOENT'])) return false
+    throw e
+  }
+}
+
+/**
+ * Usuwa porzucona blokade. Dwa czekajace procesy widza ja naraz, wiec najpierw zmiana nazwy: udaje sie tylko jednemu. Gdy w tym czasie
+ * zajal ja juz zywy proces, blokada wraca na miejsce.
+ * @param {string} katalog blokada
+ */
+function usunPorzucona(katalog) {
+  const naBok = `${katalog}-${process.pid}-${Date.now()}`
+  try {
+    renameSync(katalog, naBok)
+  } catch (e) {
+    if (kodBledu(e, ['ENOENT', 'EPERM', 'EACCES'])) return
+    throw e
+  }
+  if (!porzucona(naBok)) {
+    try {
+      renameSync(naBok, katalog)
+      return
+    } catch (e) {
+      if (!kodBledu(e, ['EEXIST', 'ENOTEMPTY', 'EPERM'])) throw e
+    }
+  }
+  rmSync(naBok, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
 }
 
 /**
@@ -168,18 +222,10 @@ function wlascicielNieZyje(katalog) {
 export function zBlokada(projekt, praca, o = {}) {
   const katalog = katalogBlokady(projekt)
   const koniec = Date.now() + (o.czekajSekund ?? CZEKANIE_NA_BLOKADE_SEKUND) * 1000
-  for (;;) {
-    try {
-      mkdirSync(katalog)
-      writeFileSync(join(katalog, PLIK_PROCESU), String(process.pid))
-      break
-    } catch (e) {
-      if (!(e instanceof Error && 'code' in e && e.code === 'EEXIST')) throw e
-    }
-    const wiek = wiekSekund(katalog)
-    if (wiek !== null && (wiek > BLOKADA_PORZUCONA_SEKUND || wlascicielNieZyje(katalog))) {
-      rmSync(katalog, { recursive: true, force: true })
-      continue
+  while (!zajmij(katalog)) {
+    if (porzucona(katalog)) {
+      usunPorzucona(katalog)
+      if (zajmij(katalog)) break
     }
     if (Date.now() >= koniec) return null
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, KROK_CZEKANIA_MS)
@@ -187,7 +233,8 @@ export function zBlokada(projekt, praca, o = {}) {
   try {
     return praca()
   } finally {
-    rmSync(katalog, { recursive: true, force: true })
+    // Po 20 minutach blokade mogl przejac inny proces; jego blokady nie zwalniamy.
+    if (wlasciciel(katalog) === process.pid) rmSync(katalog, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   }
 }
 
@@ -196,7 +243,7 @@ function wiekSekund(sciezka) {
   try {
     return (Date.now() - statSync(sciezka).mtimeMs) / 1000
   } catch (e) {
-    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return null
+    if (kodBledu(e, ['ENOENT'])) return null
     throw e
   }
 }

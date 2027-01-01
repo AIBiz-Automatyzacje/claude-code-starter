@@ -83,6 +83,18 @@ test('defekty mechaniczne: blad typu i edycja migracji z bazy -> kod 1, porazki 
   }
 })
 
+test('--posprzataj: kopia projektu po przerwanym Strykerze znika przed testami; drugi raz nie ma czego usuwac', () => {
+  const { repo } = projekt()
+  try {
+    zapisz(repo, { '.stryker-tmp/sandbox-1/src/a.test.ts': 'x\n' })
+    assert.deepEqual(cli(['--posprzataj', '--projekt', repo]).wynik, { usuniete: ['.'], zostaly: [] })
+    assert.equal(existsSync(join(repo, '.stryker-tmp')), false)
+    assert.deepEqual(cli(['--posprzataj', '--projekt', repo]).wynik, { usuniete: [], zostaly: [] })
+  } finally {
+    usun(repo)
+  }
+})
+
 // Exam Platform 2026-12-30: faza stanela na pustej linii w pliku testu, a kopia projektu po zabitym Strykerze dala 1927 falszywych bledow ESLint.
 test('--popraw-format: niesformatowany plik fazy i porzucony .stryker-tmp nie daja porazki; bez opcji format blokuje', () => {
   const { repo } = projekt()

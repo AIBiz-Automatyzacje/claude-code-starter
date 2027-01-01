@@ -880,6 +880,7 @@ Faza: ${faza}
 Raporty builderow:
 ${podsumowanieIU || '(brak — w tym podejsciu zaden builder nie pracowal; walidujesz i domykasz stan repo od bazy fazy)'}
 ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podejsciu (kod jest juz w repo, checkboxy odhaczone): ${wczesniej.join(', ')}.\nWalidacja, bramki i dossier obejmuja cala faze od bazy.\n` : ''}${decyzjeBlok(decyzje)}
+0. \`node .claude/scripts/bramki/bramki.mjs --posprzataj --baza ${baza}\` — usuwa kopie projektu po przerwanym Strykerze, zanim testy i typecheck wezma ja za kod.
 1. System-Wide Test Check: typecheck bez nowych bledow,
    istniejace testy przechodza, nowe testy pokrywaja happy path + error case, checkboxy "Test:" napisane i przechodza,
    importy nie lamia modulow, build (krok build wg .claude/stack/walidacja.md) przechodzi. Komendy z package.json.
@@ -938,7 +939,8 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    przejrzyj git diff tej fazy pod katem: (a) console.log/console.error w kodzie PRODUKCYJNYM
    (testy i skrypty narzedziowe sa OK) — zamien na structured logging lub Sentry; (b) bloki catch
    bez sladu (zakaz pustych catch): nieoczekiwany blad — Sentry captureError/captureException albo re-throw; oczekiwana odmowa (walidacja, 4xx) — log bez zdarzenia Sentry.
-   Znaleziska NAPRAW przed commitem, nie odnotowuj "do zrobienia".
+   Znaleziska NAPRAW przed commitem, nie odnotowuj "do zrobienia". Zmieniles kod w tym punkcie: uruchom
+   \`node .claude/scripts/bramki/formatowanie.mjs --pliki <zmienione pliki po przecinku>\` i testy tych plikow.
 ${BLOK_DLUGIE_KOMENDY}
 2. Aktualizuj ${sciezka}/*-zadania.md: oznacz ukonczone checkboxy [x] (NIE ruszaj "Weryfikacja:" ANI zadnego
    checkboxa z markerem [E2E]/[Manual] — "Test: [E2E]" to URUCHOMIENIE flow przez testera review, nie jego

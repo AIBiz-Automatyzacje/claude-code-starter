@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 
 import { PROFIL } from '../../stack/profil.mjs'
 import { zmianyFazy } from '../diff.mjs'
-import { bramkaPolskieZnaki, slowaBezZnakow } from '../polskie-znaki.mjs'
+import { bramkaPolskieZnaki, nazwyPolecen, slowaBezZnakow } from '../polskie-znaki.mjs'
 import { bezZnakow, SLOWNIK } from '../polskie-znaki-slownik.mjs'
 import { commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
@@ -204,6 +204,26 @@ test('skrypt z poleceniami: prawdziwy blad pisowni dalej jest trafieniem, takze 
   const zle = ["Error('Nie mozna usun tej osoby')", "Error('Haslo jest puste')", "Error('Usun osobe recznie')"].map((e) => `throw new ${e}`).join('\n')
   const opisy = bramka({ 'src/scripts/osoby.ts': `${SKRYPT}${zle}\n` }).trafienia.map((t) => /„([^”]+)”/.exec(t.opis)?.[1])
   for (const slowo of ['usun', 'Haslo', 'Usun']) assert.ok(opisy.includes(slowo), `${slowo}: ${opisy.join(', ')}`)
+})
+
+test('nazwy polecen: klucze mapy, zbior, lista w stalej, commander i przypisanie z positionals', () => {
+  for (const kod of [
+    'const P = { usun: a, async ponow() {} }\nconst polecenie = process.argv[2]\nP[polecenie]()',
+    "const [, , p] = process.argv\nif (!new Set(['usun', 'ponow']).has(p)) throw x",
+    "const { positionals } = parseArgs({\n  allowPositionals: true,\n})\nconst [p] = positionals\nconst P = ['usun', 'ponow'] as const\nP.includes(p)",
+    "const p = process.argv[2] ?? 'pomoc'\nif (p === 'usun' || 'ponow' === p) x()",
+    "program.command('usun <id>').action(a)\nprogram.command('ponow')",
+    "const x = process.argv\nfunction start(command: string) { switch (command) { case 'usun': { a(1, 2); break }\n case 'ponow': b() } }",
+  ]) assert.deepEqual([...nazwyPolecen(kod)].sort(), ['ponow', 'usun'], kod)
+})
+
+test('skrypt terminala: wartosc porownana z czyms innym niz argument jest zwyklym slowem, tak samo poczatek zdania', () => {
+  const skrypt = (/** @type {string} */ reszta) => `const polecenie = process.argv[2]\nconst stan = zapisz(polecenie)\nif (stan === 'blad') x()\n${reszta}\n`
+  for (const [kod, ile] of /** @type {[string, number][]} */ ([
+    ["throw new Error('blad odczytu pliku')", 1],
+    ['throw new Error(`Zapis ${a} blad serwera`)', 1],
+    ["if (polecenie === 'usun') throw new Error('usun osobe')", 2],
+  ])) assert.equal(bramka({ 'src/scripts/a.ts': skrypt(kod) }).trafienia.length, ile, kod)
 })
 
 test('porownanie ze slowem w zwyklym pliku aplikacji nie czyni go nazwa polecenia', () => {

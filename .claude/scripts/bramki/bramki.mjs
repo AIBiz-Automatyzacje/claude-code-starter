@@ -8,6 +8,7 @@
 //     (--popraw-format: domkniecie fazy; przed bramkami formatuje pliki fazy, wiec porazka formatowania zostaje tylko tam, gdzie formater nie pomogl)
 //   node .claude/scripts/bramki/bramki.mjs --dopisz-sume [--projekt <katalog>]   (nowe migracje do supabase/migrations.sum)
 //   node .claude/scripts/bramki/bramki.mjs --scal-sume [--projekt <katalog>]     (konflikt rebase'u w supabase/migrations.sum)
+//   node .claude/scripts/bramki/bramki.mjs --posprzataj [--baza <commit>] [--projekt <katalog>]   (przed testami: kopia projektu po przerwanym Strykerze)
 //   node .claude/scripts/bramki/bramki.mjs --stryker-pliki <a,b> --baza <commit> [--projekt <katalog>]
 //     (builder przed oddaniem jednostki: sam Stryker na liniach dodanych w podanych plikach; wynik {stryker: {...}}, kod 0)
 //
@@ -21,6 +22,7 @@
 // Advisors Supabase nie jest bramka domkniecia (P17): migracji fazy nie ma jeszcze w zadnej bazie — biegnie po db-sync na bazie e2e
 // (`e2e.mjs advisors`).
 
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -37,12 +39,14 @@ import { pakietyFazy, scalWyniki } from './pakiety.mjs'
 import { bramkaPolskieZnaki } from './polskie-znaki.mjs'
 import { bramkaSizeLimit } from './size-limit.mjs'
 import { bramkaStacku } from './stack.mjs'
-import { posprzatajPoStrykerze, strykerJednostki, strykerWKolejce } from './stryker.mjs'
+import { KATALOG_ROBOCZY, posprzatajPoStrykerze, strykerJednostki, strykerWKolejce } from './stryker.mjs'
 import { bramkaTestyUsuniete } from './testy-usuniete.mjs'
 import { bramkaTsc } from './tsc.mjs'
 import { bramkaVitestTypecheck } from './vitest-typecheck.mjs'
 
 const KOD_PORAZKI = 1
+// --posprzataj biegnie, gdy zaden builder juz nie pracuje, wiec na Strykera w toku nie ma po co dlugo czekac.
+const CZEKANIE_SPRZATANIA_SEKUND = 60
 const KOD_ZLYCH_ARGUMENTOW = 2
 
 /** @typedef {import('./uruchom.mjs').WynikBramki} WynikBramki */
@@ -128,7 +132,7 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza, { bezStrykera
 
 /** @param {string} komunikat @returns {never} */
 function zleArgumenty(komunikat) {
-  process.stderr.write(`bramki: ${komunikat}\nUzycie: bramki.mjs --baza <commit> [--faza N] [--bez-strykera] [--popraw-format] [--stryker-pliki <a,b>] [--projekt <katalog>] | --dopisz-sume | --scal-sume [--projekt <katalog>]\n`)
+  process.stderr.write(`bramki: ${komunikat}\nUzycie: bramki.mjs --baza <commit> [--faza N] [--bez-strykera] [--popraw-format] [--stryker-pliki <a,b>] [--projekt <katalog>] | --dopisz-sume | --scal-sume | --posprzataj [--projekt <katalog>]\n`)
   process.exit(KOD_ZLYCH_ARGUMENTOW)
 }
 
@@ -146,14 +150,27 @@ function strykerDlaPlikow(projekt, baza, pliki) {
   return { stryker: { ...wynik, sekundy: Math.round((performance.now() - start) / 100) / 10 } }
 }
 
-/** @returns {{ baza: string | undefined, projekt: string, dopiszSume: boolean, scalSume: boolean, strykerPliki: string[] | null, faza: number | null, bezStrykera: boolean, poprawFormat: boolean }} */
+/**
+ * Kopia projektu w `.stryker-tmp/` ma wlasne pliki testow, wiec runner bez wykluczenia uruchamia je razem z testami projektu.
+ * @param {string} projekt
+ * @param {string | undefined} baza commit sprzed fazy; z nim sprzatane sa tez pakiety monorepo zmienione w fazie
+ * @returns {{ usuniete: string[], zostaly: string[] }} katalogi wzgledem projektu; zostaly = Stryker jeszcze pracuje
+ */
+function posprzataj(projekt, baza) {
+  const katalogi = ['.', ...(baza ? pakietyFazy(projekt, zmianyFazy(projekt, baza).pliki) : [])].filter((k) => existsSync(join(projekt, k, KATALOG_ROBOCZY)))
+  for (const k of katalogi) posprzatajPoStrykerze(join(projekt, k), { czekajSekund: CZEKANIE_SPRZATANIA_SEKUND })
+  const jest = (/** @type {string} */ k) => existsSync(join(projekt, k, KATALOG_ROBOCZY))
+  return { usuniete: katalogi.filter((k) => !jest(k)), zostaly: katalogi.filter(jest) }
+}
+
+/** @returns {{ baza: string | undefined, projekt: string, dopiszSume: boolean, scalSume: boolean, posprzataj: boolean, strykerPliki: string[] | null, faza: number | null, bezStrykera: boolean, poprawFormat: boolean }} */
 function argumenty() {
   try {
-    const { values } = parseArgs({ options: { baza: { type: 'string' }, projekt: { type: 'string' }, 'dopisz-sume': { type: 'boolean' }, 'scal-sume': { type: 'boolean' }, 'stryker-pliki': { type: 'string' }, faza: { type: 'string' }, 'bez-strykera': { type: 'boolean' }, 'popraw-format': { type: 'boolean' } } })
+    const { values } = parseArgs({ options: { baza: { type: 'string' }, projekt: { type: 'string' }, 'dopisz-sume': { type: 'boolean' }, 'scal-sume': { type: 'boolean' }, posprzataj: { type: 'boolean' }, 'stryker-pliki': { type: 'string' }, faza: { type: 'string' }, 'bez-strykera': { type: 'boolean' }, 'popraw-format': { type: 'boolean' } } })
     const strykerPliki = values['stryker-pliki'] === undefined ? null : values['stryker-pliki'].split(',').map((p) => p.trim()).filter(Boolean)
     const faza = values.faza === undefined ? null : Number(values.faza)
     if (faza !== null && !Number.isInteger(faza)) return zleArgumenty('--faza musi byc liczba calkowita')
-    return { baza: values.baza, projekt: values.projekt ?? process.cwd(), dopiszSume: values['dopisz-sume'] ?? false, scalSume: values['scal-sume'] ?? false, strykerPliki, faza, bezStrykera: values['bez-strykera'] ?? false, poprawFormat: values['popraw-format'] ?? false }
+    return { baza: values.baza, projekt: values.projekt ?? process.cwd(), dopiszSume: values['dopisz-sume'] ?? false, scalSume: values['scal-sume'] ?? false, posprzataj: values.posprzataj ?? false, strykerPliki, faza, bezStrykera: values['bez-strykera'] ?? false, poprawFormat: values['popraw-format'] ?? false }
   } catch (e) {
     if (!(e instanceof TypeError)) throw e
     return zleArgumenty(e.message)
@@ -165,6 +182,8 @@ if (a.dopiszSume) {
   process.stdout.write(`${JSON.stringify({ dopisane: dopiszSume(a.projekt) })}\n`)
 } else if (a.scalSume) {
   process.stdout.write(`${JSON.stringify(scalSume(a.projekt))}\n`)
+} else if (a.posprzataj) {
+  process.stdout.write(`${JSON.stringify(posprzataj(a.projekt, a.baza))}\n`)
 } else if (a.strykerPliki) {
   if (!a.baza) zleArgumenty('brak --baza (commit sprzed fazy)')
   if (!a.strykerPliki.length) zleArgumenty('pusta lista --stryker-pliki')

@@ -53,7 +53,7 @@ test('live-10-demo przed 1bf65f8: vitest list zbiera 113 testow .claude → BRAK
   assert.deepEqual(argumenty, ['list', '--filesOnly', '--json'])
   assert.equal(wynik.stan, 'BRAK')
   assert.equal(wynik.szczegol, 'vitest zbiera 113 plików testów maszynerii z .claude/** (z 114) — run stanie na starcie')
-  assert.match(wynik.poprawka, /^vitest\.config\.ts: .*exclude: \[\.\.\.configDefaults\.exclude, '\.claude\/\*\*'\]/)
+  assert.match(wynik.poprawka, /^vitest\.config\.ts: .*exclude: \[\.\.\.configDefaults\.exclude, '\.claude\/\*\*', '\.stryker-tmp\/\*\*'\]/)
 })
 
 test('live-10-demo po 1bf65f8 i vibersi: lista bez .claude → OK z liczba plikow', () => {
@@ -65,7 +65,7 @@ test('exclude bez wartosci domyslnych: lista z node_modules → BRAK; poprawka w
   const { wynik } = sprawdz({ 'package.json': PAKIET_VITEST, 'vite.config.ts': 'export default {}' }, { lista: ['src/a.test.ts', 'node_modules/zod/x.test.js', 'pkg/node_modules/y/z.test.mjs'] })
   assert.equal(wynik.stan, 'BRAK')
   assert.match(wynik.szczegol, /^vitest zbiera 2 plików testów z node_modules/)
-  assert.equal(wynik.poprawka, "w vite.config.ts, w bloku test (dopisz blok, gdy go nie ma): exclude: [...configDefaults.exclude, '.claude/**'] (configDefaults z 'vitest/config')")
+  assert.equal(wynik.poprawka, "w vite.config.ts, w bloku test (dopisz blok, gdy go nie ma): exclude: [...configDefaults.exclude, '.claude/**', '.stryker-tmp/**'] (configDefaults z 'vitest/config')")
 })
 
 test('argumenty skryptu test ida do listy: -c, --dir, filtr; bez trybu run/watch i bez reszty po &&', () => {
@@ -122,7 +122,7 @@ test('jest: --listTests z .claude → BRAK z testPathIgnorePatterns; czysta list
   const zly = sprawdz({ 'package.json': pakiet }, { runner: 'jest', lista: ['src/a.test.js', '.claude/b.test.mjs'] })
   assert.deepEqual(zly.argumenty, ['--listTests', '--json', '--ci'])
   assert.equal(zly.wynik.stan, 'BRAK')
-  assert.match(zly.wynik.poprawka, /testPathIgnorePatterns: \['\/node_modules\/', '<rootDir>\/\.claude\/'\]/)
+  assert.match(zly.wynik.poprawka, /testPathIgnorePatterns: \['\/node_modules\/', '<rootDir>\/\.claude\/', '<rootDir>\/\.stryker-tmp\/'\]/)
   assert.equal(sprawdz({ 'package.json': pakiet }, { runner: 'jest', lista: ['src/a.test.js'] }).wynik.stan, 'OK')
   assert.equal(sprawdz({ 'package.json': pakiet, ...TEST_PROJEKTU }).wynik.stan, 'BRAK')
   assert.equal(sprawdz({ 'package.json': pakiet, 'jest.config.js': 'module.exports = {}', ...TEST_PROJEKTU }).wynik.stan, 'UWAGA')
@@ -169,4 +169,16 @@ test('package.json, ktory sie nie parsuje → UWAGA z przyczyna, bez wyjatku', (
   const { wynik } = sprawdz({ 'package.json': '{ "scripts": ' })
   assert.equal(wynik.stan, 'UWAGA')
   assert.match(wynik.szczegol, /^package\.json nie parsuje się: /)
+})
+
+test('Stryker w projekcie, a runner zbiera testy z calego katalogu → UWAGA z wykluczeniem kopii; zawezony include albo wykluczenie → OK', () => {
+  const stryker = { 'package.json': JSON.stringify({ scripts: { test: 'vitest run' }, devDependencies: { vitest: '5.0.5', '@stryker-mutator/core': '10.0.0' } }) }
+  const stan = (/** @type {Record<string, string>} */ pliki) => sprawdz({ ...stryker, ...pliki }, { lista: ['src/a.test.ts'] }).wynik
+  const zly = stan({ 'vitest.config.ts': "export default { test: { coverage: { include: ['src/**'] } } }" })
+  assert.equal(zly.stan, 'UWAGA')
+  assert.match(zly.poprawka, /'\.stryker-tmp\/\*\*'/)
+  assert.equal(stan({ 'vitest.config.ts': "export default { test: { include: ['**/*.test.ts'] } }" }).stan, 'UWAGA')
+  assert.equal(stan({ 'vitest.config.ts': "export default { test: { include: ['src/**/*.test.ts'] } }" }).stan, 'OK')
+  assert.equal(stan({ 'vitest.config.ts': "export default { test: { exclude: ['.stryker-tmp/**'] } }" }).stan, 'OK')
+  assert.equal(sprawdz({ 'package.json': PAKIET_VITEST }, { lista: ['src/a.test.ts'] }).wynik.stan, 'OK', 'bez Strykera kopii nie ma')
 })

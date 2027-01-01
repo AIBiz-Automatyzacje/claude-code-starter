@@ -64,20 +64,23 @@ function zmianyPr(projekt, zakres) {
   return pliki.map(([status, sciezka]) => ({ plik: sciezka, status, zmienione: linie.get(sciezka) ?? [] }))
 }
 
+/** @param {string} plik @returns {boolean} */
+const jestKodem = (plik) => !TEST.test(plik) && !BEZ_KODU.test(plik)
+
 /**
  * @param {Zmiana[]} zmiany
  * @param {(plik: string) => boolean} jestBramka plik z listy hooka blokady-bramek
- * @param {import('./schemat-drizzle.mjs').SchematDrizzle} [drizzle] zmiany schematu zapisanego w kodzie
+ * @param {{ drizzle?: import('./schemat-drizzle.mjs').SchematDrizzle, kasowania?: import('./kasowanie.mjs').Kasowanie[] }} [zTresci] rozpoznane z tresci plikow:
+ *   zmiany schematu zapisanego w kodzie i kasowanie danych
  * @returns {{ obszary: Obszar[], cofniecie: string[] }}
  */
-export function ocenRyzyko(zmiany, jestBramka, drizzle = { pliki: [], niszczace: [], migracja: () => false }) {
-  const kod = zmiany.filter((z) => !TEST.test(z.plik) && !BEZ_KODU.test(z.plik))
+export function ocenRyzyko(zmiany, jestBramka, { drizzle = { pliki: [], niszczace: [], migracja: () => false }, kasowania = [] } = {}) {
+  const kod = zmiany.filter((z) => jestKodem(z.plik))
   const wsrod = (/** @type {Zmiana[]} */ lista, /** @type {(z: Zmiana) => boolean} */ warunek) => lista.filter(warunek).map((z) => z.plik)
   const migracje = kod.filter((z) => MIGRACJA.test(z.plik) || drizzle.migracja(z.plik))
   const niszczace = wsrod(migracje, (z) => z.zmienione.some((l) => l.startsWith('+') && NISZCZACA.test(l)))
-  // Pliki migracji opisuja te sama zmiane, co schemat w kodzie, z ktorego powstaly.
-  const schemat = migracje.length ? [] : drizzle.pliki
-  const kasowania = noweKasowania(kod.filter((z) => !z.plik.startsWith('.claude/') && !migracje.includes(z)))
+  // Migracja Drizzle opisuje te sama zmiane, co schemat, z ktorego powstala. Inny plik migracji (`scripts/migrate/x.ts`) o niej nie mowi.
+  const schemat = migracje.some((z) => drizzle.migracja(z.plik)) ? [] : drizzle.pliki
   const logowanie = wsrod(kod, (z) => !z.plik.startsWith('.claude/') && (LOGOWANIE_PLIK.test(z.plik)
     || (z.plik.endsWith('.sql') && z.zmienione.some((l) => LOGOWANIE_SQL.test(l)))))
   const platnosci = wsrod(kod, (z) => !z.plik.startsWith('.claude/') && (PLATNOSCI_PLIK.test(z.plik) || z.zmienione.some((l) => PLATNOSCI_LINIA.test(l))))
@@ -101,7 +104,7 @@ export function ocenRyzyko(zmiany, jestBramka, drizzle = { pliki: [], niszczace:
   if (kasowania.length) {
     obszary.push({
       obszar: 'kasowanie danych', pliki: kasowania.map((k) => k.plik),
-      opis: `nowy kod usuwa dane (nowych miejsc: ${kasowania.reduce((n, k) => n + k.ile, 0)}): zły warunek skasuje za dużo`,
+      opis: `kod usuwa dane (nowych miejsc: ${kasowania.reduce((n, k) => n + k.nowe, 0)}, ze zmienionym warunkiem: ${kasowania.reduce((n, k) => n + k.zmienione, 0)}): zły warunek skasuje za dużo`,
     })
   }
   if (logowanie.length) obszary.push({ obszar: 'logowanie i uprawnienia', pliki: logowanie, opis: 'błąd wpuszcza niewłaściwą osobę albo blokuje właściwą' })
@@ -143,9 +146,13 @@ export function ryzykoPr(projekt, { baza, czubek = 'HEAD' }) {
   // Trzy kropki: diff od merge-base, czyli to, co pokazuje PR, bez cudzych commitow z glownej.
   const zmiany = zmianyPr(projekt, `${baza}...${czubek}`)
   const wspolny = git(projekt, ['merge-base', baza, czubek]).trim()
-  const pliki = git(projekt, ['ls-tree', '-r', '--name-only', '--full-tree', czubek]).split('\n').filter(Boolean)
-  const drizzle = schematDrizzle(zmiany, { pliki, przed: (plik) => tresc(projekt, wspolny, plik), po: (plik) => tresc(projekt, czubek, plik) })
-  return ocenRyzyko(zmiany, (plik) => chroniona(plik, projekt), drizzle)
+  const pliki = (/** @type {string} */ commit) => git(projekt, ['-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '--full-tree', commit]).split('\n').filter(Boolean)
+  const przed = (/** @type {string} */ plik) => tresc(projekt, wspolny, plik)
+  const po = (/** @type {string} */ plik) => tresc(projekt, czubek, plik)
+  const drizzle = schematDrizzle(zmiany, { pliki: pliki(czubek), plikiPrzed: pliki(wspolny), przed, po })
+  const kod = zmiany.filter(({ plik }) => jestKodem(plik) && !plik.startsWith('.claude/') && !MIGRACJA.test(plik))
+  const kasowania = noweKasowania(kod.map(({ plik }) => ({ plik, przed: przed(plik), po: po(plik) })))
+  return ocenRyzyko(zmiany, (plik) => chroniona(plik, projekt), { drizzle, kasowania })
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
