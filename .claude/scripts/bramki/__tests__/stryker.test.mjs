@@ -2,6 +2,7 @@
 // (funkcja czysta), oraz bramka na atrapie z nagranym raportem Strykera 10 (fixtures/stryker-*.json): przezyte mutanty = lista.
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { execFile, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import test from 'node:test'
@@ -9,7 +10,7 @@ import assert from 'node:assert/strict'
 
 import { zmianyFazy } from '../diff.mjs'
 import { wykryjNarzedzia } from '../narzedzia.mjs'
-import { bramkaStryker, katalogBlokady, strykerJednostki, zBlokada, zakresyStrykera, zmianyPlikow } from '../stryker.mjs'
+import { bramkaStryker, katalogBlokady, posprzatajPoStrykerze, strykerJednostki, strykerWKolejce, zBlokada, zakresyStrykera, zmianyPlikow } from '../stryker.mjs'
 import { argumentyAtrapy, atrapa, commit, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
 test('zakresyStrykera: tylko pary test <-> plik produkcyjny z liniami fazy, zakresy scalone', () => {
@@ -35,6 +36,13 @@ test('zakresyStrykera: hook x.ts z testem x.test.tsx (test w udawanej przegladar
   assert.deepEqual(zakresyStrykera(zmiany), ['src/use-a.ts:1-2'])
   assert.deepEqual(zmianyPlikow(zmiany, ['src/use-a.ts']).pliki, ['src/use-a.ts', 'src/use-a.test.tsx'])
   assert.deepEqual(zmianyPlikow(zmiany, ['src/use-a.test.tsx']).pliki, ['src/use-a.ts', 'src/use-a.test.tsx'])
+})
+
+// Exam Platform 2026-12-30: kazda strona w `[examId]` wypadala z testow mutacyjnych, bo Stryker czyta nawias jak wzorzec.
+test('zakresyStrykera: sciezka, ktora Stryker czyta jak wzorzec, idzie w calosci ze znakiem `?`; (grupa) i @slot zostaja z zakresem', () => {
+  const pliki = ['app/(auth)/a.ts', 'app/@modal/b.ts', 'app/[examId]/c.ts', 'app/(panel)/[[...slug]]/d.ts', 'app/x,y/e.ts']
+  const zmiany = { pliki: pliki.flatMap((p) => [p, p.replace('.ts', '.test.ts')]), dodaneLinie: Object.fromEntries(pliki.map((p) => [p, [2, 3]])), diffU0: '' }
+  assert.deepEqual(zakresyStrykera(zmiany), ['app/(auth)/a.ts:2-3', 'app/?panel?/??...slug??/d.ts', 'app/@modal/b.ts:2-3', 'app/?examId?/c.ts', 'app/x?y/e.ts'])
 })
 
 const SUMA = 'export function suma(a: number, b: number): number {\n  if (a < 0) {\n    return 0\n  }\n  return a + b\n}\n'
@@ -259,6 +267,96 @@ test('zBlokada: zajeta blokada = null po czasie czekania; porzucona jest przejmo
     assert.equal(existsSync(blokada), false)
   } finally {
     rmSync(katalogBlokady(repo), { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+/** @returns {number} numer procesu, ktory juz sie skonczyl */
+function numerMartwegoProcesu() {
+  return spawnSync(process.execPath, ['-e', '']).pid
+}
+
+test('zBlokada: blokada po zabitym procesie jest przejmowana od razu, a zywego procesu nie', () => {
+  const { repo } = projekt()
+  const blokada = katalogBlokady(repo)
+  try {
+    mkdirSync(blokada)
+    writeFileSync(join(blokada, 'pid'), String(process.pid))
+    assert.equal(zBlokada(repo, () => 'praca', { czekajSekund: 0 }), null)
+    writeFileSync(join(blokada, 'pid'), String(numerMartwegoProcesu()))
+    assert.equal(zBlokada(repo, () => readFileSync(join(blokada, 'pid'), 'utf8'), { czekajSekund: 0 }), String(process.pid))
+    assert.equal(existsSync(blokada), false)
+  } finally {
+    rmSync(blokada, { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+test('zBlokada: kilka procesow przejmuje naraz porzucona blokade; zaden nie pada i nigdy nie pracuja dwa', async () => {
+  const { repo } = projekt()
+  const blokada = katalogBlokady(repo)
+  const kod = `
+    import { rmdirSync, mkdirSync } from 'node:fs'
+    import { zBlokada } from ${JSON.stringify(new URL('../stryker.mjs', import.meta.url).href)}
+    for (let i = 0; i < 20; i++) zBlokada(process.argv[1], () => { mkdirSync(process.argv[1] + '/sam'); rmdirSync(process.argv[1] + '/sam') }, { czekajSekund: 0 })`
+  try {
+    mkdirSync(blokada)
+    writeFileSync(join(blokada, 'pid'), String(numerMartwegoProcesu()))
+    const bledy = await Promise.all(Array.from({ length: 6 }, () => new Promise((gotowe) => {
+      execFile(process.execPath, ['--input-type=module', '-e', kod, repo], (_, __, stderr) => gotowe(stderr))
+    })))
+    assert.deepEqual(bledy, Array(6).fill(''))
+  } finally {
+    rmSync(blokada, { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+test('zBlokada: blokady przejetej w trakcie pracy przez inny proces nie zwalnia', () => {
+  const { repo } = projekt()
+  const blokada = katalogBlokady(repo)
+  try {
+    zBlokada(repo, () => writeFileSync(join(blokada, 'pid'), '1'))
+    assert.equal(existsSync(blokada), true)
+  } finally {
+    rmSync(blokada, { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+test('posprzatajPoStrykerze: porzucony katalog znika, a pracujacego Strykera nie rusza', () => {
+  const { repo } = projekt()
+  const blokada = katalogBlokady(repo)
+  try {
+    zapisz(repo, { '.stryker-tmp/sandbox-1/src/a.ts': 'x\n' })
+    mkdirSync(blokada)
+    writeFileSync(join(blokada, 'pid'), String(process.pid))
+    posprzatajPoStrykerze(repo, { czekajSekund: 0 })
+    assert.equal(existsSync(join(repo, '.stryker-tmp/sandbox-1/src/a.ts')), true, 'inny przebieg trwa')
+    writeFileSync(join(blokada, 'pid'), String(numerMartwegoProcesu()))
+    posprzatajPoStrykerze(repo, { czekajSekund: 0 })
+    assert.equal(existsSync(join(repo, '.stryker-tmp')), false)
+    assert.equal(existsSync(blokada), false)
+  } finally {
+    rmSync(blokada, { recursive: true, force: true })
+    usun(repo)
+  }
+})
+
+test('strykerWKolejce: bramka fazy tez zajmuje blokade i zwalnia ja po przebiegu', () => {
+  const { repo, baza } = projekt()
+  const blokada = katalogBlokady(repo)
+  try {
+    zapisz(repo, { 'src/suma.ts': SUMA, 'src/suma.test.ts': "it('dodaje', () => expect(suma(2, 3)).toBe(5))\n" })
+    mkdirSync(blokada)
+    const zajeta = strykerWKolejce(repo, narzedzie(repo), zmianyFazy(repo, baza), { czekajSekund: 0 })
+    assert.equal(zajeta.status, 'pominieta')
+    assert.match(zajeta.powod ?? '', /inny przebieg Strykera/)
+    rmSync(blokada, { recursive: true })
+    assert.equal(strykerWKolejce(repo, narzedzie(repo), zmianyFazy(repo, baza)).status, 'ok')
+    assert.equal(existsSync(blokada), false)
+  } finally {
+    rmSync(blokada, { recursive: true, force: true })
     usun(repo)
   }
 })

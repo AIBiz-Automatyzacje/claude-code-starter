@@ -266,8 +266,9 @@ Pole `**Pliki:**` to tabela `| Akcja | Plik | Linie dziś → po | Wymiary | Wer
 - **Próg 360 linii na plik** (300 + 20% tolerancji) to próg ESLint i bota PR: plik powyżej 360 po zmianie zawsze dostaje wydzielenie. Plików testów oba progi nie obejmują.
 - Werdykt bez przekroczeń: `nowy` albo `zostaje`.
 - **Usuń.** Wiersz usuwanego pliku ma „dziś” z repo i `—` po strzałce (`45 → —`), a werdykt `—`. Plik usuwasz w tej IU, w której znika jego ostatni importer, albo później: każdy plik, który go importuje, ma wiersz `Usuń` albo `Modyfikuj` w tej samej albo wcześniejszej IU. Builder nie usuwa pliku z żywym importem, więc faza kończy się jako częściowa i autopilot staje (dashboard E2: IU-19 usuwała komponent importowany przez plik usuwany dopiero w IU-32). `plan.mjs sprawdz` szuka importerów w repo i daje uwagę z nazwą importera i IU, w której plan go zmienia.
+- **Chroniony plik.** Istniejącej konfiguracji bramek (ESLint, knip, Stryker, limit rozmiaru), ustawień i maszynerii `.claude/` oraz zatwierdzonych testów akceptacyjnych autopilot nie zmieni: zatrzyma go hook `blokady-bramek`. Takiego pliku nie wpisujesz do tabeli ani do Podejścia. Najpierw sprawdź, czy zmiana jest potrzebna: uruchom bramkę na kopii projektu w `/tmp` bez tej zmiany (Exam Platform: wpis ręcznego skryptu w `knip.json` był zbędny, bo skrypt miał test, a autopilot stanął na nim w środku pracy). Zmianę potrzebną dopisz do checklisty operatora (3.7) z gotową komendą, wg `references/przygotowanie-operatora.md`, sekcja „Zmiana chronionego pliku”. Pierwsze utworzenie konfiguracji, której projekt nie ma, zostaje zwykłym wierszem `Stwórz`; całą jej treść wpisz w tej jednej jednostce, bo następna już jej nie zmieni.
 
-`plan.mjs sprawdz` (6.2) liczy „dziś” w repo i odrzuca tabelę z rozjazdem ponad tolerancję, plik powyżej 360, przekroczenie 300 bez wymiarów i `wydziel` bez wiersza `Stwórz`.
+`plan.mjs sprawdz` (6.2) liczy „dziś” w repo i odrzuca tabelę z rozjazdem ponad tolerancję, plik powyżej 360, przekroczenie 300 bez wymiarów i `wydziel` bez wiersza `Stwórz`, a także wiersz z chronionym plikiem.
 
 #### 3.6b Rejestr stałych
 

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { chronionePlikiPlanu } from '../chronione.mjs'
 import { parsujPlan } from '../plan-techniczny.mjs'
 import { liczLinieKodu } from '../budzet-pliku.mjs'
 import { KOMENDY_CLI, PROG_ESLINT, bladBrakuFastCheck, rozmiarIu, rozmiarZadania, sprawdzPlan, uwagaBrakuE2e, uwagiBrakuWlasnosci, uwagiRozmiaruFaz } from '../walidacja-planu.mjs'
@@ -98,6 +99,51 @@ test('scenariusz [Unit] bez pliku testu w tabeli jest odrzucony (blok regul i D1
 test('Modyfikuj na plik, ktorego nie ma w repo, jest odrzucony', () => {
   const md = zmien(WIERSZ_SERWISU, '| Modyfikuj | `src/services/brak-service.ts` | 12 → 60 | — | zostaje |')
   assert.deepEqual(sprawdz(md).bledy, ['IU-1: Modyfikuj `src/services/brak-service.ts` — pliku nie ma w repo ani we wcześniejszej jednostce planu'])
+})
+
+// Exam Platform 2026-12-30: plan kazal zmienic knip.json, hook zatrzymal buildera i autopilot stanal w srodku zadania.
+test('chroniony plik w tabeli: blad przed startem autopilota, w zadaniu w toku uwaga; pierwsze utworzenie konfiguracji przechodzi', () => {
+  const zWierszem = zmien(WIERSZ_SERWISU, `${WIERSZ_SERWISU}\n| Modyfikuj | \`knip.json\` | 1 → 2 | — | zostaje |`)
+  const { bledy } = sprawdz(zWierszem, { 'knip.json': '{}\n' })
+  assert.equal(bledy.length, 1)
+  assert.match(bledy[0], /^IU-1: `knip\.json` zmienia tylko operator .*checklisty operatora/)
+  const korzen = projekt({ 'knip.json': '{}\n' })
+  try {
+    const wToku = sprawdzPlan(parsujPlan(zWierszem), korzen, { zadanieWToku: true })
+    assert.deepEqual([wToku.bledy, wToku.uwagi.filter((u) => u.includes('knip.json')).length], [[], 1])
+  } finally {
+    rmSync(korzen, { recursive: true, force: true })
+  }
+  assert.deepEqual(sprawdz(zmien(WIERSZ_SERWISU, `${WIERSZ_SERWISU}\n| Stwórz | \`knip.json\` | 0 → 2 | — | nowy |`)).bledy, [])
+})
+
+test('konfiguracja bramki utworzona w jednej jednostce i zmieniana w nastepnej: blad z nazwa pierwszej', () => {
+  const plan = parsujPlan(FIXTURE)
+  const jednostki = plan.fazy.flatMap((f) => f.iu)
+  const wiersz = { akcja: 'Stwórz', sciezka: 'knip.json', dzis: 0, po: 2, wymiary: '—', werdykt: 'nowy' }
+  const { wiersze } = chronionePlikiPlanu(jednostki.slice(0, 2).map((iu) => ({ ...iu, pliki: [wiersz] })), '/nie-ma-takiego-projektu')
+  assert.equal(wiersze.length, 1)
+  assert.match(wiersze[0], new RegExp(`^${jednostki[1].id}: .knip\\.json. tworzy już ${jednostki[0].id}`))
+})
+
+test('chroniony plik: maszyneria .claude/ i zatwierdzony test akceptacyjny tez sa bledem; wylaczenie hooka w sesji nic nie zmienia', () => {
+  const akceptacja = { '.claude/akceptacja.json': '{ "pliki": [{ "plik": "tests/akceptacja/a.test.ts" }] }\n', 'tests/akceptacja/a.test.ts': linie(3), '.claude/settings.json': '{}\n' }
+  const wiersze = '\n| Modyfikuj | `.claude/settings.json` | 1 → 2 | — | zostaje |\n| Modyfikuj | `tests/akceptacja/a.test.ts` | 3 → 4 | — | zostaje |'
+  process.env.CLAUDE_BLOKADY_BRAMEK = 'wylaczone'
+  try {
+    const { bledy } = sprawdz(zmien(WIERSZ_SERWISU, WIERSZ_SERWISU + wiersze), akceptacja)
+    assert.equal(bledy.length, 2)
+    assert.match(bledy[1], /zatwierdzony test akceptacyjny/)
+  } finally {
+    delete process.env.CLAUDE_BLOKADY_BRAMEK
+  }
+})
+
+test('chroniony plik tylko w opisie jednostki: uwaga, a zdanie o braku zmiany jej nie daje', () => {
+  const zOpisem = (/** @type {string} */ zdanie) => zmien('**Podejście:**', `**Podejście:** ${zdanie}\n`)
+  const uwagi = (/** @type {string} */ zdanie) => sprawdz(zOpisem(zdanie), { 'knip.json': '{}\n' }).uwagi.filter((u) => u.includes('knip.json'))
+  assert.equal(uwagi('Skrypt dostaje wpis wejścia w `knip.json`.').length, 1)
+  assert.deepEqual(uwagi('Plik `knip.json` zostaje bez zmian.'), [])
 })
 
 test('dlugosc "dzis" rozjechana z plikiem o wiecej niz 20% i 10 linii jest odrzucona z faktyczna liczba', () => {

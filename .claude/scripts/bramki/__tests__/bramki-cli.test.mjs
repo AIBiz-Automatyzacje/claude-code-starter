@@ -2,7 +2,7 @@
 // z nagranym wyjsciem. Wynik JSON {bramka: {status, sekundy, trafienia}}; kod 1 przy porazce, 0 bez porazki, 2 przy zlych argumentach.
 
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -78,6 +78,42 @@ test('defekty mechaniczne: blad typu i edycja migracji z bazy -> kod 1, porazki 
     assert.equal(kod, 1)
     assert.deepEqual(wynik.typecheck.trafienia.map((/** @type {{ regula: string }} */ t) => t.regula), ['TS2322'])
     assert.deepEqual(wynik.migracje.trafienia.map((/** @type {{ plik: string }} */ t) => t.plik), [MIGRACJA])
+  } finally {
+    usun(repo)
+  }
+})
+
+test('--posprzataj: kopia projektu po przerwanym Strykerze znika przed testami; drugi raz nie ma czego usuwac', () => {
+  const { repo } = projekt()
+  try {
+    zapisz(repo, { '.stryker-tmp/sandbox-1/src/a.test.ts': 'x\n' })
+    assert.deepEqual(cli(['--posprzataj', '--projekt', repo]).wynik, { usuniete: ['.'], zostaly: [] })
+    assert.equal(existsSync(join(repo, '.stryker-tmp')), false)
+    assert.deepEqual(cli(['--posprzataj', '--projekt', repo]).wynik, { usuniete: [], zostaly: [] })
+  } finally {
+    usun(repo)
+  }
+})
+
+// Exam Platform 2026-12-30: faza stanela na pustej linii w pliku testu, a kopia projektu po zabitym Strykerze dala 1927 falszywych bledow ESLint.
+test('--popraw-format: niesformatowany plik fazy i porzucony .stryker-tmp nie daja porazki; bez opcji format blokuje', () => {
+  const { repo } = projekt()
+  try {
+    const bin = join(repo, 'node_modules', '.bin', 'prettier')
+    writeFileSync(bin, `#!/bin/sh\nexec "${join(NODE_MODULES_SZABLONU, '.bin', 'prettier')}" "$@"\n`)
+    chmodSync(bin, 0o755)
+    zapisz(repo, { 'package.json': '{ "scripts": { "format:check": "prettier --check src" } }\n', '.prettierrc': '{ "semi": false, "singleQuote": true }\n' })
+    const baza = commit(repo, 'formater')
+    zapisz(repo, { 'src/json.ts': KOD.replace('  try {', '\n\n  try {'), '.stryker-tmp/sandbox-1/src/zepsuty.js': 'var x = ;\n' })
+    const bez = cli(['--baza', baza, '--projekt', repo])
+    assert.deepEqual([bez.kod, bez.wynik.formatowanie.status], [1, 'porazka'])
+    zapisz(repo, { '.stryker-tmp/sandbox-1/src/zepsuty.js': 'var x = ;\n' })
+    const { kod, wynik, stderr } = cli(['--baza', baza, '--projekt', repo, '--popraw-format'])
+    assert.equal(kod, 0, stderr || JSON.stringify(wynik))
+    assert.deepEqual([wynik.formatowanie.status, wynik.formatowanie.powod], ['ok', 'sformatowano: src/json.ts'])
+    assert.equal(typeof wynik.formatowanie.sekundy, 'number')
+    assert.equal(readFileSync(join(repo, 'src/json.ts'), 'utf8'), KOD)
+    assert.equal(existsSync(join(repo, '.stryker-tmp')), false)
   } finally {
     usun(repo)
   }

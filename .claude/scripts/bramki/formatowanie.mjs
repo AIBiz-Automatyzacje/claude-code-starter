@@ -3,7 +3,8 @@
 // tego nie robila: po zielonym autopilocie PR stawal na kilku plikach, w tym na dokumentach zadania (Exam Platform, 27.12.2026).
 //
 // - Bramka fazy (bramki.mjs): porazka tylko za pliki zmienione w fazie. Dokumenty (docs/) pomija: zmiana ukladu planu w trakcie runu
-//   zmienia jego odcisk i zatrzymuje nastepny run, a plik stanu autopilot zapisuje od nowa.
+//   zmienia jego odcisk i zatrzymuje nastepny run, a plik stanu formatuje agent, ktory go zapisal (--plik-stanu).
+//   Z --popraw-format skrypt bramek sam formatuje pliki fazy, zanim cokolwiek sprawdzi: pusta linia nie jest powodem STOP-u (Exam Platform).
 // - Naprawa (ten plik jako skrypt): formatuje pliki zadania razem z dokumentami i robi z nich osobny commit
 //   `style(<zadanie>): formatowanie`. Wola ja archiwizacja zadania i start /dev-pr.
 //
@@ -11,6 +12,7 @@
 //   formatowanie.mjs --zadanie <nazwa> [--baza <commit>]   baza domyslnie merge-base z galezia glowna
 //   formatowanie.mjs --zadanie <nazwa> --sprawdz           sama lista, bez zmian (czesc PR, w ktorej dodatkowy commit przeszkadza)
 //   formatowanie.mjs --pliki <a,b>   formatuje podane pliki bez commita (np. plan i testy przed zatwierdzeniem przez operatora)
+//   formatowanie.mjs --plik-stanu <sciezka>   uklada .autopilot-state.json formaterem projektu; zawsze kod 0, tresc bez zmian
 // Wynik: JSON { status, commit, sformatowane, zostalo: [{ plik, powod }], zastane, powod? }.
 //   status: ok (nic do zrobienia) | poprawione | zostalo (pliki do recznej naprawy) | pominieta (projekt bez format:check) | blad
 //   zastane = niesformatowane pliki spoza zadania; skrypt ich nie zmienia, ale CI projektu tez je zglosi.
@@ -19,7 +21,7 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { delimiter, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseArgs, stripVTControlCharacters } from 'node:util'
+import { isDeepStrictEqual, parseArgs, stripVTControlCharacters } from 'node:util'
 
 import { bazaZastepcza } from '../dossier/zmiany.mjs'
 import { bazaZadania } from '../porzadki/punkt.mjs'
@@ -32,6 +34,7 @@ import { bladNarzedzia, uruchom } from './uruchom.mjs'
 
 const SKRYPT = 'format:check'
 const SUFIT_SEKUND = 300
+const SUFIT_SEKUND_PLIKU_STANU = 60
 const KOD_PORAZKI = 1
 const KOD_ZLYCH_ARGUMENTOW = 2
 const DOKUMENTY = 'docs/'
@@ -229,6 +232,60 @@ function bazaDomyslna(projekt, zadanie) {
 }
 
 /**
+ * Bramka domkniecia z naprawa: najpierw formatuje pliki fazy, a porazke daje tylko za te, ktorych formater nie umial poprawic.
+ * @param {string} projekt
+ * @param {string} baza
+ * @returns {WynikBramki}
+ */
+export function poprawFormatFazy(projekt, baza) {
+  const start = performance.now()
+  const przed = bramkaFormatowanie(projekt, zmianyFazy(projekt, baza))
+  const pliki = przed.status === 'porazka' ? przed.trafienia.flatMap((t) => (t.plik ? [t.plik] : [])) : []
+  const { zmienione, zostalo } = pliki.length ? sformatuj(projekt, pliki) : { zmienione: [], zostalo: [] }
+  const sekundy = Math.round((performance.now() - start) / 100) / 10
+  if (!pliki.length) return { ...przed, sekundy }
+  return {
+    status: zostalo.length ? 'porazka' : 'ok', sekundy, zastane: przed.zastane,
+    trafienia: zostalo.map(({ plik, powod }) => ({ plik, linia: null, regula: SKRYPT, opis: `formater nie poprawil pliku: ${powod}` })),
+    ...(zmienione.length ? { powod: `sformatowano: ${zmienione.join(', ')}` } : {}),
+  }
+}
+
+/**
+ * Uklada plik stanu autopilota formaterem projektu: `JSON.stringify` rozbija kazda liste na wiersze, a Prettier krotkie listy trzyma w jednym, wiec
+ * `format:check` w CI zglaszal plik po kazdym zapisie. Nieudane formatowanie nie moze zabrac stanu: wtedy zostaje tresc sprzed proby.
+ * @param {string} projekt
+ * @param {string} plik sciezka wzgledem projektu
+ * @returns {WynikNaprawy}
+ */
+export function formatujPlikStanu(projekt, plik) {
+  /** @type {WynikNaprawy} */
+  const wynik = { status: 'ok', commit: null, sformatowane: [], zostalo: [], zastane: 0 }
+  const przed = readFileSync(join(projekt, plik), 'utf8')
+  const stan = JSON.parse(przed)
+  for (const m of miejsca(projekt).filter(({ baza }) => baza === '.' || plik.startsWith(`${baza}/`))) {
+    for (const f of formatery(projekt, m)) {
+      const p = uruchom(f.bin, [...f.argumenty, '--', posix.relative(m.baza, plik)], { cwd: join(projekt, m.baza), sufitSekund: SUFIT_SEKUND_PLIKU_STANU })
+      const powod = p.kod === 0 ? '' : bladNarzedzia(p, 'formater').powod ?? 'formater padl'
+      if (!powod && tenSamJson(readFileSync(join(projekt, plik), 'utf8'), stan)) continue
+      writeFileSync(join(projekt, plik), przed)
+      return { ...wynik, status: 'zostalo', zostalo: [{ plik, powod: powod || 'formater zmienil tresc pliku' }] }
+    }
+  }
+  return readFileSync(join(projekt, plik), 'utf8') === przed ? wynik : { ...wynik, status: 'poprawione', sformatowane: [plik] }
+}
+
+/** @param {string} tekst @param {unknown} oczekiwany @returns {boolean} */
+function tenSamJson(tekst, oczekiwany) {
+  try {
+    return isDeepStrictEqual(JSON.parse(tekst), oczekiwany)
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e
+    return false
+  }
+}
+
+/**
  * @param {string} projekt
  * @param {{ pliki: string[] } | { zadanie: string, baza?: string, tylkoSprawdz?: boolean }} o
  * @returns {WynikNaprawy}
@@ -271,15 +328,19 @@ function wzgledemProjektu(projekt, plik) {
 
 /** @param {string} komunikat @returns {never} */
 function zleArgumenty(komunikat) {
-  process.stderr.write(`formatowanie: ${komunikat}\nUzycie: formatowanie.mjs --zadanie <nazwa> [--baza <commit>] [--sprawdz] | --pliki <a,b>  [--projekt <katalog>]\n`)
+  process.stderr.write(`formatowanie: ${komunikat}\nUzycie: formatowanie.mjs --zadanie <nazwa> [--baza <commit>] [--sprawdz] | --pliki <a,b> | --plik-stanu <sciezka>  [--projekt <katalog>]\n`)
   process.exit(KOD_ZLYCH_ARGUMENTOW)
 }
 
-/** @returns {{ projekt: string, opcje: Parameters<typeof naprawFormat>[1] }} */
+/** @returns {{ projekt: string, opcje: Parameters<typeof naprawFormat>[1] | { plikStanu: string } }} */
 function argumenty() {
   try {
-    const { values: v } = parseArgs({ options: { projekt: { type: 'string' }, zadanie: { type: 'string' }, baza: { type: 'string' }, sprawdz: { type: 'boolean' }, pliki: { type: 'string' } } })
+    const { values: v } = parseArgs({ options: { projekt: { type: 'string' }, zadanie: { type: 'string' }, baza: { type: 'string' }, sprawdz: { type: 'boolean' }, pliki: { type: 'string' }, 'plik-stanu': { type: 'string' } } })
     const projekt = resolve(v.projekt ?? process.cwd())
+    if (v['plik-stanu'] !== undefined) {
+      const plikStanu = wzgledna(projekt, v['plik-stanu']).replace(/^\.\//, '')
+      return existsSync(join(projekt, plikStanu)) ? { projekt, opcje: { plikStanu } } : zleArgumenty(`brak pliku ${plikStanu}`)
+    }
     if (v.pliki !== undefined) {
       const pliki = v.pliki.split(',').map((p) => p.trim().replace(/^\.\//, '')).filter(Boolean)
       return pliki.length ? { projekt, opcje: { pliki } } : zleArgumenty('pusta lista --pliki')
@@ -294,7 +355,7 @@ function argumenty() {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { projekt, opcje } = argumenty()
-  const wynik = naprawFormat(projekt, opcje)
+  const wynik = 'plikStanu' in opcje ? formatujPlikStanu(projekt, opcje.plikStanu) : naprawFormat(projekt, opcje)
   process.stdout.write(`${JSON.stringify(wynik)}\n`)
-  if (wynik.status === 'zostalo' || wynik.status === 'blad') process.exitCode = KOD_PORAZKI
+  if (!('plikStanu' in opcje) && (wynik.status === 'zostalo' || wynik.status === 'blad')) process.exitCode = KOD_PORAZKI
 }

@@ -394,6 +394,27 @@ test('bramki.mjs na konfiguracjach szablonu: czysto -> defekty (kazda bramka z r
   }
 })
 
+// Exam Platform 2026-12-30: strony w `app/[examId]/` nie mialy testow mutacyjnych, bo Stryker czyta nawias jak wzorzec.
+test('stryker: plik w katalogu z nawiasem jest mutowany, a wynik zawiera tylko linie fazy', () => {
+  const repo = projekt()
+  const katalog = 'src/(panel)/[examId]'
+  try {
+    zapisz(repo, { [`${katalog}/suma.ts`]: `${SUMA}export const inna = (a: number): boolean => a > 1\n`, [`${katalog}/suma.test.ts`]: TEST_SUMY })
+    const baza = commit(repo, 'strona')
+    zapisz(repo, {
+      [`${katalog}/suma.ts`]: `${SUMA.replace('  return a + b', '  if (a < 0) return 0\n  return a + b')}export const inna = (a: number): boolean => a > 1\n`,
+      [`${katalog}/suma.test.ts`]: TEST_SUMY.replace("it('dodaje'", "it('dodaje liczby'"),
+    })
+    const p = spawnSync(process.execPath, [SKRYPT, '--baza', baza, '--projekt', repo, '--stryker-pliki', `${katalog}/suma.ts`], { encoding: 'utf8' })
+    const { stryker } = JSON.parse(p.stdout)
+    assert.equal(stryker.status, 'ok', JSON.stringify(stryker))
+    assert.ok(stryker.trafienia.length > 0)
+    assert.ok(stryker.trafienia.every((/** @type {Trafienie} */ t) => t.plik === `${katalog}/suma.ts` && t.linia === 2), JSON.stringify(stryker.trafienia))
+  } finally {
+    usun(repo)
+  }
+})
+
 // Stryker bez `disableTypeChecks` dopisuje `// @ts-nocheck` do kazdego pliku JS w sandboksie (wzorzec `**/*`), a runner vitest
 // uruchamia testy powiazane z mutowanym plikiem. Test, ktory czyta fixture .js (vibersi: atrapa zbudowanej aplikacji
 // w testach serwera), dostaje zmieniona tresc i pierwszy przebieg pada — bramka `blad` w fazie 2 (6a pkt 80).

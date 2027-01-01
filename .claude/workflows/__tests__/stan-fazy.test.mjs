@@ -4,13 +4,16 @@
 //
 // Uruchomienie:  node --test .claude/workflows/__tests__/stan-fazy.test.mjs
 
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { Ajv } from 'ajv'
+
+import { commit, noweRepo, usun, zapisz } from '../../scripts/bramki/__tests__/repo-testowe.mjs'
 
 const KATALOG = dirname(fileURLToPath(import.meta.url))
 const zrodlo = readFileSync(resolve(KATALOG, '../dev-autopilot-wf.js'), 'utf8')
@@ -92,6 +95,37 @@ test('blokZapisuStanu: dokladne polecenie zapisu i odczytu z dysku, tresc miedzy
   assert.ok(blok.includes(`--- POCZATEK STANU ---\n${tresc}\n--- KONIEC STANU ---`))
   assert.ok(blok.includes("JSON.parse(require('fs').readFileSync('docs/active/smoke-autopilot/.autopilot-state.json','utf8'))"))
   assert.match(blok, /stanZapisany/)
+})
+
+// Exam Platform 2026-12-30: CI projektu (`prettier --check .`) zglaszal plik stanu po kazdym zapisie autopilota.
+test('zapis stanu: polecenie formatowania z obu blokow daje plik, ktory przyjmuje prawdziwy Prettier, z tymi samymi danymi', () => {
+  const PRETTIER = resolve(KATALOG, '../../../node_modules/.bin/prettier')
+  const plik = 'docs/active/x/.autopilot-state.json'
+  const tresc = wf.trescStanu({ ...STAN, fazy: [{ ...STAN.fazy[0], iuUkonczone: ['IU-1', 'IU-2'] }] })
+  // eslint-disable-next-line no-new-func -- ekstrakcja z pliku workflowu tego repo, nie z inputu
+  const zapasowy = new Function('sciezka', 'trescJson', `${wytnij('function zapiszStanPrompt(', '\n}')}\nreturn zapiszStanPrompt(sciezka, trescJson)`)('docs/active/x', tresc)
+  const repo = noweRepo()
+  try {
+    zapisz(repo, { '.gitignore': 'node_modules\n', '.prettierrc': '{ "printWidth": 100 }\n', 'package.json': '{ "scripts": { "format:check": "prettier --check ." } }\n' })
+    mkdirSync(join(repo, 'node_modules', '.bin'), { recursive: true })
+    writeFileSync(join(repo, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\nexec "${PRETTIER}" "$@"\n`)
+    chmodSync(join(repo, 'node_modules', '.bin', 'prettier'), 0o755)
+    commit(repo, 'projekt')
+    const zgodny = () => spawnSync(PRETTIER, ['--check', plik], { cwd: repo }).status === 0
+    for (const blok of [wf.blokZapisuStanu('docs/active/x', tresc), zapasowy]) {
+      zapisz(repo, { [plik]: tresc })
+      assert.equal(zgodny(), false, 'zapis bajt w bajt nie pasuje do Prettiera')
+      const polecenie = /`node \.claude\/scripts\/(bramki\/formatowanie\.mjs) --plik-stanu '([^']+)'`/.exec(blok)
+      assert.ok(polecenie, 'polecenie w bloku')
+      assert.equal(polecenie[2], plik)
+      const p = spawnSync(process.execPath, [resolve(KATALOG, '../../scripts', polecenie[1]), '--plik-stanu', polecenie[2]], { cwd: repo, encoding: 'utf8' })
+      assert.equal(JSON.parse(p.stdout).status, 'poprawione', p.stderr)
+      assert.equal(zgodny(), true)
+      assert.deepEqual(JSON.parse(readFileSync(join(repo, plik), 'utf8')), JSON.parse(tresc))
+    }
+  } finally {
+    usun(repo)
+  }
 })
 
 test('zapisPotwierdzony: tylko stanZapisany === true; null, false i brak wyniku ida do zapisu zapasowego', () => {

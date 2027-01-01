@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Ryzyko i cofniecie PR: czy zmiana dotyka migracji, logowania i uprawnien, platnosci albo regul sprawdzania (CI, konfiguracja bota
-// recenzji, bramki), i co trzeba zrobic, zeby ja wycofac. Trafia do opisu PR i do pytania o merge: „warunki spelnione” mowi, ze kod
+// Ryzyko i cofniecie PR: czy zmiana dotyka schematu bazy (migracje, schemat Drizzle), kasuje dane w kodzie, dotyka logowania i uprawnien,
+// platnosci albo regul sprawdzania (CI, konfiguracja bota recenzji, bramki), i co trzeba zrobic, zeby ja wycofac. Trafia do opisu PR i do pytania o merge: „warunki spelnione” mowi, ze kod
 // przeszedl sprawdzenie, a nie, co sie stanie, gdy okaze sie zly. Konfiguracja bota i CI dziala z galezi PR, wiec PR, ktory ja
 // zmienia, sprawdzaly juz jej nowe zasady.
 //
@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { chroniona } from '../../hooks/blokady-bramek.mjs'
+import { noweKasowania } from './kasowanie.mjs'
+import { schematDrizzle } from './schemat-drizzle.mjs'
 
 const KOD_ZLYCH_ARGUMENTOW = 2
 const KOD_WYJATKU = 3
@@ -62,16 +64,23 @@ function zmianyPr(projekt, zakres) {
   return pliki.map(([status, sciezka]) => ({ plik: sciezka, status, zmienione: linie.get(sciezka) ?? [] }))
 }
 
+/** @param {string} plik @returns {boolean} */
+const jestKodem = (plik) => !TEST.test(plik) && !BEZ_KODU.test(plik)
+
 /**
  * @param {Zmiana[]} zmiany
  * @param {(plik: string) => boolean} jestBramka plik z listy hooka blokady-bramek
+ * @param {{ drizzle?: import('./schemat-drizzle.mjs').SchematDrizzle, kasowania?: import('./kasowanie.mjs').Kasowanie[] }} [zTresci] rozpoznane z tresci plikow:
+ *   zmiany schematu zapisanego w kodzie i kasowanie danych
  * @returns {{ obszary: Obszar[], cofniecie: string[] }}
  */
-export function ocenRyzyko(zmiany, jestBramka) {
-  const kod = zmiany.filter((z) => !TEST.test(z.plik) && !BEZ_KODU.test(z.plik))
+export function ocenRyzyko(zmiany, jestBramka, { drizzle = { pliki: [], niszczace: [], migracja: () => false }, kasowania = [] } = {}) {
+  const kod = zmiany.filter((z) => jestKodem(z.plik))
   const wsrod = (/** @type {Zmiana[]} */ lista, /** @type {(z: Zmiana) => boolean} */ warunek) => lista.filter(warunek).map((z) => z.plik)
-  const migracje = kod.filter((z) => MIGRACJA.test(z.plik))
+  const migracje = kod.filter((z) => MIGRACJA.test(z.plik) || drizzle.migracja(z.plik))
   const niszczace = wsrod(migracje, (z) => z.zmienione.some((l) => l.startsWith('+') && NISZCZACA.test(l)))
+  // Migracja Drizzle opisuje te sama zmiane, co schemat, z ktorego powstala. Inny plik migracji (`scripts/migrate/x.ts`) o niej nie mowi.
+  const schemat = migracje.some((z) => drizzle.migracja(z.plik)) ? [] : drizzle.pliki
   const logowanie = wsrod(kod, (z) => !z.plik.startsWith('.claude/') && (LOGOWANIE_PLIK.test(z.plik)
     || (z.plik.endsWith('.sql') && z.zmienione.some((l) => LOGOWANIE_SQL.test(l)))))
   const platnosci = wsrod(kod, (z) => !z.plik.startsWith('.claude/') && (PLATNOSCI_PLIK.test(z.plik) || z.zmienione.some((l) => PLATNOSCI_LINIA.test(l))))
@@ -86,12 +95,27 @@ export function ocenRyzyko(zmiany, jestBramka) {
       opis: niszczace.length ? `usuwa albo przepisuje dane: ${niszczace.join(', ')}` : 'zmienia schemat bazy, bez poleceń usuwających dane',
     })
   }
+  if (schemat.length) {
+    obszary.push({
+      obszar: 'schemat bazy', pliki: schemat,
+      opis: `zmienia tabele zapisane w kodzie (Drizzle), a PR nie ma pliku migracji: zmianę w bazie robi osobna komenda. ${drizzle.niszczace.length ? `Usuwa albo przepisuje dane: ${drizzle.niszczace.join(', ')}` : 'Nie usuwa tabel ani kolumn'}`,
+    })
+  }
+  if (kasowania.length) {
+    obszary.push({
+      obszar: 'kasowanie danych', pliki: kasowania.map((k) => k.plik),
+      opis: `kod usuwa dane (nowych miejsc: ${kasowania.reduce((n, k) => n + k.nowe, 0)}, ze zmienionym warunkiem: ${kasowania.reduce((n, k) => n + k.zmienione, 0)}): zły warunek skasuje za dużo`,
+    })
+  }
   if (logowanie.length) obszary.push({ obszar: 'logowanie i uprawnienia', pliki: logowanie, opis: 'błąd wpuszcza niewłaściwą osobę albo blokuje właściwą' })
   if (platnosci.length) obszary.push({ obszar: 'płatności', pliki: platnosci, opis: 'błąd kosztuje pieniądze klienta albo firmy' })
   if (sprawdzanie.length) obszary.push({ obszar: 'reguły sprawdzania', pliki: sprawdzanie, opis: 'ten PR był sprawdzany już według zmienionych zasad: porównaj je z główną gałęzią' })
 
   const cofniecie = ['Kod: `git revert <commit merge\'a>` na głównej gałęzi i ponowne wdrożenie.']
   if (migracje.length) cofniecie.push('Baza: revert kodu nie cofa migracji. Potrzebna jest nowa migracja odwracająca zmianę, wgrana przed wdrożeniem starego kodu albo razem z nim.')
+  if (schemat.length) cofniecie.push('Baza: revert kodu nie cofa zmiany schematu. Poprzedni schemat trzeba wgrać tą samą komendą, którą projekt wgrał nowy (np. `drizzle-kit push`), a to usuwa dodane kolumny i tabele razem z danymi.')
+  if (schemat.length && drizzle.niszczace.length) cofniecie.push('Danych z usuniętych albo zmienionych kolumn i tabel nie odtworzy powrót do starego schematu: przed wgraniem zmiany sprawdź, czy jest świeża kopia bazy.')
+  if (kasowania.length) cofniecie.push('Skasowane dane: revert zatrzyma dalsze kasowanie, ale nie odtworzy tego, co kod już usunął. Przed merge\'em sprawdź warunek kasowania i czy jest świeża kopia bazy.')
   if (niszczace.length) cofniecie.push('Danych usuniętych przez migrację nie odtworzy żadna migracja: przed merge\'em sprawdź, czy jest świeża kopia bazy.')
   if (platnosci.length) cofniecie.push('Płatności: transakcje przyjęte między wdrożeniem a cofnięciem zostają u operatora płatności, trzeba je porównać z bazą ręcznie.')
   return { obszary, cofniecie }
@@ -106,15 +130,29 @@ export function sekcjaRyzyka({ obszary, cofniecie }) {
   })
   return [
     NAGLOWEK, '',
-    ...(wiersze.length ? wiersze : ['- Zmiana nie dotyka migracji, logowania, płatności ani reguł sprawdzania.']),
+    ...(wiersze.length ? wiersze : ['- Nie znaleziono zmian w schemacie bazy, kasowania danych, zmian w logowaniu, płatnościach ani regułach sprawdzania.']),
     '', 'Jak cofnąć:', ...cofniecie.map((c) => `- ${c}`),
   ].join('\n')
+}
+
+/** @param {string} projekt @param {string} commit @param {string} plik @returns {string} '' = pliku w tym commicie nie ma */
+function tresc(projekt, commit, plik) {
+  const w = spawnSync('git', ['show', `${commit}:${plik}`], { cwd: projekt, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  return w.status === 0 ? w.stdout : ''
 }
 
 /** @param {string} projekt @param {{ baza: string, czubek?: string }} o */
 export function ryzykoPr(projekt, { baza, czubek = 'HEAD' }) {
   // Trzy kropki: diff od merge-base, czyli to, co pokazuje PR, bez cudzych commitow z glownej.
-  return ocenRyzyko(zmianyPr(projekt, `${baza}...${czubek}`), (plik) => chroniona(plik, projekt))
+  const zmiany = zmianyPr(projekt, `${baza}...${czubek}`)
+  const wspolny = git(projekt, ['merge-base', baza, czubek]).trim()
+  const pliki = (/** @type {string} */ commit) => git(projekt, ['-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '--full-tree', commit]).split('\n').filter(Boolean)
+  const przed = (/** @type {string} */ plik) => tresc(projekt, wspolny, plik)
+  const po = (/** @type {string} */ plik) => tresc(projekt, czubek, plik)
+  const drizzle = schematDrizzle(zmiany, { pliki: pliki(czubek), plikiPrzed: pliki(wspolny), przed, po })
+  const kod = zmiany.filter(({ plik }) => jestKodem(plik) && !plik.startsWith('.claude/') && !MIGRACJA.test(plik))
+  const kasowania = noweKasowania(kod.map(({ plik }) => ({ plik, przed: przed(plik), po: po(plik) })))
+  return ocenRyzyko(zmiany, (plik) => chroniona(plik, projekt), { drizzle, kasowania })
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

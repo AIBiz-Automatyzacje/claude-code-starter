@@ -11,6 +11,7 @@ Lista rzeczy, których autopilot nie zrobi sam, a bez których przebieg utknie: 
 | Środowisko E2E | plan z ≥ 1 `[E2E]`, a `ls .env.e2e` nic nie zwraca → pozycja „setup wg `.claude/templates/e2e-env/README.md` (~30 min)” albo świadomy opt-out `[E2E]` → `[Manual]`; z `.env.e2e` nic nie wpisujesz (dev server, migracje i seedy na projekt e2e robi autopilot) — poza aplikacją z osobnym serwerem API bez skryptu startu obu procesów: pozycja „podmień `E2E_START`, ustaw `E2E_HEALTH` i `E2E_HEALTH_TRESC`” z fazą pierwszego scenariusza przez serwer (3.4b) | 3.4b, stan repo, uwaga `gotowosc` o serwerze API |
 | Assety i treści | favicon, ikony, ilustracje stanów pustych, wideo, teksty prawne, tłumaczenia od klienta | IU w katalogach assetów stacku, treści prawne |
 | Dane na projekcie głównym | dane wejściowe lub backfill potrzebne buildera do implementacji (np. istniejące rekordy do migracji danych) | IU z migracjami danych |
+| Zmiana chronionego pliku | wpis w `knip.json`, reguła w `eslint.config.*`, próg w `stryker.config.*` | błąd albo uwaga `plan.mjs sprawdz` o pliku, który zmienia tylko operator; 3.6 |
 | Dostępy do implementacji | dashboard Supabase lub Sentry, konto w zewnętrznym API | IU integracyjne |
 
 Przykłady stacku (prefiks kluczy klienta, katalogi assetów, start aplikacji w trybie e2e): `references/stack.md`, sekcja „Przygotowanie operatora”.
@@ -26,6 +27,18 @@ Nie wpisujesz:
 Pozycja o zmiennej w istniejącym pliku env: najpierw nazwy kluczy (`grep -oE '^[A-Z0-9_]+=' <plik>` — same nazwy, hook `env-wartosci` blokuje wypisanie wartości), potem „podmień istniejącą wartość `KLUCZ`” albo „dopisz `KLUCZ`”; Dowód sprawdza jeden klucz (`grep -c '^KLUCZ=' <plik>` zwraca 1) i wartość tylko dla publicznych (`grep -c '^KLUCZ=wartosc$' <plik>`). Dopisanie klucza, który już jest, daje dwa klucze i niejednoznaczny odczyt (vibersi etap 5: „dopisz `E2E_START`”, a klucz był w pliku z komendą startu samego frontendu).
 
 Każda pozycja jest wykonalna przed fazą, którą blokuje, i ma marker z jednej rodziny: `**[blokuje: planowanie]**` (bez tego dev-plan nie napisze IU) albo `**[blokuje: faza N]**` (bez tego nie ruszy faza N). Bramka gotowości grepuje `^- \[ \].*\[blokuje:` — pozycja zapisana inaczej jest dla niej niewidoczna. `[blokuje: faza 1]` = gotowe przed startem autopilota. Pozycja `[blokuje: faza N]` dla N ≥ 2 zatrzymuje autopilota przed fazą N, dopóki jest nieodhaczona: operator robi ją po fazie, która ją umożliwia, odhacza, commituje checklistę i odpala świeży run — w „Jak” piszesz, po której fazie.
+
+## Zmiana chronionego pliku
+
+Plik, którego autopilot nie może zmienić (3.6), zmienia operator jedną komendą wklejoną w terminalu projektu, przed startem autopilota. Pozycja dostaje marker `**[blokuje: faza 1]**`; późniejszą fazę wpisz tylko wtedy, gdy zmiana wymaga kodu z wcześniejszej fazy. W polu „Jak” podaj całą komendę w bloku kodu, bez miejsc do uzupełnienia. Komenda wprowadza zmianę, pokazuje `git diff` tego pliku i robi z niego osobny commit na gałęzi zadania. Przykład:
+
+```bash
+git switch feature/<zadanie> \
+  && node -e "const fs=require('fs');const p='knip.json';const k=JSON.parse(fs.readFileSync(p,'utf8'));k.entry.push('src/scripts/raport.ts');fs.writeFileSync(p,JSON.stringify(k,null,2)+'\n')" \
+  && git diff -- knip.json && git commit -m "chore(knip): wpis skryptu raportu" -- knip.json
+```
+
+Przed wpisaniem uruchom tę komendę na kopii projektu w `/tmp` i sprawdź, że bramka przechodzi, a gdy projekt ma `format:check`, także że plik jest sformatowany. W „Dowód” podaj komendę, która potwierdza zmianę (np. `grep -c 'raport.ts' knip.json` zwraca 1).
 
 ## Delta wobec checklisty z `/dev-prep`
 

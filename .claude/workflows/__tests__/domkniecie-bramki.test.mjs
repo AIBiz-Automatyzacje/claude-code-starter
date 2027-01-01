@@ -92,7 +92,7 @@ test('EXECUTE_RESULT: bramki z kazda bramka skryptu i testy usuniete z uzasadnie
 
 test('bramki zapisuja wynik do pliku artefaktow fazy; kazdy przebieg go nadpisuje (dossier bierze ostatni)', () => {
   assert.equal(PLIK_BRAMEK, sciezkiArtefaktow('/tmp', 'docs/active/x', 2).bramki, 'ten sam wzor nazwy co .claude/scripts/dossier/sciezki.mjs')
-  assert.ok(prompt.includes(`node .claude/scripts/bramki/bramki.mjs --baza ${SHA} --faza 2 > ${PLIK_BRAMEK}`))
+  assert.ok(prompt.includes(`node .claude/scripts/bramki/bramki.mjs --baza ${SHA} --faza 2 --popraw-format > ${PLIK_BRAMEK}`), 'format naprawia skrypt w kazdym przebiegu, wiec sam nie zatrzyma fazy')
   assert.match(prompt, /jeszcze raz ta sama komenda/)
 })
 

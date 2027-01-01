@@ -26,8 +26,8 @@ const KATALOG_MASZYNERII = '.claude'
 const LIMIT_LISTY_MS = 120_000
 // Kolejnosc szukania configu jak w vitest (ts, mts, cts, js, mjs, cjs).
 const ROZSZERZENIA = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs']
-const WYKLUCZENIE_VITEST = "exclude: [...configDefaults.exclude, '.claude/**'] (configDefaults z 'vitest/config')"
-const POPRAWKA_JEST = "w konfiguracji jest: testPathIgnorePatterns: ['/node_modules/', '<rootDir>/.claude/']"
+const WYKLUCZENIE_VITEST = "exclude: [...configDefaults.exclude, '.claude/**', '.stryker-tmp/**'] (configDefaults z 'vitest/config')"
+const POPRAWKA_JEST = "w konfiguracji jest: testPathIgnorePatterns: ['/node_modules/', '<rootDir>/.claude/', '<rootDir>/.stryker-tmp/']"
 const TRYBY = ['run', 'watch', 'dev', '--run', '--watch', '--watchAll']
 // Pliki, ktore runner zbiera bez configu: domyslny include vitest (*.test.*, *.spec.*) i testMatch jest (takze kod pod __tests__/).
 /** @type {Record<Runner, RegExp>} */
@@ -52,7 +52,7 @@ function configVitest(projekt) {
 function poprawkaVitest(projekt) {
   const config = configVitest(projekt)
   if (config) return `w ${config}, w bloku test (dopisz blok, gdy go nie ma): ${WYKLUCZENIE_VITEST}`
-  return "vitest.config.ts: import { configDefaults, defineConfig } from 'vitest/config'; export default defineConfig({ test: { exclude: [...configDefaults.exclude, '.claude/**'] } })"
+  return "vitest.config.ts: import { configDefaults, defineConfig } from 'vitest/config'; export default defineConfig({ test: { exclude: [...configDefaults.exclude, '.claude/**', '.stryker-tmp/**'] } })"
 }
 
 /**
@@ -103,6 +103,22 @@ function segmenty(projekt, plik) {
 }
 
 /**
+ * Kopia istnieje tylko w czasie pracy Strykera, wiec lista runnera jej nie pokaze. Bezpieczny jest config, ktory ja wyklucza albo zbiera
+ * testy z wybranych katalogow (`include: ['src/**']`, w jest `roots`).
+ * @param {string} projekt @param {Runner} runner @returns {boolean}
+ */
+function zbierzeKopieStrykera(projekt, runner) {
+  const pakiet = readFileSync(join(projekt, 'package.json'), 'utf8')
+  if (!pakiet.includes('"@stryker-mutator/core"')) return false
+  const plik = runner === 'vitest' ? configVitest(projekt) : readdirSync(projekt).find((n) => /^jest\.config\./.test(n))
+  const config = plik ? readFileSync(join(projekt, plik), 'utf8') : runner === 'jest' ? pakiet : ''
+  if (config.includes('stryker-tmp')) return false
+  if (runner === 'jest') return !/["']?\broots\b["']?\s*:/.test(config)
+  const zakresy = [...config.replace(/\bcoverage\s*:\s*\{[\s\S]*?\}/g, '').matchAll(/\binclude\s*:\s*\[([^\]]*)\]/g)].map((m) => m[1].trim()).filter(Boolean)
+  return !zakresy.length || zakresy.some((z) => /["'`](?:\.\/)?\*\*/.test(z))
+}
+
+/**
  * Werdykt z listy runnera: pliki z .claude/** albo z node_modules (exclude bez configDefaults) = BRAK.
  * @param {string} projekt @param {Runner} runner @param {string[]} pliki @returns {WynikRunnera}
  */
@@ -115,6 +131,9 @@ function werdyktListy(projekt, runner, pliki) {
   }
   if (zaleznosci.length) {
     return { stan: 'BRAK', runner, szczegol: `${runner} zbiera ${zaleznosci.length} plików testów z node_modules (exclude bez wartości domyślnych) — run stanie na starcie`, poprawka }
+  }
+  if (zbierzeKopieStrykera(projekt, runner)) {
+    return { stan: 'UWAGA', runner, szczegol: `${runner} zbierze też testy z kopii projektu, którą Stryker trzyma w .stryker-tmp/ w czasie pracy — testy innego agenta mogą wtedy paść bez błędu w kodzie`, poprawka }
   }
   return { stan: 'OK', runner, szczegol: `${runner}: ${pliki.length} plików testów, 0 z .claude/**`, poprawka: '—' }
 }

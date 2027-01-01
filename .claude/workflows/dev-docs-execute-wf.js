@@ -37,6 +37,9 @@ REGULY:
   \`{ <komenda>; echo "KONIEC KOD=$?"; } > <log> 2>&1\` przez Bash z run_in_background. Czekasz jednym wywolaniem z \`timeout\` 600000:
   \`for i in $(seq 108); do grep -q "^KONIEC KOD=" <log> && break; sleep 5; done; tail -20 <log>\`. Brak linii KONIEC ->
   powtorz to samo wywolanie. Odpowiedz oddajesz dopiero po linii KONIEC.
+- <log> i kazdy plik z wynikiem komendy lezy w /tmp i ma w nazwie zadanie, faze, Twoja jednostke albo role i komende, np.
+  \`/tmp/<zadanie>-faza-<N>-<IU>-testy.log\`. Ogolnej nazwy (\`stryker.log\`, \`test.log\`) nie uzywasz: rownolegly agent zapisuje
+  wtedy ten sam plik, a Ty czytasz jego wynik jako swoj.
 - Po zmianie package.json / lockfile / configu runnera albo builda (lista w sekcji „Zimny runner”) przez kogokolwiek
   w tym runie: pierwszy bieg testow traktuj jako ZIMNY.
 - FLAKE INFRA: gdy pelny suite zglosi na pliku blad infrastruktury workera (sygnatury w sekcji „Flake infrastruktury”)
@@ -283,7 +286,7 @@ Orkiestrator odklada te pliki do schowka gita, a jednostki ukonczone przed toba 
 // 130 tys. jednostek: recenzent, sceptyk, skryba i naprawiacz, ktory od nowa czyta pliki buildera. Builder ma te pliki w kontekscie,
 // wiec brakujacy test dopisuje przed oddaniem jednostki. Jedna runda, zeby nie gonil wyniku mutantow; bramka stryker domkniecia
 // i recenzent testow zostaja i dostaja reszte. Blok doklejany w JS, wiec obowiazuje buildera kazdego stacku.
-function blokTestowJednostki(iu, baza) {
+function blokTestowJednostki(iu, baza, plik) {
   // Sama sciezka (planner bywa dopisuje „(nowy)”), w apostrofach: trasy Next i Expo maja nawiasy, ktore powloka by rozwinela.
   const pliki = (Array.isArray(iu.pliki) ? iu.pliki : []).map((f) => sciezkaPliku(f).replace(/`/g, '').split(/\s+/)[0]).filter((f) => f && !f.includes("'"))
   const lista = pliki.length ? `'${pliki.join(',')}'` : '<pliki jednostki po przecinku>'
@@ -299,8 +302,10 @@ wiec test dopisany teraz jest wielokrotnie tanszy.
     Liczy sie tylko test, ktory biegnie w zwyklym zestawie (nie akceptacyjny, nie E2E, nie pominiety). Plik testow spoza pola
     Pliki mozesz rozszerzyc i wpisujesz go do pola pliki: tuz przed zapisem czytasz go od nowa i dopisujesz tylko swoj przypadek,
     bo druga jednostka fali moze zmieniac ten sam plik.
-(2) Mutanty. \`node .claude/scripts/bramki/bramki.mjs --stryker-pliki ${lista} --baza ${baza}\`
-    Komenda czeka w kolejce na innych builderow i moze przekroczyc 10 minut, wiec idzie w tle (regula tla z bloku DLUGIE KOMENDY).
+(2) Mutanty. Komenda czeka w kolejce na innych builderow i moze przekroczyc 10 minut, wiec idzie w tle (regula tla z bloku DLUGIE KOMENDY),
+    dokladnie w tej postaci: \`{ node .claude/scripts/bramki/bramki.mjs --stryker-pliki ${lista} --baza ${baza} > ${plik}.json; echo "KONIEC KOD=$?"; } > ${plik}.log 2>&1\`
+    Na linie KONIEC czekasz w ${plik}.log, potem Read ${plik}.json (Windows: sciezka z \`cygpath -m\`). Nazwy plikow sa tylko Twoje: wyniku
+    z pliku o innej nazwie nie czytasz, bo nalezy do innej jednostki.
     Wynik (JSON): {stryker: {status, trafienia: [{plik, linia, regula, opis}], powod?}}.
     - status ok z trafieniami: kazde trafienie to zmiana kodu, ktorej nie zauwazyl zaden test (regula = rodzaj zmiany,
       opis = co wstawiono). Wzmacniasz istniejacy test albo dopisujesz przypadek, ktory ja wykrywa. Zmiane, ktora nie zmienia zachowania, pomijasz.
@@ -823,8 +828,10 @@ a) Narzedziem Write zapisz plik ${plik} (pelne nadpisanie) z trescia miedzy znac
    ktory wlasnie zastepujesz — nie sprawdzasz jej i nie porownujesz z historia gita.
 b) Odczytaj plik z dysku: \`node -e "JSON.parse(require('fs').readFileSync('${plik}','utf8'));console.log('JSON-OK')"\`.
    Bez wyniku JSON-OK zapisz plik jeszcze raz i powtorz odczyt.
-c) Pole stanZapisany w wyniku: true po odczycie z wynikiem JSON-OK, w kazdym innym przypadku false.
-Z tego pliku pipeline wznawia fazy po zatrzymaniu, dlatego tresc idzie na dysk bajt w bajt.
+c) Po JSON-OK uruchom \`node .claude/scripts/bramki/formatowanie.mjs --plik-stanu '${plik}'\`: uklada wiersze formaterem projektu, zeby CI nie zglaszalo
+   tego pliku. Dane zostaja te same, wiec nowego ukladu nie cofasz, a wynik tej komendy nie zmienia pola stanZapisany.
+d) Pole stanZapisany w wyniku: true po odczycie z wynikiem JSON-OK, w kazdym innym przypadku false.
+Z tego pliku pipeline wznawia fazy po zatrzymaniu, dlatego tresc idzie na dysk bajt w bajt, a uklad zmienia tylko skrypt z punktu c).
 --- POCZATEK STANU ---
 ${tresc}
 --- KONIEC STANU ---`
@@ -856,6 +863,11 @@ albo zachowania nie jest powodem statusu partial. Tresci pozycji w pliku zadan i
 `
 }
 
+// Buildery jednej fali pracuja naraz: przy wspolnym `stryker.log` jednostka odczytala cudze „ok, 0 trafien” (Exam Platform, 30.12).
+function plikStrykera(sciezka, faza, iu) {
+  return plikBramek(sciezka, faza).replace('/tmp/bramki-', '/tmp/stryker-').replace(/\.json$/, `-${String(iu).replace(/[^A-Za-z0-9]+/g, '-')}`)
+}
+
 function domknieciePrompt(sciezka, faza, buildResults, baza, plikBramek, wczesniej = [], decyzje = []) {
   const podsumowanieIU = buildResults
     .map((b) => `- ${b.id}: ${b.status}${raportJednostki(b)}`)
@@ -868,6 +880,7 @@ Faza: ${faza}
 Raporty builderow:
 ${podsumowanieIU || '(brak — w tym podejsciu zaden builder nie pracowal; walidujesz i domykasz stan repo od bazy fazy)'}
 ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podejsciu (kod jest juz w repo, checkboxy odhaczone): ${wczesniej.join(', ')}.\nWalidacja, bramki i dossier obejmuja cala faze od bazy.\n` : ''}${decyzjeBlok(decyzje)}
+0. \`node .claude/scripts/bramki/bramki.mjs --posprzataj --baza ${baza}\` — usuwa kopie projektu po przerwanym Strykerze, zanim testy i typecheck wezma ja za kod.
 1. System-Wide Test Check: typecheck bez nowych bledow,
    istniejace testy przechodza, nowe testy pokrywaja happy path + error case, checkboxy "Test:" napisane i przechodza,
    importy nie lamia modulow, build (krok build wg .claude/stack/walidacja.md) przechodzi. Komendy z package.json.
@@ -876,7 +889,7 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    Kazde sprawdzenie z odpowiedzia "nie" naprawiasz przed commitem.
    UWAGA: jesli ktorykolwiek builder raportowal dodanie zaleznosci — pierwszy bieg testow jest ZIMNY (procedura tla z bloku).
 1a. BRAMKI MECHANICZNE (po punkcie 1, przed commitem — skrypt czyta drzewo robocze):
-   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} > ${plikBramek}\`, potem Read ${plikBramek}
+   \`node .claude/scripts/bramki/bramki.mjs --baza ${baza} --faza ${Number(faza) || 0} --popraw-format > ${plikBramek}\`, potem Read ${plikBramek}
    (Windows: Read dostaje sciezke z \`cygpath -m ${plikBramek}\`). Bramki moga trwac ponad 10 minut (sam Stryker do 15), wiec ida w tle
    wedlug reguly tla z bloku DLUGIE KOMENDY; plik czytasz dopiero po linii KONIEC KOD=<kod>.
    Kod 0 = bez porazek, 1 = sa porazki. Wynik (JSON w pliku): {bramka: {status, sekundy, trafienia: [{plik, linia, regula,
@@ -885,7 +898,8 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
      Nie uruchamiaj ESLint, tsc ani knipa osobno i nie szukaj innych uwag lintera. Nie wylaczasz reguly (eslint-disable,
      zmiana konfiguracji narzedzia) — poprawiasz kod. Trafienie bramki migracje albo migracjeSuma: przywroc plik
      (\`git checkout ${baza} -- <plik>\`), a zmiane schematu zapisz NOWA migracja.
-   - Trafienia bramki formatowanie poprawiasz jednym poleceniem z pola opis (uruchamia formater projektu na wymienionych plikach). Dokumentow
+   - Pliki fazy formatuje sam skrypt (--popraw-format), w kazdym przebiegu przed pozostalymi bramkami; zmienione pliki podaje w powod i commitujesz je z faza.
+     Porazka bramki formatowanie = formater nie poradzil sobie z plikiem; przyczyna jest w polu opis. Dokumentow
      zadania ta bramka nie sprawdza i nie formatujesz ich sam: robi to archiwizacja.
    - Bramka akceptacja pilnuje testow akceptacyjnych i planu zatwierdzonych przez operatora (\`.claude/akceptacja.json\`).
      Regula akceptacja/zmieniony albo akceptacja/usuniety: przywroc plik (\`git checkout ${baza} -- <plik>\`) i napraw implementacje.
@@ -925,7 +939,8 @@ ${wczesniej.length ? `Jednostki zapisane commitem w poprzednim, przerwanym podej
    przejrzyj git diff tej fazy pod katem: (a) console.log/console.error w kodzie PRODUKCYJNYM
    (testy i skrypty narzedziowe sa OK) — zamien na structured logging lub Sentry; (b) bloki catch
    bez sladu (zakaz pustych catch): nieoczekiwany blad — Sentry captureError/captureException albo re-throw; oczekiwana odmowa (walidacja, 4xx) — log bez zdarzenia Sentry.
-   Znaleziska NAPRAW przed commitem, nie odnotowuj "do zrobienia".
+   Znaleziska NAPRAW przed commitem, nie odnotowuj "do zrobienia". Zmieniles kod w tym punkcie: uruchom
+   \`node .claude/scripts/bramki/formatowanie.mjs --pliki <zmienione pliki po przecinku>\` i testy tych plikow.
 ${BLOK_DLUGIE_KOMENDY}
 2. Aktualizuj ${sciezka}/*-zadania.md: oznacz ukonczone checkboxy [x] (NIE ruszaj "Weryfikacja:" ANI zadnego
    checkboxa z markerem [E2E]/[Manual] — "Test: [E2E]" to URUCHOMIENIE flow przez testera review, nie jego
@@ -989,7 +1004,7 @@ phase('Build')
 // Notatki miedzy jednostkami (punkt 5 listy wdrozen): `doreczenia` = klucz jednostki -> notatki doklejone do jej polecenia.
 const notatkiFazy = []
 const doreczenia = new Map()
-const promptIU = (iu, fala, pozniejsze, pierwszy) => `${iu.prompt}\n${blokFali(iu, fala)}${pierwszy ? blokPonowienia(pierwszy) : ''}${blokOtrzymanychNotatek(doreczenia.get(kluczIu(iu.id)) || [])}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan))}${blokDlaKolejnych(pozniejsze)}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
+const promptIU = (iu, fala, pozniejsze, pierwszy) => `${iu.prompt}\n${blokFali(iu, fala)}${pierwszy ? blokPonowienia(pierwszy) : ''}${blokOtrzymanychNotatek(doreczenia.get(kluczIu(iu.id)) || [])}${BLOK_DLUGIE_KOMENDY}${blokTestowJednostki(iu, bazaFazy(plan), plikStrykera(sciezka, faza, iu.id))}${blokDlaKolejnych(pozniejsze)}${BLOK_HIERARCHIA_ZRODEL}${BLOK_PYTANIE_BLOKERA}`
 const buduj = (iu, fala, pozniejsze, pierwszy = null) => agent(promptIU(iu, fala, pozniejsze, pierwszy), { schema: BUILD_RESULT, agentType: iu.agentType, effort: 'high', label: `build:${iu.id}${pierwszy ? ':po-fali' : ''}`, phase: 'Build' })
 const fale = faleBudowania(plan)
 if (fale.length) log(`Fale budowania: ${fale.map((fala) => fala.map((iu) => iu.id).join(' + ')).join(' | ')}`)

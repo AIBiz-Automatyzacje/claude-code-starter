@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 
 import { PROFIL } from '../../stack/profil.mjs'
 import { zmianyFazy } from '../diff.mjs'
-import { bramkaPolskieZnaki, slowaBezZnakow } from '../polskie-znaki.mjs'
+import { bramkaPolskieZnaki, nazwyPolecen, slowaBezZnakow } from '../polskie-znaki.mjs'
 import { bezZnakow, SLOWNIK } from '../polskie-znaki-slownik.mjs'
 import { commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
@@ -178,4 +178,55 @@ test('slownik: klucz bez znakow rozni sie od slowa, slowa z planu obecne, dwuzna
 test('slowaBezZnakow: slowo zlozone, odmiana spoza slownika i poprawna pisownia bez trafien; powtorzenie raz', () => {
   assert.deepEqual(slowaBezZnakow('bladSieci haslowy Błąd hasła Powo\u0301d'.normalize('NFC')), [])
   assert.deepEqual(slowaBezZnakow('Blad za bledem, Blad'), [{ zapis: 'Blad', poprawnie: 'Błąd' }, { zapis: 'bledem', poprawnie: 'błędem' }])
+})
+
+// Exam Platform 2026-12-30: skrypt z poleceniami `usun` i `ponow` wymagal trzech pytan do operatora o wyjatki od pisowni.
+const SKRYPT = `import { parseArgs } from 'node:util'
+
+const INSTRUKCJA = \`
+Użycie: node src/scripts/osoby.ts <polecenie>
+  usun <adres> [--zapisz]        usunięcie osoby razem z certyfikatami
+  ponow [--zapisz] < lista.json  ponowienie żądań z listy
+\`
+const { positionals: [polecenie] } = parseArgs({ allowPositionals: true })
+switch (polecenie) {
+  case 'usun': break
+  case 'ponow': throw new Error('Polecenie ponow czyta listę z wejścia')
+  default: throw new Error('Podaj polecenie "usun" albo "ponow", np. osoby.ts usun adres')
+}
+`
+
+test('nazwy polecen skryptu w jego instrukcji i komunikatach nie daja trafien', () => {
+  assert.deepEqual(bramka({ 'src/scripts/osoby.ts': SKRYPT }).trafienia, [])
+})
+
+test('skrypt z poleceniami: prawdziwy blad pisowni dalej jest trafieniem, takze slowem rownym nazwie polecenia', () => {
+  const zle = ["Error('Nie mozna usun tej osoby')", "Error('Haslo jest puste')", "Error('Usun osobe recznie')"].map((e) => `throw new ${e}`).join('\n')
+  const opisy = bramka({ 'src/scripts/osoby.ts': `${SKRYPT}${zle}\n` }).trafienia.map((t) => /„([^”]+)”/.exec(t.opis)?.[1])
+  for (const slowo of ['usun', 'Haslo', 'Usun']) assert.ok(opisy.includes(slowo), `${slowo}: ${opisy.join(', ')}`)
+})
+
+test('nazwy polecen: klucze mapy, zbior, lista w stalej, commander i przypisanie z positionals', () => {
+  for (const kod of [
+    'const P = { usun: a, async ponow() {} }\nconst polecenie = process.argv[2]\nP[polecenie]()',
+    "const [, , p] = process.argv\nif (!new Set(['usun', 'ponow']).has(p)) throw x",
+    "const { positionals } = parseArgs({\n  allowPositionals: true,\n})\nconst [p] = positionals\nconst P = ['usun', 'ponow'] as const\nP.includes(p)",
+    "const p = process.argv[2] ?? 'pomoc'\nif (p === 'usun' || 'ponow' === p) x()",
+    "program.command('usun <id>').action(a)\nprogram.command('ponow')",
+    "const x = process.argv\nfunction start(command: string) { switch (command) { case 'usun': { a(1, 2); break }\n case 'ponow': b() } }",
+  ]) assert.deepEqual([...nazwyPolecen(kod)].sort(), ['ponow', 'usun'], kod)
+})
+
+test('skrypt terminala: wartosc porownana z czyms innym niz argument jest zwyklym slowem, tak samo poczatek zdania', () => {
+  const skrypt = (/** @type {string} */ reszta) => `const polecenie = process.argv[2]\nconst stan = zapisz(polecenie)\nif (stan === 'blad') x()\n${reszta}\n`
+  for (const [kod, ile] of /** @type {[string, number][]} */ ([
+    ["throw new Error('blad odczytu pliku')", 1],
+    ['throw new Error(`Zapis ${a} blad serwera`)', 1],
+    ["if (polecenie === 'usun') throw new Error('usun osobe')", 2],
+  ])) assert.equal(bramka({ 'src/scripts/a.ts': skrypt(kod) }).trafienia.length, ile, kod)
+})
+
+test('porownanie ze slowem w zwyklym pliku aplikacji nie czyni go nazwa polecenia', () => {
+  const kod = "export const opis = (s: string) => (s === 'blad' ? 'blad zapisu danych' : 'ok')\n"
+  assert.deepEqual(bramka({ 'src/opis.ts': kod }).trafienia.length, 1)
 })

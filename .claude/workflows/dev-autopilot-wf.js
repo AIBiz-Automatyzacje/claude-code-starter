@@ -50,6 +50,9 @@ REGULY:
   \`{ <komenda>; echo "KONIEC KOD=$?"; } > <log> 2>&1\` przez Bash z run_in_background. Czekasz jednym wywolaniem z \`timeout\` 600000:
   \`for i in $(seq 108); do grep -q "^KONIEC KOD=" <log> && break; sleep 5; done; tail -20 <log>\`. Brak linii KONIEC ->
   powtorz to samo wywolanie. Odpowiedz oddajesz dopiero po linii KONIEC.
+- <log> i kazdy plik z wynikiem komendy lezy w /tmp i ma w nazwie zadanie, faze, Twoja jednostke albo role i komende, np.
+  \`/tmp/<zadanie>-faza-<N>-<IU>-testy.log\`. Ogolnej nazwy (\`stryker.log\`, \`test.log\`) nie uzywasz: rownolegly agent zapisuje
+  wtedy ten sam plik, a Ty czytasz jego wynik jako swoj.
 - Po zmianie package.json / lockfile / configu runnera albo builda (lista w sekcji „Zimny runner”) przez kogokolwiek
   w tym runie: pierwszy bieg testow traktuj jako ZIMNY.
 - FLAKE INFRA: gdy pelny suite zglosi na pliku blad infrastruktury workera (sygnatury w sekcji „Flake infrastruktury”)
@@ -369,8 +372,10 @@ a) Narzedziem Write zapisz plik ${plik} (pelne nadpisanie) z trescia miedzy znac
    ktory wlasnie zastepujesz — nie sprawdzasz jej i nie porownujesz z historia gita.
 b) Odczytaj plik z dysku: \`node -e "JSON.parse(require('fs').readFileSync('${plik}','utf8'));console.log('JSON-OK')"\`.
    Bez wyniku JSON-OK zapisz plik jeszcze raz i powtorz odczyt.
-c) Pole stanZapisany w wyniku: true po odczycie z wynikiem JSON-OK, w kazdym innym przypadku false.
-Z tego pliku pipeline wznawia fazy po zatrzymaniu, dlatego tresc idzie na dysk bajt w bajt.
+c) Po JSON-OK uruchom \`node .claude/scripts/bramki/formatowanie.mjs --plik-stanu '${plik}'\`: uklada wiersze formaterem projektu, zeby CI nie zglaszalo
+   tego pliku. Dane zostaja te same, wiec nowego ukladu nie cofasz, a wynik tej komendy nie zmienia pola stanZapisany.
+d) Pole stanZapisany w wyniku: true po odczycie z wynikiem JSON-OK, w kazdym innym przypadku false.
+Z tego pliku pipeline wznawia fazy po zatrzymaniu, dlatego tresc idzie na dysk bajt w bajt, a uklad zmienia tylko skrypt z punktu c).
 --- POCZATEK STANU ---
 ${tresc}
 --- KONIEC STANU ---`
@@ -767,8 +772,8 @@ Zwroc obiekt zgodny ze schematem. Nie modyfikuj zadnych plikow — to read-only 
 function zapiszStanPrompt(sciezka, trescJson) {
   return `Zapisz plik stanu pipeline'u dev-autopilot: ${sciezka}/.autopilot-state.json (pelne nadpisanie).
 
-Tresc ponizej jest juz POPRAWNYM JSON-em wygenerowanym maszynowo. Twoje jedyne zadanie to przeniesc ja
-na dysk BAJT W BAJT. Nie formatuj, nie poprawiaj, nie skracaj, nie dodawaj komentarzy ani pol.
+Tresc ponizej jest juz POPRAWNYM JSON-em wygenerowanym maszynowo. Twoje zadanie to przeniesc ja
+na dysk BAJT W BAJT. Nie formatuj jej sam (uklad zmienia tylko skrypt z punktu 3), nie poprawiaj, nie skracaj, nie dodawaj komentarzy ani pol.
 
 --- POCZATEK TRESCI ---
 ${trescJson}
@@ -782,7 +787,10 @@ ${trescJson}
    (brak node -> \`python3 -c "import json;json.load(open('${sciezka}/.autopilot-state.json'));print('JSON-OK')"\`).
    Wynik "JSON-OK" -> zwroc {zapisano:true, poprawnyJson:true}.
    Blad parsowania -> ZAPISZ PONOWNIE (raz) i zwaliduj jeszcze raz. Nadal blad -> {zapisano:false, poprawnyJson:false}.
-3. POWOD tej walidacji: przepisujac tresc, agent potrafi wstawic do opisu findingu niezaescapowany cudzyslow
+3. UKLAD WIERSZY, po JSON-OK: \`node .claude/scripts/bramki/formatowanie.mjs --plik-stanu '${sciezka}/.autopilot-state.json'\` formatuje plik
+   formaterem projektu, zeby CI go nie zglaszalo. Dane zostaja te same: nowego ukladu nie cofasz, a wynik tej komendy nie zmienia
+   zwracanych pol.
+4. POWOD walidacji z punktu 2: przepisujac tresc, agent potrafi wstawic do opisu findingu niezaescapowany cudzyslow
    i plik przestaje byc JSON-em. To jest plik,
    z ktorego pipeline odtwarza stan po awarii: uszkodzony albo wywroci nastepny bootstrap, albo cicho skasuje
    dowod, ze cala faza zostala wykonana, i pipeline powtorzy kilka godzin pracy. Zapis bez odczytu = brak dowodu.
@@ -1399,6 +1407,7 @@ Opis takiej pozycji podaje, co podnosi rachunek, i rozwiazanie bez oplaty, jezel
 Komendy walidacji, ktorych nie da sie uruchomic przez srodowisko agenta (sandbox blokuje Dockera albo port, brak uslugi), to nie FAIL:
 zwroc walidacja "NIE-URUCHOMIONO" z walidacjaPrzyczyna (co zablokowalo, ktore komendy zostaly), zacommituj zmiany jak zwykle. FAIL oznacza, ze kod albo test padl.
 
+Przed commitem \`node .claude/scripts/bramki/formatowanie.mjs --pliki <zmienione pliki po przecinku>\` (projekt bez format:check = status pominieta).
 Po poprawkach: pelna walidacja (typecheck, test — komendy z package.json; build — krok build wg .claude/stack/walidacja.md), commit
 \`fix(${sciezka.split('/').pop()}): kontrola diffu naprawczego fazy ${numerFazy}\` (temat dokladnie taki) z jawnym pathspec zmienionych plikow
 (ZAKAZ \`git add -A\` i \`git add .\`). ${BLOK_STEMPLA}
