@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
 import { NA_WINDOWS } from '../../system/platforma.mjs'
-import { dokument, podzielTesty, prostyRunner, ustalZakres, wskazujeDokument } from '../ci.mjs'
+import { dokument, maszyneria, podzielTesty, prostyRunner, ustalZakres, uzywanaMaszyneria, wskazujeDokument } from '../ci.mjs'
 import { commit, git, noweRepo, zapisz } from './repo-testowe.mjs'
 
 const SKRYPT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'ci.mjs')
@@ -90,6 +90,78 @@ test('dokument razem z kodem, dokument czytany przez aplikacje i zatwierdzony pl
   for (const p of [zKodem, wAplikacji, plan]) {
     assert.equal((await ustalZakres(p.repo, { zdarzenie: 'push', przed: p.przed, zielone: zielone(p.drzewoPrzed) })).tryb, 'pelny')
   }
+})
+
+// vibersi PR #69: synchronizacja szablonu (40 plikow, wszystkie w .claude/) uruchomila 4 czesci testow, lint i build.
+test('same pliki szablonu: bez testow aplikacji na PR i na main, takze razem z dokumentacja; tylko na zielonym kodzie', async (t) => {
+  const sync = { '.coderabbit.yaml': 'language: pl-PL\n', '.claude/scripts/x.mjs': 'export const x = 2\n', '.claude/.template-version': 'abc\n', '.claude/skills/y/SKILL.md': 'nowy\n' }
+  const wykluczenia = { 'eslint.config.js': "// wzor: .claude/scripts/x.mjs\nexport default [{ ignores: ['.claude/**'] }]\n", 'src/d.test.ts': "readFileSync('docs/x.md')\n" }
+  const sam = projekt(t, wykluczenia, sync)
+  const zDokumentacja = projekt(t, {}, { ...sync, 'docs/x.md': 'x' })
+  for (const p of [sam, zDokumentacja]) {
+    for (const o of [{ zdarzenie: 'push', przed: p.przed }, { zdarzenie: 'pull_request', przed: null }]) {
+      const skrot = await ustalZakres(p.repo, { ...o, zielone: zielone(p.drzewoPrzed) })
+      assert.deepEqual([skrot.tryb, skrot.czesci], ['dokumenty', []], skrot.powod)
+      assert.match(skrot.powod, /^same pliki szablonu/)
+      assert.equal((await ustalZakres(p.repo, { ...o, zielone: zielone() })).tryb, 'pelny')
+    }
+  }
+})
+
+test('pliki szablonu razem z kodem, package.json, konfiguracja testow, workflow CI albo lista akceptacji: pelny', async (t) => {
+  for (const plik of ['src/a.ts', 'package.json', 'vitest.config.ts', '.github/workflows/ci.yml', '.claude/akceptacja.json']) {
+    const p = projekt(t, {}, { '.claude/scripts/x.mjs': 'x', [plik]: plik === 'package.json' ? JSON.stringify({ scripts: { test: 'vitest run --bail=1' } }) : 'zmiana' })
+    assert.equal((await ustalZakres(p.repo, { zdarzenie: 'pull_request', przed: null, zielone: zielone(p.drzewoPrzed) })).tryb, 'pelny', plik)
+  }
+})
+
+test('projekt uzywa zmienionego pliku szablonu (package.json, import, powloka, tsconfig, przez inny plik): pelny; test z .claude biegnie', async (t) => {
+  const zmiana = { '.claude/scripts/lib/b.mjs': 'export const b = 2\n' }
+  const a = { '.claude/scripts/a.mjs': "import { b } from './lib/b.mjs'\n" }
+  const tryb = async (/** @type {Record<string, string>} */ przed) => {
+    const p = projekt(t, { ...a, ...przed }, zmiana)
+    return ustalZakres(p.repo, { zdarzenie: 'pull_request', przed: null, zielone: zielone(p.drzewoPrzed) })
+  }
+  /** @type {Record<string, string>[]} */
+  const uzycia = [
+    { 'package.json': JSON.stringify({ scripts: { test: 'vitest run', build: 'node .claude/scripts/a.mjs && vite build' } }) },
+    { 'src/c.ts': "import { b } from '../.claude/scripts/lib/b.mjs'\n" },
+    { 'package.json': JSON.stringify({ scripts: { test: 'vitest run', build: 'node ".claude/scripts/a.mjs"' } }) },
+    { 'apps/web/package.json': JSON.stringify({ scripts: { build: 'node ../../.claude/scripts/a.mjs' } }) },
+    { 'tsconfig.json': '{ "include": [".claude/scripts/**/*.mjs"] }' },
+    { 'scripts/start.sh': '#!/bin/sh\nnode .claude/scripts/a.mjs\n', 'package.json': JSON.stringify({ scripts: { test: 'vitest run', build: 'scripts/start.sh' } }) },
+    { 'src/bez-rozszerzenia.ts': "import { b } from '../.claude/scripts/lib/b'\n" },
+    { 'src/polaczona.ts': "readFileSync(join(KORZEN, '.claude', nazwa))\n" },
+    { 'src/wstawka.ts': 'readFileSync(`.claude/${nazwa}`)\n' },
+    { '.claude/scripts/c.mjs': "const m = await import('./lib/b.mjs')\n", 'src/dynamiczny.ts': "spawn('node', ['.claude/scripts/c.mjs'])\n" },
+    { 'eslint.config.js': 'export default []\n' },
+    { 'src/katalog.ts': "readdirSync('.claude/scripts/lib')\n" },
+  ]
+  for (const u of uzycia) assert.equal((await tryb(u)).tryb, 'pelny', JSON.stringify(u))
+  /** @type {Record<string, string>[]} */
+  const bezUzycia = [
+    { 'scripts/reczny.sh': '#!/bin/sh\nnode .claude/scripts/a.mjs\n' },
+    { 'vitest.config.ts': "// wzor: .claude/scripts/a.mjs\nexport default { test: { exclude: ['.claude', '.claude/**'] } }\n" },
+    { 'eslint.config.js': "export default [{ ignores: ['.claude/**'] }]\n" },
+  ]
+  for (const b of bezUzycia) assert.equal((await tryb(b)).tryb, 'dokumenty', JSON.stringify(b))
+  const zTestem = await tryb({ 'src/hooki.test.ts': "readFileSync(join(KORZEN, '.claude', 'settings.json'))\n" })
+  assert.deepEqual(zTestem.czesci.map((c) => c.argumenty), [['--passWithNoTests', 'src/hooki.test.ts']])
+})
+
+test('szablon razem z dokumentem: uzyty plik szablonu i dokument czytany przez aplikacje nadal wlaczaja pelna kontrole', async (t) => {
+  const zmiana = { 'docs/x.md': 'nowy', '.claude/scripts/a.mjs': 'export const a = 2\n' }
+  for (const kod of ["import { a } from '../.claude/scripts/a.mjs'\n", "import x from '../docs/x.md?raw'\n"]) {
+    const p = projekt(t, { 'src/u.ts': kod }, zmiana)
+    assert.equal((await ustalZakres(p.repo, { zdarzenie: 'pull_request', przed: null, zielone: zielone(p.drzewoPrzed) })).tryb, 'pelny', kod)
+  }
+})
+
+test('maszyneria i uzywanaMaszyneria: petla importow sie konczy, lista wykluczen nie jest uzyciem', () => {
+  assert.deepEqual(['.claude/rules/x.md', '.coderabbit.yaml', '.claude/akceptacja.json', 'src/.claude/x.ts'].map(maszyneria), [true, true, false, false])
+  /** @type {Record<string, string>} */
+  const pliki = { 'a.ts': "ignores: ['.claude/**', '.claude/']; import './.claude/x/a.mjs'; x('foo.claude/z.mjs')", '.claude/x/a.mjs': "import '../y/b.mjs'", '.claude/y/b.mjs': "const m = await import('../x/a.mjs')" }
+  assert.deepEqual([...uzywanaMaszyneria(['a.ts'], (p) => pliki[p] ?? '')].sort(), ['.claude/x/a.mjs', '.claude/y/b.mjs'])
 })
 
 test('skrypt pomocniczy w docs/ nie wymusza pelnej kontroli; strona dokumentacji z wlasnym package.json tak', async (t) => {

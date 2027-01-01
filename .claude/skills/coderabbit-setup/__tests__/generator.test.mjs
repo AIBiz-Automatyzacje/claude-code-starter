@@ -73,7 +73,7 @@ test('baza i kazdy blok stacku daja config zgodny ze schematem CodeRabbit', () =
   const stacki = blokiStackow()
   assert.ok(stacki.size >= 5, `oczekiwano 5 stackow, jest ${stacki.size}`)
   assert.deepEqual(bledySchematu(zbuduj([])), [], 'sama baza')
-  assert.deepEqual(zbuduj([]).reviews.auto_review.ignore_title_keywords, ['WIP', 'DO NOT MERGE', 'chore(szablon)'])
+  assert.deepEqual(zbuduj([]).reviews.auto_review.ignore_title_keywords, ['WIP', 'DO NOT MERGE'])
   for (const [nazwa, blok] of stacki) {
     assert.ok(blok.instrukcje.length > 0, `stack "${nazwa}" bez path_instructions`)
     assert.deepEqual(bledySchematu(zbuduj([blok])), [], `baza + ${nazwa}`)
@@ -214,36 +214,33 @@ test('wytyczne z docs/: baza podaje je z applyTo, a kontrakt czyta obie postaci 
   assert.deepEqual(ostrzezenieWytycznychZDocs(z('\n      - CLAUDE.md'), () => false), [], 'projekt bez spisu')
 })
 
-// aa-exam PR #52 i dashboard PR #127: PR synca szablonu (sama maszyneria) czekal na recenzje bota. Slowo w tytule PR-a
-// wylacza recenzje tylko wtedy, gdy config i instrukcja synca uzywaja tego samego slowa. Brak slowa w configu projektu to
-// ostrzezenie, nie odstepstwo: odstepstwo zatrzymaloby start /dev-pr w kazdym projekcie ze starym configiem.
-test('slowo synca szablonu: w ignore_title_keywords bazy, w tytule PR-a z /sync-template i w ostrzezeniu kontraktu', async (t) => {
-  const { SLOWO_SYNCA, kontraktBota, odstepstwaKontraktu, ostrzezeniaSynca } = await import('../../../scripts/pr/kontrakt-bota.mjs')
-  assert.equal(SLOWO_SYNCA, 'chore(szablon)')
-  assert.ok(zbuduj([]).reviews.auto_review.ignore_title_keywords.includes(SLOWO_SYNCA))
-  assert.match(czytaj('../sync-template/SKILL.md'), /PR z tytułem zaczynającym się od `chore\(szablon\)`/)
+// PR-y z samym .coderabbit.yaml zuzyly caly limit recenzji (vibersi PR #70, dashboard PR #258), a slowo w tytule wylaczylo recenzje PR-om
+// ze zmiana package.json i testow (aa-exam PR #83, #84). O pominieciu decyduja wiec pliki, nie tytul. Stary config to ostrzezenie, nie
+// odstepstwo: odstepstwo zatrzymaloby start /dev-pr w kazdym projekcie.
+test('pominiecie recenzji decyduja pliki: synchronizacja i ustawienia bota poza recenzja, kod zawsze w recenzji, tytul bez znaczenia', async (t) => {
+  const { kontraktBota, odstepstwaKontraktu, ostrzezeniaSynca } = await import('../../../scripts/pr/kontrakt-bota.mjs')
+  const { doRecenzji, filtrySciezek } = await import('../../../scripts/pr/rozmiar.mjs')
+  const pomijane = ['.coderabbit.yaml', '.claude/.template-version', '.claude/settings.json', '.claude/scripts/bramki/ci.mjs', 'CLAUDE.md']
+  const recenzowane = ['src/a.ts', 'package.json', 'vitest.config.ts', '.github/workflows/ci.yml', '.gitignore']
+  assert.deepEqual([...pomijane, ...recenzowane].filter((p) => doRecenzji(p, filtrySciezek(BAZA))), recenzowane)
   assert.deepEqual(ostrzezeniaSynca(BAZA), [])
 
-  const stary = BAZA.split('\n').filter((l) => !l.includes(SLOWO_SYNCA)).join('\n')
-  assert.deepEqual(odstepstwaKontraktu(stary, { galaz: 'main' }), [], 'brak slowa nie zatrzymuje startu /dev-pr')
-  assert.deepEqual(ostrzezeniaSynca(stary), ['ignore_title_keywords bez "chore(szablon)": PR synca szablonu poczeka na recenzje bota (dopisz slowo albo /coderabbit-setup)'])
-  assert.equal(ostrzezeniaSynca(BAZA.replace(/^ {4}ignore_title_keywords:\n(?: {6}.*\n)+/m, '')).length, 1, 'config bez klucza')
+  const bezFiltra = BAZA.replace('    - "!.coderabbit.yaml"\n', '')
+  const zeSlowem = (/** @type {string} */ slowo) => BAZA.replace('      - "WIP"\n', `      - "WIP"\n      - "${slowo}"\n`)
+  assert.equal(ostrzezeniaSynca(bezFiltra).length, 1)
+  assert.match(ostrzezeniaSynca(bezFiltra)[0], /^path_filters bez "!\.coderabbit\.yaml"/)
+  assert.deepEqual(ostrzezeniaSynca(BAZA.replace('"!.coderabbit.yaml"', '"!**/.coderabbit.*"')), [], 'inny wzorzec tego samego wykluczenia')
+  for (const slowo of ['chore(szablon)', 'Chore(Szablon)', 'chore']) assert.ok(ostrzezeniaSynca(zeSlowem(slowo)).join().startsWith(`ignore_title_keywords ma "${slowo}"`), slowo)
+  assert.deepEqual(ostrzezeniaSynca(zeSlowem('chore(deps)')), [], 'inne slowo zaczynajace sie od chore')
+  for (const stary of [bezFiltra, zeSlowem('chore(szablon)')]) assert.deepEqual(odstepstwaKontraktu(stary, { galaz: 'main' }), [], 'stary config nie zatrzymuje startu /dev-pr')
 
   const projekt = mkdtempSync(join(tmpdir(), 'kontrakt-bota-'))
   t.after(() => rmSync(projekt, { recursive: true, force: true }))
-  assert.deepEqual(kontraktBota(projekt).ostrzezenia, [], 'brak pliku to odstepstwo, bez ostrzezenia o slowie')
-  writeFileSync(join(projekt, '.coderabbit.yaml'), stary)
+  assert.deepEqual(kontraktBota(projekt).ostrzezenia, [], 'brak pliku to odstepstwo, bez ostrzezenia')
+  writeFileSync(join(projekt, '.coderabbit.yaml'), bezFiltra)
   assert.equal(kontraktBota(projekt, { galaz: 'main' }).ostrzezenia.length, 1)
   writeFileSync(join(projekt, '.coderabbit.yaml'), BAZA)
   assert.deepEqual(kontraktBota(projekt, { galaz: 'main' }).ostrzezenia, [])
-
-  // Weryfikacja partii, punkt 55 (28): lista w jednej linii i inna wielkosc liter dawaly falszywe ostrzezenie.
-  const bezListy = BAZA.replace(/^ {4}ignore_title_keywords:\n(?: {6}.*\n)+/m, '')
-  assert.deepEqual(ostrzezeniaSynca(`${bezListy}\n    ignore_title_keywords: ["WIP", 'chore(szablon)']\n`), [], 'lista w linii')
-  assert.deepEqual(ostrzezeniaSynca(`${bezListy}\n    ignore_title_keywords: [WIP, CHORE(SZABLON)] # komentarz\n`), [], 'inna wielkosc liter')
-  assert.equal(ostrzezeniaSynca(`${bezListy}\n    ignore_title_keywords: [WIP]\n`).length, 1, 'lista w linii bez slowa')
-  // Walidacja 51–55, punkt 60: liczy sie cale slowo synca, nie jego poczatek.
-  assert.equal(ostrzezeniaSynca(`${bezListy}\n    ignore_title_keywords: [WIP, "chore(deps)", chore]\n`).length, 1, 'inne slowo zaczynajace sie od chore')
 })
 
 test('bloki stackow: Node dziala obok frontendu, Drizzle wyklucza pliki generowane', () => {

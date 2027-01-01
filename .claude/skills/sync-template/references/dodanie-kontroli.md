@@ -17,7 +17,7 @@ Operator kazał pracować bez pytań → niczego nie dodajesz i nie zapisujesz o
 
 ## Zasady dodawania
 
-1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na tej samej gałęzi. `package.json`, `.gitignore` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
+1. Po syncu najpierw zacommituj sam sync. Jesteś na gałęzi głównej → przed commitem załóż `chore/szablon-<data>`, na innej gałęzi zostań. Kontrole idą osobnymi commitami na gałęzi `chore/kontrole-<data>` założonej od gałęzi synca i osobnym PR-em po scaleniu synca: zmieniają `package.json`, więc dostają recenzję bota i pełne CI, których PR synca nie ma. Na gałęzi zadania zostają na niej. `package.json`, `.gitignore` albo plik blokady ma niezacommitowane zmiany (`git status --short`) → pokaż je operatorowi i nie instaluj niczego, dopóki nie są zacommitowane: cofnięcie z zasady 7 by je skasowało.
 2. Kolejność: martwy kod, rozmiar strony, próba migracji, siła testów, testy w CI, ochrona gałęzi. Następną zaczynasz po zamknięciu poprzedniej.
 3. Ustawienia dopasowujesz w pliku próbnym obok `package.json` pakietu i dopiero gotowe przenosisz pod docelową nazwę. Pliku o docelowej nazwie hook `blokady-bramek` nie pozwoli ci już zmienić ani usunąć.
 4. Komenda z pola `naprawa` kończy się na `cp <wzór> <cel>`: uruchom ją z plikiem próbnym zamiast `<cel>`. Komenda bez `cp` znaczy, że projekt ma już swoje ustawienia: instalujesz paczkę, uruchamiasz narzędzie bez opcji `--config` i ustawień nie zmieniasz.
@@ -74,7 +74,7 @@ Plików w `.github/workflows/` nie zapisujesz: robi to operator (`.claude/templa
 
 1. Sprawdź, czy wzór pasuje: `package.json` jest w korzeniu, a skrypt `test` przechodzi lokalnie. Inny układ albo czerwone testy → powiedz, co trzeba zrobić najpierw, i zaproponuj osobne zadanie.
 2. Podaj operatorowi w bloku kodu komendy z sekcji „Instalacja” bez `git push` i poczekaj, aż napisze, że gotowe.
-3. Push i PR według sekcji „Domknięcie synca” w `SKILL.md`. Sprawdź wynik przebiegu (`gh run list --workflow ci.yml --limit 1`) i podaj go operatorowi.
+3. Push i PR razem z pozostałymi kontrolami (zasada 1), nigdy w PR-ze synca. Push, PR i merge wymagają zgody operatora, a w projekcie z botem przed merge'em poczekaj na recenzję. Sprawdź wynik przebiegu (`gh run list --workflow ci.yml --limit 1`) i podaj go operatorowi.
 
 ## Ochrona gałęzi
 

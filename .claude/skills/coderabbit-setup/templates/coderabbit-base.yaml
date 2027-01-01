@@ -33,8 +33,6 @@ reviews:
     ignore_title_keywords:
       - "WIP"
       - "DO NOT MERGE"
-      # PR synca szablonu niesie samą maszynerię: bot pominął filtrami 146 ze 147 plików, a PR czekał na recenzję (aa-exam PR #52).
-      - "chore(szablon)"
 
   # Filtry wspólne. STACK: dołącz dodatkowe wykluczenia z reference/stack-blocks.md.
   path_filters:
@@ -48,7 +46,10 @@ reviews:
     - "!docs/**/*.csv"
     - "!docs/**/*.html"
     - "!docs/**/*.svg"
+    # Synchronizacja szablonu i ustawienia bota: PR z samymi takimi plikami bot pomija. Bez słowa w tytule, bo tytuł pomijał też PR-y
+    # ze zmianą package.json i testów (aa-exam PR #83 i #84).
     - "!.claude/**"
+    - "!.coderabbit.yaml"
     # CLAUDE.md bot czyta jako wytyczne (code_guidelines), ale go nie recenzuje: jedna edycja wracala 4 turami (dashboard PR #110).
     - "!**/CLAUDE.md"
     - "!package-lock.json"

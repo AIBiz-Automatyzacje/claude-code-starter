@@ -108,21 +108,17 @@ test('higienaProjektu: dziesiec wierszy w stalej kolejnosci; CLI wypisuje je jak
 
 test('CodeRabbit: config spelniajacy kontrakt = OK, odstepstwo = UWAGA z /coderabbit-setup', () => zProjektem((p, zapisz) => {
   const zgodny = ['language: pl-PL', 'reviews:', '  request_changes_workflow: false', '  review_status: true', '  auto_review:', '    enabled: true', '    auto_incremental_review: true',
-    '    ignore_title_keywords:', '      - "chore(szablon)"',
-    '  path_filters:', '    - "!docs/**"', '    - "!.claude/**"', '    - "!**/CLAUDE.md"',
+    '    ignore_title_keywords:', '      - "WIP"',
+    '  path_filters:', '    - "!docs/**"', '    - "!.claude/**"', '    - "!.coderabbit.yaml"', '    - "!**/CLAUDE.md"',
     'knowledge_base:', '  code_guidelines:', '    filePatterns:', '      - "CLAUDE.md"', ''].join('\n')
   zapisz('CLAUDE.md', '# x')
   zapisz('.coderabbit.yaml', zgodny)
   assert.equal(konfiguracjaCodeRabbit(p).stan, 'OK')
-  // Punkt 55 (28): config bez slowa synca = UWAGA w doctorze (wczesniej widzial to tylko start /dev-pr); lista w jednej linii
-  // i inna wielkosc liter to dalej OK.
-  zapisz('.coderabbit.yaml', zgodny.replace('    ignore_title_keywords:\n      - "chore(szablon)"\n', ''))
-  const bezSlowa = konfiguracjaCodeRabbit(p)
-  assert.deepEqual([bezSlowa.stan, bezSlowa.instalacja], ['UWAGA', 'dopisz "chore(szablon)" do ignore_title_keywords albo /coderabbit-setup'])
-  assert.match(bezSlowa.szczegol, /^ignore_title_keywords bez "chore\(szablon\)"/)
-  zapisz('.coderabbit.yaml', zgodny.replace('    ignore_title_keywords:\n      - "chore(szablon)"', '    ignore_title_keywords: ["WIP", "Chore(Szablon)"]'))
-  assert.equal(konfiguracjaCodeRabbit(p).stan, 'OK', 'lista w linii, inna wielkosc liter')
-  zapisz('.coderabbit.yaml', zgodny)
+  // Config sprzed 1.01.2027: slowo synca w tytulach i brak wykluczenia samego configu to jedna uwaga z oboma powodami.
+  zapisz('.coderabbit.yaml', zgodny.replace('    - "!.coderabbit.yaml"\n', '').replace('"WIP"', '"chore(szablon)"'))
+  const stary = konfiguracjaCodeRabbit(p)
+  assert.deepEqual([stary.stan, stary.instalacja], ['UWAGA', 'popraw te wiersze w .coderabbit.yaml albo /coderabbit-setup'])
+  assert.match(stary.szczegol, /^ignore_title_keywords ma "chore\(szablon\)"[^;]*; path_filters bez "!\.coderabbit\.yaml"/)
   zapisz('.coderabbit.yaml', zgodny.replace('request_changes_workflow: false', 'request_changes_workflow: true'))
   const w = konfiguracjaCodeRabbit(p)
   assert.deepEqual([w.stan, w.instalacja], ['UWAGA', '/coderabbit-setup (nadpisanie po potwierdzeniu)'])
@@ -132,7 +128,7 @@ test('CodeRabbit: config spelniajacy kontrakt = OK, odstepstwo = UWAGA z /codera
 // Dashboard, czesc C (30.12.2026): skrypty serwera w docs/setup/ szly na produkcje bez recenzji bota, bo config wykluczal cale docs/.
 test('CodeRabbit: „!docs/**” przy kodzie w docs/ = UWAGA, przy samych dokumentach i przy wykluczeniach dokumentow = OK', () => zProjektem((p, zapisz) => {
   const config = (/** @type {string} */ docs) => ['language: pl-PL', 'reviews:', '  request_changes_workflow: false', '  review_status: true', '  auto_review:', '    enabled: true', '    auto_incremental_review: true',
-    '    ignore_title_keywords:', '      - "chore(szablon)"', '  path_filters:', `    - "${docs}"`, '    - "!.claude/**"', '    - "!**/CLAUDE.md"',
+    '    ignore_title_keywords:', '      - "WIP"', '  path_filters:', `    - "${docs}"`, '    - "!.claude/**"', '    - "!.coderabbit.yaml"', '    - "!**/CLAUDE.md"',
     'knowledge_base:', '  code_guidelines:', '    filePatterns:', '      - "CLAUDE.md"', ''].join('\n')
   const git = (/** @type {string[]} */ ...a) => execFileSync('git', a, { cwd: p })
   zapisz('CLAUDE.md', '# x')
@@ -153,7 +149,7 @@ test('CodeRabbit: „!docs/**” przy kodzie w docs/ = UWAGA, przy samych dokume
 // Dashboard, 1.01.2027: docs/learned-patterns.md wpisany samym tekstem, a bot stosuje taki plik tylko do docs/, nie do kodu.
 test('CodeRabbit: spis regul z docs/ samym tekstem albo pominiety = UWAGA; wpis z applyTo i projekt bez spisu = OK', () => zProjektem((p, zapisz) => {
   const config = (/** @type {string[]} */ ...wpisy) => ['language: pl-PL', 'reviews:', '  request_changes_workflow: false', '  review_status: true', '  auto_review:', '    enabled: true', '    auto_incremental_review: true',
-    '    ignore_title_keywords:', '      - "chore(szablon)"', '  path_filters:', '    - "!docs/**/*.md"', '    - "!.claude/**"', '    - "!**/CLAUDE.md"',
+    '    ignore_title_keywords:', '      - "WIP"', '  path_filters:', '    - "!docs/**/*.md"', '    - "!.claude/**"', '    - "!.coderabbit.yaml"', '    - "!**/CLAUDE.md"',
     'knowledge_base:', '  code_guidelines:', '    filePatterns:', '      - "CLAUDE.md"', ...wpisy, ''].join('\n')
   zapisz('CLAUDE.md', '# x')
   zapisz('.coderabbit.yaml', config())
