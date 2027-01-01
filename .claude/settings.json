@@ -1,10 +1,13 @@
 {
   "disableClaudeAiConnectors": true,
   "enableWorkflows": true,
+  "env": {
+    "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0"
+  },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -14,7 +17,7 @@
         ]
       },
       {
-        "matcher": "Edit|MultiEdit|Write|NotebookEdit|Bash",
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",

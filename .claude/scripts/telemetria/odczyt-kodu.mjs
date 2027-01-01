@@ -26,8 +26,10 @@ export const nowyOdczytKodu = () => ({ wywolania: new Set(), zrzuty: new Set(), 
 const obiekt = (x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x)) : {})
 /** @param {unknown} x @returns {string} */
 const tekst = (x) => (typeof x === 'string' ? x : '')
+/** @param {string} sciezka takze z Windows (`C:\...\docs\x.md`) */
+const pozaKodem = (sciezka) => POZA_KODEM.test(sciezka.replaceAll('\\', '/'))
 /** @param {string} sciezka */
-const czyKod = (sciezka) => PLIK_KODU.test(sciezka) && !POZA_KODEM.test(sciezka)
+const czyKod = (sciezka) => PLIK_KODU.test(sciezka) && !pozaKodem(sciezka)
 
 /**
  * Komenda czyta kod, gdy w ktoryms jej czlonie komenda czytajaca ma plik kodu, a szukajaca plik kodu albo katalog spoza docs.
@@ -41,7 +43,7 @@ function bashCzytaKod(komenda) {
     if (!nazwa || slowa.indexOf(nazwa) > 2) return false
     const argumenty = slowa.slice(slowa.indexOf(nazwa) + 1).filter((s) => !s.startsWith('-'))
     if (argumenty.some(czyKod)) return true
-    return SZUKAJACE.has(nazwa) && argumenty.slice(1).some((s) => s.includes('/') && !/^\/dev\//.test(s) && !POZA_KODEM.test(s))
+    return SZUKAJACE.has(nazwa) && argumenty.slice(1).some((s) => /[\\/]/.test(s) && !/^\/dev\//.test(s) && !pozaKodem(s))
   })
 }
 
@@ -51,7 +53,7 @@ export function przyjmijWywolanieOdczytu(odczyt, blok) {
   const we = obiekt(blok.input)
   const plik = tekst(we.file_path)
   const czyta = blok.name === 'Read' ? czyKod(plik) || odczyt.zrzuty.has(plik)
-    : blok.name === 'Grep' ? ![tekst(we.path), tekst(we.glob)].some((s) => POZA_KODEM.test(s))
+    : blok.name === 'Grep' ? ![tekst(we.path), tekst(we.glob)].some(pozaKodem)
       : blok.name === 'Bash' && bashCzytaKod(tekst(we.command))
   if (czyta) odczyt.wywolania.add(blok.id)
 }

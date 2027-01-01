@@ -159,10 +159,11 @@ function dopiszInstrukcje(zal, k) {
     const sciezka = tekst(plik.path)
     const zn = tekst(plik.content).length
     k.instrukcje[sciezka] = zn
+    const zUkosnikami = sciezka.replaceAll('\\', '/') // transkrypt z Windows ma `C:\...\CLAUDE.md`
     if (plik.type === 'AutoMem') k.pamiec_zn += zn
-    else if (sciezka.endsWith('/CLAUDE.md')) k.claude_md_zn += zn
-    else if (sciezka.endsWith('/learned-patterns.md')) k.learned_zn += zn
-    else if (sciezka.includes('/.claude/rules/')) k.rules_zn += zn
+    else if (zUkosnikami.endsWith('/CLAUDE.md')) k.claude_md_zn += zn
+    else if (zUkosnikami.endsWith('/learned-patterns.md')) k.learned_zn += zn
+    else if (zUkosnikami.includes('/.claude/rules/')) k.rules_zn += zn
   }
 }
 

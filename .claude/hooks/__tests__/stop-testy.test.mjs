@@ -22,7 +22,8 @@ const NARZEDZIE = PROFIL.testy.powiazane.split(/\s+/)[0] ?? ''
  * @param {{ runner?: boolean }} [op]
  */
 function wProjekcie(cialo, op = {}) {
-  const baza = mkdtempSync(join(tmpdir(), 'stop-testy-'))
+  // Spacja jak w `C:\Users\Jan Kowalski`: sklejona bez cudzyslowow komenda dawala falszywie czerwone testy.
+  const baza = mkdtempSync(join(tmpdir(), 'stop testy-'))
   const projekt = join(baza, 'projekt')
   const dom = join(baza, 'dom')
   const tmp = join(baza, 'tmp')
@@ -44,7 +45,8 @@ function wProjekcie(cialo, op = {}) {
     const uruchom = (aktywny = false) => spawnSync('node', [HOOK], {
       encoding: 'utf8',
       input: JSON.stringify({ session_id: 's1', hook_event_name: 'Stop', stop_hook_active: aktywny }),
-      env: { ...process.env, CLAUDE_PROJECT_DIR: projekt, HOME: dom, TMPDIR: tmp },
+      // os.homedir() i os.tmpdir() na Windows czytaja USERPROFILE i TEMP.
+      env: { ...process.env, CLAUDE_PROJECT_DIR: projekt, HOME: dom, USERPROFILE: dom, TMPDIR: tmp, TEMP: tmp, TMP: tmp },
     })
     const wywolania = () => (existsSync(join(baza, 'wywolania.txt')) ? readFileSync(join(baza, 'wywolania.txt'), 'utf8').trim().split('\n') : [])
     const plik = join(dom, '.claude', 'telemetry', 'testy-na-koniec.jsonl')
@@ -105,6 +107,22 @@ test('blokada: kod 2 z błędami, ten sam stan zmian bez ponownego biegu, najwy�
   assert.equal(uruchom(false).status, 2)
 }))
 
+test('plik ze spacją i nawiasami w nazwie trafia do runnera jako jeden argument, zielone testy to pass', () => wProjekcie(({ projekt, uruchom, wywolania, dziennik }) => {
+  mkdirSync(join(projekt, 'src', '(tabs)'), { recursive: true })
+  writeFileSync(join(projekt, 'src', '(tabs)', 'moj ekran.ts'), 'export const a = 2\n')
+  assert.equal(uruchom().status, 0)
+  assert.match(wywolania()[0] ?? '', /src\/\(tabs\)\/moj ekran\.ts$/)
+  assert.equal(dziennik()[0]?.wynik, 'pass')
+}))
+
+test('brak programu w shimie runnera (kod 127) to błąd narzędzia, nie czerwone testy', () => wProjekcie(({ projekt, uruchom, dziennik }) => {
+  ustawTryb(projekt, 'blokada')
+  writeFileSync(join(projekt, 'node_modules', '.bin', NARZEDZIE), '#!/bin/sh\nexit 127\n')
+  writeFileSync(join(projekt, 'src', 'a.ts'), 'export const a = 2\n')
+  assert.equal(uruchom().status, 0)
+  assert.equal(dziennik()[0]?.wynik, 'blad')
+}))
+
 test('blokada: po naprawie zielone testy przechodzą', () => wProjekcie(({ projekt, uruchom, wywolania }) => {
   ustawTryb(projekt, 'blokada')
   writeFileSync(join(projekt, 'src', 'a.ts'), 'export const a = 2\n')
@@ -142,7 +160,7 @@ test('--podsumowanie: biegi i czerwone per projekt z podpowiedzią włączenia b
   writeFileSync(join(projekt, 'src', 'a.ts'), 'export const a = 2\n')
   writeFileSync(join(projekt, 'czerwone'), '')
   uruchom()
-  const w = spawnSync('node', [HOOK, '--podsumowanie'], { encoding: 'utf8', env: { ...process.env, HOME: dom } })
+  const w = spawnSync('node', [HOOK, '--podsumowanie'], { encoding: 'utf8', env: { ...process.env, HOME: dom, USERPROFILE: dom } })
   assert.equal(w.status, 0)
   assert.match(w.stdout, /projekt: 1 biegów — zielone 0, czerwone 1/)
   assert.match(w.stdout, /"testyNaKoniec": "blokada"/)

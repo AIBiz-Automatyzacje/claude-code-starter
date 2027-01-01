@@ -146,7 +146,7 @@ test('CLI hooka: nieczytelne wejscie albo brak komendy = przepuszczenie (kod 0)'
 
 test('settings.json: hook PreToolUse dla Bash wskazuje env-wartosci.mjs', () => {
   const ustawienia = JSON.parse(readFileSync(resolve(HOOKI, '../settings.json'), 'utf8'))
-  const wpisy = ustawienia.hooks.PreToolUse.filter((/** @type {{ matcher: string }} */ w) => w.matcher === 'Bash')
+  const wpisy = ustawienia.hooks.PreToolUse.filter((/** @type {{ matcher: string }} */ w) => w.matcher.split('|').includes('Bash'))
   assert.ok(wpisy.some((/** @type {{ hooks: Array<{ command: string }> }} */ w) => w.hooks.some((h) => h.command === 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/env-wartosci.mjs"')))
 })
 
@@ -310,4 +310,31 @@ test('E1 po recenzji: obejscia zablokowane z rodzajem', () => {
 
 test('E1 po recenzji: opakowania, argumenty skryptu, stderr do pliku, git grep, filtry jq nazw — bez blokady', () => {
   for (const komenda of BEZ_BLOKADY_PO_RECENZJI) assert.deepEqual(ocenKomende(komenda), { blokada: false }, komenda)
+})
+
+test('ścieżka Windows i inna wielkość liter w narzędziu Bash: plik .env* jest rozpoznany', () => {
+  for (const komenda of ['cat "C:\\Users\\Jan Kowalski\\app\\.env"', 'cat C:\\\\app\\\\.env', 'grep KEY "apps\\web\\.env.local"', 'cat .ENV']) {
+    assert.equal(ocenKomende(komenda).blokada, true, komenda)
+  }
+  assert.equal(ocenKomende('cat "C:\\app\\.env.example"').blokada, false)
+})
+
+test('PowerShell i cmd: plik .env* albo wartości zmiennych = kod 2 ze wskazaniem Basha, także wywołane z Basha; reszta przechodzi', () => {
+  const narzedziem = (/** @type {string} */ tool_name, /** @type {string} */ command) => uruchom({ tool_name, tool_input: { command } })
+  for (const komenda of ['Get-Content .env', 'Get-Content "C:\\Users\\Jan Kowalski\\app\\.env.e2e"', 'Get-Content -Path:.env', 'gc .ENV', 'gci env:',
+    'gci -Path:env:', 'Get-ChildItem Env:\\', 'Get-ChildItem Env:S*', '$env:SUPABASE_KEY', 'Write-Output "${env:SUPABASE_KEY}"', 'powershell -c "type .env.local"',
+    '[Environment]::GetEnvironmentVariables()', 'cmd /c set', 'printenv', 'bash -c "env"']) {
+    assert.equal(narzedziem('PowerShell', komenda).status, 2, komenda)
+  }
+  for (const komenda of ['Get-Content .env.example', 'pnpm test', '$env:CI = "1"; pnpm test', '$env:PATH', 'Get-Content src/env.ts', 'Select-Object *']) {
+    assert.equal(narzedziem('PowerShell', komenda).status, 0, komenda)
+  }
+  for (const komenda of ['powershell -c "Get-Content .env"', 'pwsh.exe -NoProfile -Command "gci env:"', 'cmd //c type .env', 'cmd //c set', 'cd x && powershell.exe -c "gc .env | select -First 1"']) {
+    const w = narzedziem('Bash', komenda)
+    assert.equal(w.status, 2, komenda)
+    assert.match(w.stderr, /narzędziem Bash/)
+  }
+  for (const komenda of ['powershell -c "Get-Process node"', 'cmd //c dir', 'KLUCZ=$(powershell -c "gc .env")']) {
+    assert.equal(narzedziem('Bash', komenda).status, 0, komenda)
+  }
 })

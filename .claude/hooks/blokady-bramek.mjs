@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Hook PreToolUse (Edit, MultiEdit, Write, NotebookEdit, Bash): Claude nie zmienia plikow, ktore oceniaja jego prace.
+// Hook PreToolUse (Edit, MultiEdit, Write, NotebookEdit, Bash, PowerShell): Claude nie zmienia plikow, ktore oceniaja jego prace.
 // Zasada „konfiguracji bramek nie luzujesz” stala dotad tylko w .claude/rules/coding-rules.md, czyli byla prosba: agent, ktory
 // nie moze przejsc ESLint, mogl wylaczyc regule w eslint.config.ts albo obnizyc prog Strykera i dostac zielony wynik.
 // Artykuly zespolu Claude Code (16.11 i 16.12.2026): „jesli zmiana moze zmienic sprawdzian, ktory ja ocenia, sprawdzian jest
@@ -10,6 +10,9 @@
 // i size-limit w calym projekcie — pierwsze utworzenie (kopia z .claude/templates/bramki/ przy instalacji bramek) przechodzi.
 // Komendy Bash: przekierowanie, tee, sed -i, perl -i, cp, mv, rm, ln, dd, git rm/mv i kod w `node -e`/`python -c` z zapisem.
 // Luka (jak w regulach deny): skrypt z pliku, ktory sam zapisuje chroniony plik, przejdzie, bo w komendzie nie ma sciezki.
+//
+// PowerShell i cmd (takze wywolane z Basha): skladni nie rozbieramy, wiec komenda, ktora wymienia chroniony plik, jest zablokowana ze
+// wskazaniem narzedzia Bash. Samo narzedzie PowerShell szablon wylacza (CLAUDE_CODE_USE_POWERSHELL_TOOL=0 w settings.json).
 //
 // Testy akceptacyjne (lista wdrozen 2026-12-21, punkt 6): pliki z manifestu .claude/akceptacja.json i sam manifest sa chronione
 // jak konfiguracja bramek, a komendy `akceptacja.mjs zatwierdz` i `zdejmij` uruchamia tylko operator w terminalu. Zmiane zrobiona
@@ -24,7 +27,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { bezHeredoc, potoki, rozbierz, tokeny, wytnijPodstawienia } from './env-wartosci.mjs'
+import { sciezkaSystemu } from '../scripts/system/platforma.mjs'
+import { bezHeredoc, POWLOKA_WINDOWS, potoki, rozbierz, tekstPowershella, tokeny, wytnijPodstawienia } from './env-wartosci.mjs'
 
 const KOD_BLOKADY = 2
 export const ZMIENNA_WYLACZENIA = 'CLAUDE_BLOKADY_BRAMEK'
@@ -37,15 +41,16 @@ const PLIKI_ZAWSZE = ['.claude/settings.json', '.claude/settings.local.json', PL
 // Tryby skryptu akceptacji, ktore zmieniaja manifest: zatwierdza i zdejmuje tylko operator.
 const SKRYPT_AKCEPTACJI = /(?:^|\/)akceptacja\.mjs$/
 const TRYBY_OPERATORA = new Set(['zatwierdz', 'zdejmij'])
+export const SPOSOB_POWERSHELL = 'PowerShell'
 export const SPOSOB_AKCEPTACJI = 'zatwierdzenie testów akceptacyjnych'
 // Konfiguracje bramek w dowolnym katalogu projektu (monorepo ma je w pakietach).
 const KONFIGURACJE = [
-  /^eslint\.config\.[cm]?[jt]s$/,
-  /^\.eslintrc(?:\.(?:json|ya?ml|[cm]?js))?$/,
-  /^stryker\.(?:config|conf)\.(?:json|[cm]?[jt]s)$/,
-  /^\.?knip\.jsonc?$/,
-  /^knip\.config\.[cm]?[jt]s$/,
-  /^\.size-limit(?:\.(?:json|[cm]?[jt]s))?$/,
+  /^eslint\.config\.[cm]?[jt]s$/i,
+  /^\.eslintrc(?:\.(?:json|ya?ml|[cm]?js))?$/i,
+  /^stryker\.(?:config|conf)\.(?:json|[cm]?[jt]s)$/i,
+  /^\.?knip\.jsonc?$/i,
+  /^knip\.config\.[cm]?[jt]s$/i,
+  /^\.size-limit(?:\.(?:json|[cm]?[jt]s))?$/i,
 ]
 /** @param {string} sciezka @returns {boolean} plik konfiguracji bramki; hook chroni go, gdy juz istnieje */
 export const konfiguracjaBramki = (sciezka) => KONFIGURACJE.some((w) => w.test(basename(ukosniki(sciezka))))
@@ -94,9 +99,11 @@ export function plikiAkceptacji(projekt) {
 export function chroniona(rel, projekt, drzewo = false) {
   const r = rel.replace(/^(?:\.\/+)+/, '').replace(/\/+$/, '').replace(/^\.$/, '')
   if (POMIJANE.test(r)) return false
+  // Dysk Maca i Windows nie rozroznia wielkosci liter: `.CLAUDE/hooks` to ten sam katalog.
+  const male = r.toLowerCase()
   const zawsze = [...KATALOGI_ZAWSZE, ...PLIKI_ZAWSZE]
-  if (zawsze.some((z) => r === z || r.startsWith(`${z}/`))) return true
-  if (drzewo && (r === '' || zawsze.some((z) => z.startsWith(`${r}/`)))) return true
+  if (zawsze.some((z) => male === z || male.startsWith(`${z}/`))) return true
+  if (drzewo && (r === '' || zawsze.some((z) => z.startsWith(`${male}/`)))) return true
   const akceptacja = plikiAkceptacji(projekt)
   if (akceptacja.includes(r) || (drzewo && akceptacja.some((p) => p.startsWith(`${r}/`)))) return true
   const nazwa = basename(r)
@@ -122,7 +129,7 @@ function pasujaceIstniejace(rel, projekt) {
  * @returns {string | null} sciezka wzgledem projektu albo null, gdy plik jest poza projektem
  */
 export function wzgledemProjektu(sciezka, projekt, cwd) {
-  const s = sciezka.replace(/^\$\{?CLAUDE_PROJECT_DIR\}?(?=\/|$)/, projekt)
+  const s = sciezkaSystemu(sciezka.replace(/^\$\{?CLAUDE_PROJECT_DIR\}?(?=\/|$)/, () => projekt))
   if (!s || s.startsWith('~') || /^\$/.test(s)) return null
   const pelna = isAbsolute(s) ? s : resolve(cwd, s)
   const rel = ukosniki(relative(projekt, pelna))
@@ -198,8 +205,12 @@ export function ocenKomende(komenda, projekt, cwd) {
       }
       if (nazwa === 'cd' && argumenty.length === 1 && potok.length === 1) {
         const cel = (argumenty[0] ?? '').replace(/^\$\{?CLAUDE_PROJECT_DIR\}?(?=\/|$)/, projekt)
-        if (!cel.startsWith('$') && !cel.startsWith('~') && cel !== '-') katalog = resolve(katalog, cel)
+        if (!cel.startsWith('$') && !cel.startsWith('~') && cel !== '-') katalog = resolve(katalog, sciezkaSystemu(cel))
         continue
+      }
+      if (POWLOKA_WINDOWS.test(nazwa)) {
+        const w = ocenPowershell(argumenty.join(' '), projekt)
+        if (w) return w
       }
       for (const { cel, sposob, drzewo, zrodla } of cele) {
         for (const rel of celeZapisu(cel, zrodla, projekt, katalog)) {
@@ -241,10 +252,29 @@ function czyKatalog(p) {
   }
 }
 
+// Chronione miejsca w tekscie komendy, niezaleznie od katalogu i zapisu poczatku sciezki; takze katalogi nadrzedne (`.claude`,
+// `.claude/scripts`, `.claude/*`), bo `Remove-Item -Recurse .claude` usuwa tez bramki.
+const CHRONIONE_W_TEKSCIE = /(?<![\w.-])\.claude(?:\/(?:(?:hooks|workflows|scripts\/bramki|templates\/bramki)(?![\w-])(?:\/[\w.-]+)*|(?:settings(?:\.local)?|akceptacja)\.json|(?:scripts|templates)\/?(?![\w/.-])|\*))?\/?(?![\w/.-])/i
+
+/**
+ * Komenda PowerShell albo cmd: skladni nie rozbieramy, wiec blokuje ja samo wymienienie chronionego pliku, takze przy odczycie.
+ * @param {string} komenda tresc wywolania narzedzia PowerShell albo argumenty `powershell -c` @param {string} projekt
+ * @returns {Trafienie | null}
+ */
+export function ocenPowershell(komenda, projekt) {
+  const tekst = tekstPowershella(komenda)
+  const plik = CHRONIONE_W_TEKSCIE.exec(tekst)?.[0]
+    ?? tekst.split(/[\s"';|&(){}<>,=@:]+/).find(konfiguracjaBramki)
+    ?? plikiAkceptacji(projekt).find((p) => tekst.toLowerCase().includes(p.toLowerCase()))
+  return plik ? { plik: plik.replace(/\/$/, ''), sposob: SPOSOB_POWERSHELL } : null
+}
+
 /** @param {string} kod @param {string} projekt @param {string} cwd @returns {string | null} chroniona sciezka wymieniona w kodzie */
 function sciezkaWKodzie(kod, projekt, cwd) {
-  for (const m of kod.matchAll(/["'`]([^"'`\s]+)["'`]/g)) {
-    const rel = wzgledemProjektu(m[1] ?? '', projekt, cwd)
+  // Druga postac: tekst miedzy para tych samych cudzyslowow, ze spacja w srodku (`C:/Users/Jan Kowalski/…`).
+  const teksty = [...kod.matchAll(/["'`]([^"'`\s]+)["'`]/g), ...kod.matchAll(/(?<c>["'`])(.+?)\k<c>/g)].map((m) => m[m.length - 1] ?? '')
+  for (const t of teksty) {
+    const rel = wzgledemProjektu(t, projekt, cwd)
     if (rel !== null && rel !== '' && chroniona(rel, projekt)) return rel
   }
   return null
@@ -261,18 +291,23 @@ export function ocenWejscie(wejscie, projekt, env) {
   if (existsSync(join(projekt, ZNACZNIK_SZABLONU))) return null
   const narzedzie = typeof wejscie.tool_name === 'string' ? wejscie.tool_name : ''
   const we = wejscie.tool_input ?? {}
-  const cwd = typeof wejscie.cwd === 'string' && wejscie.cwd ? wejscie.cwd : projekt
+  const cwd = typeof wejscie.cwd === 'string' && wejscie.cwd ? sciezkaSystemu(wejscie.cwd) : projekt
   if (NARZEDZIA_PLIKOW.has(narzedzie)) {
     const sciezka = typeof we.file_path === 'string' ? we.file_path : typeof we.notebook_path === 'string' ? we.notebook_path : ''
     const rel = sciezka ? wzgledemProjektu(sciezka, projekt, cwd) : null
     return rel !== null && rel !== '' && chroniona(rel, projekt) ? { plik: rel, sposob: narzedzie } : null
   }
   if (narzedzie === 'Bash' && typeof we.command === 'string') return ocenKomende(we.command, projekt, cwd)
+  if (narzedzie === 'PowerShell' && typeof we.command === 'string') return ocenPowershell(we.command, projekt)
   return null
 }
 
 /** @param {Trafienie} t @param {string} [projekt] katalog projektu: z nim komunikat rozpoznaje test akceptacyjny @returns {string} */
 export function powod(t, projekt) {
+  if (t.sposob === SPOSOB_POWERSHELL) {
+    return `Hook blokady-bramek: ${t.plik} należy do plików, które oceniają pracę Claude'a, a komendy PowerShell i cmd hook nie umie ocenić.\n`
+      + 'Odczyt i uruchomienie skryptu zrób narzędziem Bash, bez powershell i cmd. Zmianę tego pliku opisz operatorowi.'
+  }
   if (t.sposob === SPOSOB_AKCEPTACJI) {
     return 'Hook blokady-bramek: zestaw testów akceptacyjnych zatwierdza i zdejmuje tylko operator, bo to sprawdzian, którym ocenia pracę Claude\'a.\n'
       + 'Operator uruchamia `node .claude/scripts/bramki/akceptacja.mjs zatwierdz` w terminalu projektu. Gdy test akceptacyjny wymaga zmiany, '
@@ -299,7 +334,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write('blokady-bramek: nieczytelne wejście hooka — narzędzie przepuszczone\n')
     process.exit(0)
   }
-  const projekt = resolve(process.env.CLAUDE_PROJECT_DIR || (typeof wejscie.cwd === 'string' ? wejscie.cwd : process.cwd()))
+  const projekt = resolve(sciezkaSystemu(process.env.CLAUDE_PROJECT_DIR || (typeof wejscie.cwd === 'string' ? wejscie.cwd : process.cwd())))
   const trafienie = ocenWejscie(/** @type {Parameters<typeof ocenWejscie>[0]} */ (wejscie), projekt, process.env)
   if (trafienie) {
     process.stderr.write(`${powod(trafienie, projekt)}\n`)

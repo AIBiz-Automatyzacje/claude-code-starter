@@ -86,7 +86,8 @@ test('uzycia w kodzie: process.env, import.meta.env, Deno.env.get w dodanych lin
   })
   git('add', '-A')
   git('commit', '-qm', 'zmiany')
-  const w = JSON.parse(cli(['--smoke', '/dev/null'], repo).stdout)
+  zapisz(repo, { 'docs/pusty-smoke.md': '' })
+  const w = JSON.parse(cli(['--smoke', 'docs/pusty-smoke.md'], repo).stdout)
   assert.deepEqual(w.zmienne, [
     { nazwa: 'KLUCZ_SERWERA', zrodla: ['server/a.ts:1'] },
     { nazwa: 'SEKRET_FUNKCJI', zrodla: ['supabase/functions/f/index.ts:1'] },

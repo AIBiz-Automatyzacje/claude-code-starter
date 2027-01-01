@@ -96,5 +96,5 @@ test('stop_hook_active kończy od razu, bez drugiej blokady w tej turze', () => 
 
 test('settings.patch.json wpina hook do Stop', () => {
   const patch = JSON.parse(readFileSync(join(KORZEN, 'stacks/expo/settings.patch.json'), 'utf8'))
-  assert.deepEqual(patch.hooks.Stop, [{ hooks: [{ type: 'command', command: '$CLAUDE_PROJECT_DIR/.claude/hooks/mobile-anti-pattern-check.sh' }] }])
+  assert.deepEqual(patch.hooks.Stop, [{ hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/mobile-anti-pattern-check.sh"' }] }])
 })

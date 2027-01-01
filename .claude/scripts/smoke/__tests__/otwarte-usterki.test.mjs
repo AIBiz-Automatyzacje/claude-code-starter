@@ -77,6 +77,7 @@ test('nieczytelny klucz i niedostępny katalog: `usterkiBlad`, a raport otwartyc
     assert.equal(cli.status, 0)
     assert.equal(JSON.parse(cli.stdout).usterki.klucz, klucz)
     assert.match(JSON.parse(cli.stdout).usterkiBlad, /nie odczytałem klucza usterek — .*a-ucięty\.json/)
+    if (process.platform === 'win32') return // chmod nie odbiera tam dostępu do katalogu
     chmodSync(telemetria, 0o000)
     try {
       const w = otwarte(repo, { telemetria })

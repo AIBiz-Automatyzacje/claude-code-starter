@@ -26,6 +26,11 @@ test('pliki kodu i wyszukiwanie w kodzie sie licza, dokumenty, testy i git nie',
   }
   assert.equal(czyta('Read', { file_path: '/repo/src/a.ts' }), true)
   assert.equal(czyta('Read', { file_path: '/repo/docs/plans/x-badania/mapa-kodu.md' }), false)
+  assert.equal(czyta('Bash', { command: 'rg x "C:\\repo\\src"' }), true)
+  assert.equal(czyta('Bash', { command: 'rg x "C:\\repo\\docs"' }), false)
+  assert.equal(czyta('Read', { file_path: 'C:\\repo\\src\\a.ts' }), true)
+  assert.equal(czyta('Read', { file_path: 'C:\\repo\\docs\\plans\\a.ts' }), false)
+  assert.equal(czyta('Grep', { pattern: 'x', path: 'C:\\repo\\.claude\\scripts' }), false)
   assert.equal(czyta('Grep', { pattern: 'x', path: 'src' }), true)
   assert.equal(czyta('Grep', { pattern: 'x', path: 'docs/brainstorms' }), false)
   assert.equal(czyta('Write', { file_path: 'src/a.ts' }), false)

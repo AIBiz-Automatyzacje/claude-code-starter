@@ -100,7 +100,9 @@ kroki do zrobienia przez Ciebie. „Nie dodawaj” zapisuje się w `.claude/proj
 
 ### Windows
 
-Szablon działa w **Git Bash** z pakietu [Git for Windows](https://git-scm.com/downloads/win); Claude Code używa go wtedy jako powłoki.
+Szablon działa w **Git Bash** z pakietu [Git for Windows](https://git-scm.com/downloads/win). Claude Code na Windows domyślnie używa
+PowerShella, także gdy Git Bash jest zainstalowany, więc szablon wyłącza to narzędzie (`CLAUDE_CODE_USE_POWERSHELL_TOOL` w
+`.claude/settings.json`). Nie włączaj go z powrotem: skille i blokady chroniące hasła są napisane dla Basha.
 
 1. Otwórz PowerShell i wklej:
    ```powershell

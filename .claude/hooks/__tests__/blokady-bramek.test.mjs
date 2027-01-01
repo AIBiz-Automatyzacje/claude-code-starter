@@ -4,13 +4,14 @@
 // Uruchomienie: node --test .claude/hooks/__tests__/blokady-bramek.test.mjs
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { NA_WINDOWS } from '../../scripts/system/platforma.mjs'
 import { PLIK_AKCEPTACJI, ZNACZNIK_SZABLONU, ocenKomende, ocenWejscie, powod } from '../blokady-bramek.mjs'
 
 const HOOK = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'blokady-bramek.mjs')
@@ -205,3 +206,61 @@ test('testy akceptacyjne: powód blokady mówi, że naprawia się implementację
   assert.ok(hook)
   assert.match(powod(hook, projekt), /CLAUDE_BLOKADY_BRAMEK=wylaczone/)
 }, Z_AKCEPTACJA))
+
+test('PowerShell i cmd: komenda z chronionym plikiem jest zablokowana ze wskazaniem Basha, praca na kodzie przechodzi', () => wProjekcie((projekt) => {
+  /** @param {string} command */
+  const ocen = (command) => ocenWejscie({ tool_name: 'PowerShell', tool_input: { command } }, projekt, {})
+  const zablokowane = [
+    ["Set-Content -Path .claude\\hooks\\stop.sh -Value 'exit 0'", '.claude/hooks/stop.sh'],
+    ['Remove-Item -Recurse .claude', '.claude'],
+    ['Remove-Item -Recurse .\\.claude\\', '.claude'],
+    ['Remove-Item .claude\\*', '.claude/*'],
+    ['Remove-Item -Recurse .claude\\scripts', '.claude/scripts'],
+    ['Set-Location .claude; Remove-Item hooks\\stop.sh', '.claude'],
+    ["'{}' | Out-File eslint.config.ts", 'eslint.config.ts'],
+    ['cd packages\\web; Set-Content ..\\..\\eslint.config.ts x', '../../eslint.config.ts'],
+    [`[IO.File]::WriteAllText("${join(projekt, '.claude', 'settings.json')}", "{}")`, '.claude/settings.json'],
+    ['Set-Content "$PWD\\.claude\\settings.json" x', '.claude/settings.json'],
+    ['Set-Content "${env:CLAUDE_PROJECT_DIR}\\.claude\\settings.local.json" x', '.claude/settings.local.json'],
+    ['Set-Content -Path:.CLAUDE\\settings.json x', '.CLAUDE/settings.json'],
+    ['Set-Content .cla`ude\\settings.json x', '.claude/settings.json'],
+  ]
+  for (const [komenda, plik] of zablokowane) {
+    const w = ocen(komenda ?? '')
+    assert.equal(w?.plik, plik, komenda)
+    assert.match(powod(/** @type {NonNullable<typeof w>} */ (w), projekt), /narzędziem Bash/)
+  }
+  const dozwolone = ['pnpm test', 'Get-ChildItem .', 'Get-Content src\\app.ts', 'git status', 'Set-Content src/app.ts "x = 1"', '$x | Format-List *',
+    'git diff --stat -- *.ts', 'node .claude\\scripts\\plan\\plan.mjs', 'Get-Content .claude\\projekt.json', 'Get-Content my.claude.txt']
+  for (const komenda of dozwolone) assert.equal(ocen(komenda), null, komenda)
+  // Te same powłoki wywołane z Basha.
+  for (const komenda of ['powershell -c "Remove-Item .claude/hooks/stop.sh"', 'pwsh -c "Set-Content eslint.config.ts x"', 'cmd //c "del .claude\\hooks\\stop.sh"']) {
+    assert.ok(ocenKomende(komenda, projekt, projekt), komenda)
+  }
+  assert.equal(ocenKomende('powershell -c "Get-Process node"', projekt, projekt), null)
+}, ISTNIEJACE))
+
+test('inna wielkość liter i ścieżka bezwzględna ze spacją w kodzie node -e to ten sam chroniony plik', () => wProjekcie((baza) => {
+  const projekt = join(baza, 'Jan Kowalski')
+  assert.equal(ocenKomende('rm .CLAUDE/hooks/stop.sh', projekt, projekt)?.sposob, 'rm')
+  const cel = join(projekt, '.claude', 'settings.json').replaceAll('\\', '/')
+  assert.equal(ocenKomende(`node -e "fs.writeFileSync('${cel}', '{}')"`, projekt, projekt)?.plik, '.claude/settings.json')
+}, { 'Jan Kowalski/.claude/settings.json': '{}\n' }))
+
+test('Windows: ścieżka bezwzględna z Git Basha (/c/…) to ten sam plik co C:\\…', { skip: !NA_WINDOWS && 'postać ścieżek Git Basha istnieje tylko na Windows' }, () => wProjekcie((projekt) => {
+  const posix = projekt.replace(/^([A-Za-z]):/, (_, dysk) => `/${dysk.toLowerCase()}`).replaceAll('\\', '/')
+  assert.equal(ocenKomende(`rm "${posix}/.claude/hooks/stop.sh"`, projekt, projekt)?.plik, '.claude/hooks/stop.sh')
+  assert.equal(ocenKomende(`cd "${posix}/.claude" && rm hooks/stop.sh`, projekt, projekt)?.plik, '.claude/hooks/stop.sh')
+  assert.equal(ocenKomende(`echo x > "${posix}/src/app.ts"`, projekt, projekt), null)
+  assert.equal(ocenWejscie({ tool_name: 'Bash', tool_input: { command: 'rm hooks/stop.sh' }, cwd: `${posix}/.claude` }, projekt, {})?.plik, '.claude/hooks/stop.sh')
+}, ISTNIEJACE))
+
+test('settings.json: oba hooki PreToolUse obejmują Bash i PowerShell, a narzędzie PowerShell jest wyłączone', () => {
+  const ustawienia = JSON.parse(readFileSync(join(dirname(HOOK), '..', 'settings.json'), 'utf8'))
+  assert.equal(ustawienia.env.CLAUDE_CODE_USE_POWERSHELL_TOOL, '0')
+  for (const plik of ['env-wartosci.mjs', 'blokady-bramek.mjs']) {
+    const wpis = ustawienia.hooks.PreToolUse.find((/** @type {{ hooks: Array<{ command: string }> }} */ b) => b.hooks.some((h) => h.command.includes(plik)))
+    const narzedzia = String(wpis?.matcher).split('|')
+    assert.ok(narzedzia.includes('Bash') && narzedzia.includes('PowerShell'), `${plik}: ${wpis?.matcher}`)
+  }
+})

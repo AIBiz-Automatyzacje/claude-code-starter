@@ -294,6 +294,9 @@ function jednoZdarzenie(wynik) {
   return JSON.parse(linie[0])
 }
 
+// Atrapa gh to skrypt z shebangiem: na Windows ruszylby prawdziwy gh operatora, z prawdziwym repo.
+const BEZ_ATRAPY = process.platform === 'win32' && 'atrapa gh to skrypt z shebangiem'
+
 describe('CLI', () => {
   test('zle argumenty → jedna linia JSON blad-argumentow, kod 2', () => {
     const liczba = spawnSync(process.execPath, [CLI, '--limit-min', 'zero'], { encoding: 'utf8' })
@@ -307,7 +310,7 @@ describe('CLI', () => {
     assert.equal(jednoZdarzenie(dlugo).powod, '--limit-min: najwyzej 25 na wywolanie (Monitor zyje 30 min), jest 40')
   })
 
-  test('nagrane odpowiedzi vibersi (status success) → dokladnie jedna linia „gotowa”', () => {
+  test('nagrane odpowiedzi vibersi (status success) → dokladnie jedna linia „gotowa”', { skip: BEZ_ATRAPY }, () => {
     const statusy = VIBERSI.statusy.filter((/** @type {any} */ s) => s.sha === CZUBEK_2 && s.state === 'success')
     const wynik = uruchomZAtrapa({ statusy, komentarze: [], dataCommita: VIBERSI.commity[CZUBEK_2], recenzje: VIBERSI.recenzje }, ['--pr', '1', '--co-s', '0.01'])
     assert.equal(wynik.status, 0, String(wynik.stderr))
@@ -318,7 +321,7 @@ describe('CLI', () => {
     assert.equal(zdarzenie.pr, 1)
   })
 
-  test('--popros: po terminie z komunikatu jedna prosba przez gh i stan czeka-na-limit; bez flagi nic nie idzie na GitHuba', () => {
+  test('--popros: po terminie z komunikatu jedna prosba przez gh i stan czeka-na-limit; bez flagi nic nie idzie na GitHuba', { skip: BEZ_ATRAPY }, () => {
     const godzineTemu = new Date(Date.now() - 60 * 60_000).toISOString()
     const checkRuns = [{ name: 'CodeRabbit', status: 'completed', conclusion: 'neutral', started_at: godzineTemu, completed_at: godzineTemu, output: { title: 'Review rate limited' } }]
     const komentarze = [{ login: 'coderabbitai[bot]', created_at: godzineTemu, updated_at: godzineTemu, body: '## Review limit reached\n> **Or wait 15 minutes for your next included review.**' }]
@@ -330,7 +333,7 @@ describe('CLI', () => {
     assert.deepEqual([jednoZdarzenie(bez).stan, jednoZdarzenie(bez).czekajMin, bez.post], ['limit-recenzji', 0, ''])
   })
 
-  test('brak statusu i znacznik „skip review” w podsumowaniu → jedna linia „pominieta” (sciezka komentarzy przez gh)', () => {
+  test('brak statusu i znacznik „skip review” w podsumowaniu → jedna linia „pominieta” (sciezka komentarzy przez gh)', { skip: BEZ_ATRAPY }, () => {
     const pominiecie = OFERTY.komentarze.find((/** @type {any} */ k) => k.znacznik === 'skip review')
     const komentarze = [{ login: pominiecie.login, updated_at: pominiecie.updated_at, body: pominiecie.body }]
     const wynik = uruchomZAtrapa({ statusy: [], komentarze, dataCommita: przesun(pominiecie.updated_at, -1) },
@@ -374,7 +377,7 @@ describe('vibersi PR #14 — check-run CodeRabbit zamiast statusu commita', () =
     assert.equal(os.odpytania.komentarze, 0, 'pending z check-runu = bot pracuje, znacznikow nie czytamy')
   })
 
-  test('CLI: bez statusu commita, z check-runem success → jedna linia „gotowa” (zapytanie check-runs przez gh)', () => {
+  test('CLI: bez statusu commita, z check-runem success → jedna linia „gotowa” (zapytanie check-runs przez gh)', { skip: BEZ_ATRAPY }, () => {
     const recenzje = VIBERSI_PR14.recenzje.map((/** @type {any} */ r) => ({ ...r, commit_id: r.commit_id === VIBERSI_PR14.czubek ? CZUBEK_2 : r.commit_id }))
     const wynik = uruchomZAtrapa({ statusy: [], checkRuns: VIBERSI_PR14.checkRuns, komentarze: [], dataCommita: VIBERSI_PR14.commity[VIBERSI_PR14.czubek], recenzje }, ['--pr', '1', '--co-s', '0.01', '--limit-min', '0.05'])
     assert.equal(wynik.status, 0, String(wynik.stderr))

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Hook PreToolUse (Bash): blokuje komende, ktora wypisalaby wartosci z plikow .env* do transkryptu (P20 A10). Sesje vibersi
+// Hook PreToolUse (Bash, PowerShell): blokuje komende, ktora wypisalaby wartosci z plikow .env* do transkryptu (P20 A10). Sesje vibersi
 // wypisaly tak hasla bazy i konta testowego (etap 2, `grep -n "E2E_" .env.e2e`) i adres konta testowego (etap 3,
 // `grep '^E2E_TEST_EMAIL=' .env.e2e | cut -d= -f2`). Wartosc w transkrypcie zostaje w nim na zawsze, a agenci workflowu
 // czytaja .env* tymi samymi komendami co sesja.
@@ -12,6 +12,9 @@
 // zmiennych srodowiska) oraz xtrace (`set -x`, `bash -x`: powloka wypisuje rozwiniete komendy z wartosciami zmiennych).
 // Dozwolone jak przy plikach: wynik do zmiennej (`U=$(coolify … --show-sensitive | jq -r .url)`), filtr bez wartosci
 // w potoku (`| jq -r 'keys[]'`, `| cut -d= -f1`), przekierowanie do pliku.
+// PowerShell: skladni nie rozbieramy, wiec komenda, ktora wymienia plik .env* albo wypisuje wszystkie zmienne, jest zablokowana ze
+// wskazaniem narzedzia Bash. To samo dotyczy `powershell -c` i `cmd /c` wywolanych z Basha. Samo narzedzie PowerShell szablon
+// wylacza w settings.json; hook jest na wypadek, gdy ktos je wlaczy.
 // Kod wyjscia 2 = blokada z powodem na stderr (Claude Code przekazuje go modelowi); nieczytelne wejscie = przepuszczenie.
 
 import { readFileSync, realpathSync } from 'node:fs'
@@ -19,7 +22,8 @@ import { fileURLToPath } from 'node:url'
 
 const KOD_BLOKADY = 2
 // Plik .env* z wartosciami (takze glob `.env*`); wzorce bez wartosci przechodza.
-const PLIK_ENV = /(?:^|\/)\.env[\w.*?~-]*$/
+// Bez wielkosci liter: dysk Maca i Windows ich nie rozroznia (`cat .ENV`).
+const PLIK_ENV = /(?:^|\/)\.env[\w.*?~-]*$/i
 const WZORZEC = /\.(?:example|sample|template|dist)$/i
 // Komendy, ktore wypisuja tresc czytanego pliku (calosc albo wybrane linie).
 const CZYTAJACE = new Set(['cat', 'bat', 'less', 'more', 'head', 'tail', 'tac', 'nl', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed',
@@ -30,7 +34,7 @@ const WYPISUJACE = new Set(['echo', 'printf', 'print', 'cat', 'tee', 'logger'])
 const GREP = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag'])
 const OPERATORY = new Set(['|', '||', '&&', ';', '&', '\n', '(', ')'])
 
-/** @typedef {'env-plik' | 'show-sensitive' | 'zmienne' | 'xtrace'} Rodzaj */
+/** @typedef {'env-plik' | 'show-sensitive' | 'zmienne' | 'xtrace' | 'powershell'} Rodzaj */
 /** @typedef {{ blokada: false } | { blokada: true, plik: string, komenda: string, rodzaj: Rodzaj }} Ocena */
 /** @typedef {{ nazwa: string, argumenty: string[], surowe: string[], plikiWe: string[], doPliku: boolean, stderrDoPliku: boolean, tee: boolean }} Komenda */
 
@@ -44,8 +48,8 @@ const OPAKOWANIA = new Map([['then', ''], ['do', ''], ['else', ''], ['elif', '']
 const OPCJE_Z_ARGUMENTEM = { grep: 'efmABCdD', egrep: 'efmABCdD', fgrep: 'efmABCdD', rg: 'efmABCtgM', ag: 'fmABCG', sed: 'efl',
   awk: 'Ffv', gawk: 'Ffv', cut: 'dfcb', head: 'nc', tail: 'nc' }
 
-/** @param {string} t @returns {boolean} */
-const czyPlikEnv = (t) => PLIK_ENV.test(t) && !WZORZEC.test(t)
+/** @param {string} t takze sciezka Windows (`C:\\app\\.env`) @returns {boolean} */
+const czyPlikEnv = (t) => PLIK_ENV.test(t.replaceAll('\\', '/')) && !WZORZEC.test(t)
 
 /** @param {string} komenda @returns {string} komenda bez tresci heredoc (cialo to dane programu, nie komendy powloki) */
 export function bezHeredoc(komenda) {
@@ -407,6 +411,10 @@ export function ocenKomende(komenda, wypisuje = true) {
         : ['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(k.nazwa) && zC !== -1 ? (k.argumenty[zC + 1] ?? '') : komendaZdalna(k)
       const wnetrze = kod ? ocenKomende(kod, wypisuje) : null
       if (wnetrze?.blokada) return wnetrze
+      if (wypisuje && POWLOKA_WINDOWS.test(k.nazwa)) {
+        const wWindows = ocenPowershell(k.argumenty.join(' '))
+        if (wWindows.blokada) return wWindows
+      }
       const tekst = [k.nazwa, ...k.argumenty].join(' ')
       if (wlaczaXtrace(k)) return { blokada: true, plik: k.nazwa, komenda: tekst, rodzaj: 'xtrace' }
       if (!wypisuje) continue
@@ -419,6 +427,28 @@ export function ocenKomende(komenda, wypisuje = true) {
     }
   }
   return { blokada: false }
+}
+
+// Powloki Windows wywolane z Basha: ich skladni nie rozbieramy, komende ocenia `ocenPowershell`.
+export const POWLOKA_WINDOWS = /^(?:powershell|pwsh|cmd)(?:\.exe)?$/i
+
+/** @param {string} komenda @returns {string} komenda PowerShell albo cmd z `/` w sciezkach i bez znaku ucieczki PowerShella */
+export const tekstPowershella = (komenda) => komenda.replaceAll('`', '').replaceAll('\\', '/')
+
+/**
+ * Komenda PowerShell albo cmd: skladni nie rozbieramy, wiec blokuje ja samo wymienienie pliku .env* albo zmiennej srodowiska spoza
+ * listy jawnych (przypisanie `$env:CI = "1"` przechodzi). Falszywa blokada kosztuje jedno powtorzenie narzedziem Bash.
+ * @param {string} komenda tresc wywolania narzedzia PowerShell albo argumenty `powershell -c` @returns {Ocena}
+ */
+export function ocenPowershell(komenda) {
+  const tekst = tekstPowershella(komenda)
+  const plik = tekst.split(/[\s"';|&(){}<>,=@:]+/).find(czyPlikEnv)
+  const zmienna = [...tekst.matchAll(/(?<![\w/.-])env:\/?([\w*?]*)(?:\}?\s*=(?!=))?/gi)].find((m) => !m[0].endsWith('=') && !ZMIENNE_JAWNE.has((m[1] ?? '').toUpperCase()))?.[0]
+  const wszystkie = /GetEnvironmentVariables?\b|(?:^|\s)\/{1,2}c\s+"?set(?=["\s]|$)|--show-sensitive\b/i.exec(tekst)?.[0].trim()
+  const cel = plik ?? zmienna ?? wszystkie
+  if (cel) return { blokada: true, plik: cel, komenda: komenda.slice(0, 80), rodzaj: 'powershell' }
+  // Komendy wspolne z Bashem (`printenv`, `bash -c "env"`).
+  return ocenKomende(komenda)
 }
 
 /** @param {Ocena & { blokada: true }} ocena @returns {string} powod blokady z bezpieczna alternatywa */
@@ -436,6 +466,10 @@ export function powodOceny(ocena) {
     return 'Hook env-wartosci: xtrace (set -x, bash -x) wypisuje rozwinięte komendy z wartościami zmiennych, także wczytanych z .env*.\n'
       + 'Diagnostyka bez xtrace: echo z nazwą kroku i kodem wyjścia ($?), wartości zmiennych tylko jako obecność ([ -n "$KLUCZ" ]).'
   }
+  if (ocena.rodzaj === 'powershell') {
+    return `Hook env-wartosci: komenda PowerShell albo cmd używa ${ocena.plik}, a hook nie umie ocenić, czy nie wypisze sekretów do transkryptu.\n`
+      + 'Zrób to narzędziem Bash, bez powershell i cmd: tam nazwy kluczy, obecność i wartość do zmiennej przechodzą.'
+  }
   return powodBlokady(ocena.plik)
 }
 
@@ -448,14 +482,16 @@ export function powodBlokady(plik) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let komenda = ''
+  let powershell = false
   try {
     const wejscie = JSON.parse(readFileSync(0, 'utf8'))
     komenda = typeof wejscie?.tool_input?.command === 'string' ? wejscie.tool_input.command : ''
+    powershell = wejscie?.tool_name === 'PowerShell'
   } catch {
     process.stderr.write('env-wartosci: nieczytelne wejście hooka — komenda przepuszczona\n')
     process.exit(0)
   }
-  const ocena = ocenKomende(komenda)
+  const ocena = powershell ? ocenPowershell(komenda) : ocenKomende(komenda)
   if (ocena.blokada) {
     process.stderr.write(`${powodOceny(ocena)}\n`)
     process.exit(KOD_BLOKADY)

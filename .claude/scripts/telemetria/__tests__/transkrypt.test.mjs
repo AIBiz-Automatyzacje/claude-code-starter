@@ -116,6 +116,15 @@ test('kontekst startowy z zalacznikow przed pierwsza odpowiedzia', () => {
   assert.equal(k.instrukcje?.['/Users/u/p/CLAUDE.md'], 100)
 })
 
+test('kontekst startowy: ścieżki Windows (\\) liczą się jak ścieżki z /', () => {
+  const plik = (/** @type {string} */ path, /** @type {number} */ zn) => ({ path, type: 'Project', content: 'x'.repeat(zn) })
+  const k = analizujTranskrypt([zalacznik({
+    type: 'instructions',
+    files: [plik('C:\\Users\\u\\p\\CLAUDE.md', 100), plik('C:\\Users\\u\\p\\.claude\\rules\\coding-rules.md', 20), plik('C:\\Users\\u\\p\\.claude\\rules\\learned-patterns.md', 30)],
+  }), ...TRANSKRYPT.slice(-1)]).kontekst
+  assert.deepEqual([k.claude_md_zn, k.rules_zn, k.learned_zn], [100, 20, 30])
+})
+
 test('prompt delegacji: dlugosc w znakach z pierwszej wiadomosci user', () => {
   const t = analizujTranskrypt(TRANSKRYPT)
   assert.equal(t.prompt_zn, PROMPT.length)

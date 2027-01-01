@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url'
 
 import { PROFIL } from '../scripts/stack/profil.mjs'
 import { ustawieniaProjektu } from '../scripts/stack/ustawienia-projektu.mjs'
+import { KOD_BRAKU_PROGRAMU, polecenie, sciezkaSystemu } from '../scripts/system/platforma.mjs'
 
 const KOD_BLOKADY = 2
 export const KLUCZ_TRYBU = 'testyNaKoniec'
@@ -88,14 +89,17 @@ export function trybProjektu(projekt) {
 function uruchomTesty(projekt, pliki) {
   const [narzedzie = '', ...argumenty] = PROFIL.testy.powiazane.split(/\s+/).filter(Boolean)
   const start = Date.now()
-  const w = spawnSync(join(projekt, 'node_modules', '.bin', narzedzie), [...argumenty, '--passWithNoTests', ...pliki], {
-    cwd: projekt, encoding: 'utf8', timeout: LIMIT_MS, shell: process.platform === 'win32',
+  // `polecenie`, nie `shell: true`: powloka sklejala sciezke bez cudzyslowow i `C:\Users\Jan Kowalski\…` dawalo falszywie czerwone testy.
+  const w = spawnSync(...polecenie(join(projekt, 'node_modules', '.bin', narzedzie), [...argumenty, '--passWithNoTests', ...pliki]), {
+    cwd: projekt, encoding: 'utf8', timeout: LIMIT_MS, windowsHide: true,
     env: { ...process.env, CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
   })
   const sekundy = Math.round((Date.now() - start) / 1000)
   const ogon = `${w.stdout ?? ''}${w.stderr ?? ''}`.split('\n').filter((l) => l.trim()).slice(-OGON_WYJSCIA).join('\n')
   if (w.error && /** @type {NodeJS.ErrnoException} */ (w.error).code === 'ETIMEDOUT') return { wynik: 'za-dlugo', ogon, sekundy }
   if (w.error || w.status === null) return { wynik: 'blad', ogon: w.error ? w.error.message : ogon, sekundy }
+  // Brak programu (na Windows zawsze, gdzie indziej w shimie `.bin`) to kod powloki, nie w.error: awaria narzedzia nie jest czerwonym testem.
+  if (w.status === KOD_BRAKU_PROGRAMU) return { wynik: 'blad', ogon, sekundy }
   return { wynik: w.status === 0 ? 'pass' : 'fail', ogon, sekundy }
 }
 
@@ -125,7 +129,7 @@ export function ocenStop(wejscie, projekt) {
   if (tryb === 'wylaczone' || autopilotWToku(projekt)) return nic
   const narzedzie = PROFIL.testy.powiazane.split(/\s+/)[0] ?? ''
   const bin = join(projekt, 'node_modules', '.bin', narzedzie)
-  if (!narzedzie || !(existsSync(bin) || existsSync(`${bin}.cmd`))) return nic
+  if (!narzedzie || !existsSync(bin)) return nic
   const pliki = zmienionePliki(projekt)
   if (!pliki.length) return nic
 
@@ -210,7 +214,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   } catch {
     process.exit(0)
   }
-  const projekt = resolve(process.env.CLAUDE_PROJECT_DIR || (typeof wejscie.cwd === 'string' ? wejscie.cwd : process.cwd()))
+  const projekt = resolve(sciezkaSystemu(process.env.CLAUDE_PROJECT_DIR || (typeof wejscie.cwd === 'string' ? wejscie.cwd : process.cwd())))
   try {
     if (!statSync(projekt).isDirectory()) process.exit(0)
     const w = ocenStop(wejscie, projekt)

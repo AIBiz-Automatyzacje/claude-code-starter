@@ -116,7 +116,7 @@ test('projekt = katalog repo nad cwd agenta (podkatalog zadania, takze juz usuni
     try {
       const sesja = join(projekty, '-Users-u-Kodowanie-projekt', 'sesja-1', 'subagents', 'workflows', 'wf_aaa-111')
       for (const n of readdirSync(sesja).filter((x) => x.startsWith('agent-') && x.endsWith('.jsonl'))) {
-        writeFileSync(join(sesja, n), readFileSync(join(sesja, n), 'utf8').replaceAll(CWD_PROJEKTU, join(repo, 'docs/active/zadanie-x')))
+        writeFileSync(join(sesja, n), readFileSync(join(sesja, n), 'utf8').replaceAll(CWD_PROJEKTU, JSON.stringify(join(repo, 'docs/active/zadanie-x')).slice(1, -1)))
       }
       zbierzWszystko({ projekty, plik, bledy, terazMs: TERAZ, szybko: false, sesjeWToku: new Set(), pominSesje: new Set() })
       const r = odczytajRekordy(plik).ostatnie
