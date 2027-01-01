@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { bezCr, zUkosnikami } from '../system/platforma.mjs'
 import { pozycjaBajtuSterujacego } from '../wiedza/walidacja.mjs'
 
-import { kontraktBota, ostrzezeniaSynca, ostrzezenieKoduWDocs, plikiDocs } from '../pr/kontrakt-bota.mjs'
+import { kontraktBota, ostrzezeniaSynca, ostrzezenieKoduWDocs, ostrzezenieWytycznychZDocs, plikiDocs } from '../pr/kontrakt-bota.mjs'
 import { PLIK_USTAWIEN, trybRecenzji } from '../pr/tryb-recenzji.mjs'
 
 /** @typedef {{ element: string, stan: 'OK' | 'UWAGA' | 'nie dotyczy', szczegol: string, instalacja: string }} Wiersz */
@@ -178,7 +178,7 @@ export function konfiguracjaCodeRabbit(projekt) {
   }
   if (!existsSync(plik)) return { element, stan: 'UWAGA', szczegol: 'brak .coderabbit.yaml — bot recenzji PR jest opcjonalny: z botem /coderabbit-setup, bez bota /dev-pr --bez-bota', instalacja: '/coderabbit-setup' }
   if (readFileSync(plik, 'utf8').includes(STARA_WIEDZA) && !existsSync(join(projekt, STARA_WIEDZA))) {
-    return { element, stan: 'UWAGA', szczegol: `.coderabbit.yaml wskazuje usuniety ${STARA_WIEDZA}`, instalacja: 'zamien na docs/learned-patterns.md' }
+    return { element, stan: 'UWAGA', szczegol: `.coderabbit.yaml wskazuje usuniety ${STARA_WIEDZA}`, instalacja: 'zamien na wpis - files: "docs/learned-patterns.md" z polem applyTo: "**/*"' }
   }
   const { odstepstwa } = kontraktBota(projekt)
   if (odstepstwa.length) return { element, stan: 'UWAGA', szczegol: `niezgodny z kontraktem /dev-pr: ${odstepstwa.join('; ')}`, instalacja: '/coderabbit-setup (nadpisanie po potwierdzeniu)' }
@@ -188,6 +188,8 @@ export function konfiguracjaCodeRabbit(projekt) {
   if (synca.length) return { element, stan: 'UWAGA', szczegol: synca.join('; '), instalacja: 'dopisz "chore(szablon)" do ignore_title_keywords albo /coderabbit-setup' }
   const kod = ostrzezenieKoduWDocs(readFileSync(plik, 'utf8'), plikiDocs(projekt))
   if (kod.length) return { element, stan: 'UWAGA', szczegol: kod.join('; '), instalacja: 'zamien wiersz "!docs/**" w .coderabbit.yaml albo /coderabbit-setup' }
+  const wytyczne = ostrzezenieWytycznychZDocs(readFileSync(plik, 'utf8'), (p) => existsSync(join(projekt, p)))
+  if (wytyczne.length) return { element, stan: 'UWAGA', szczegol: wytyczne.join('; '), instalacja: 'popraw filePatterns w .coderabbit.yaml albo /coderabbit-setup' }
   return { element, stan: 'OK', szczegol: '.coderabbit.yaml zgodny z kontraktem /dev-pr', instalacja: '—' }
 }
 

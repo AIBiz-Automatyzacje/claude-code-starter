@@ -177,10 +177,41 @@ test('tone_instructions wylacza uklad Arrange-Act-Assert, docstringi i DRY w tes
   assert.doesNotMatch(testy.instructions, /Arrange-Act-Assert/)
 })
 
-test('template spelnia kontrakt pipeline\'u /dev-pr (CLAUDE.md poza recenzja, docstringi wylaczone)', async () => {
+test('template spelnia kontrakt pipeline\'u /dev-pr (CLAUDE.md poza recenzja)', async () => {
   const { odstepstwaKontraktu } = await import('../../../scripts/pr/kontrakt-bota.mjs')
   assert.deepEqual(odstepstwaKontraktu(BAZA, { galaz: 'main' }), [])
-  assert.deepEqual(parse(BAZA.replaceAll('{{CODING_RULES}}', 'a').replaceAll('{{STACK_RULES}}', 'b')).reviews.pre_merge_checks.docstrings, { mode: 'off' })
+})
+
+// CodeRabbit wycofal ustawienia docstrings 11.11.2026 (changelog: ignorowane, mozna usunac), a kontrakt nadal ich wymagal.
+test('wycofane ustawienia docstrings: nie ma ich w bazie, a config bez nich i config z nimi spelnia kontrakt', async () => {
+  const { odstepstwaKontraktu } = await import('../../../scripts/pr/kontrakt-bota.mjs')
+  assert.doesNotMatch(BAZA, /^\s*docstrings:/m)
+  assert.deepEqual(odstepstwaKontraktu(`${BAZA}\ncode_generation:\n  docstrings:\n    language: pl-PL\n`, { galaz: 'main' }), [])
+})
+
+test('wytyczne z docs/: baza podaje je z applyTo, a kontrakt czyta obie postaci wpisu i sprawdza istnienie plikow', async () => {
+  const { odstepstwaKontraktu, ostrzezenieWytycznychZDocs, wytyczneBota } = await import('../../../scripts/pr/kontrakt-bota.mjs')
+  const SPIS = 'docs/learned-patterns.md'
+  const tak = () => true
+  assert.deepEqual(zbuduj([]).knowledge_base.code_guidelines.filePatterns.at(-1), { files: SPIS, applyTo: '**/*' })
+  for (const w of zbuduj([...blokiStackow().values()]).knowledge_base.code_guidelines.filePatterns) assert.ok(typeof w !== 'string' || !w.startsWith('docs/'), String(w))
+  assert.deepEqual(wytyczneBota(BAZA).at(-1), { pliki: [SPIS], obiekt: true })
+  assert.deepEqual(ostrzezenieWytycznychZDocs(BAZA, tak), [])
+  // Wpis-obiekt liczy sie jak kazdy inny: martwa sciezka to odstepstwo, a zywa nie moze nim byc (stary parser bral „files: ...” za nazwe pliku).
+  assert.match(odstepstwaKontraktu(BAZA, { istnieje: (p) => p !== SPIS }).join(), /nieistniejace pliki: docs\/learned-patterns\.md$/)
+
+  const z = (/** @type {string} */ wpisy) => `  code_guidelines:\n    filePatterns:${wpisy}\n  learnings:\n    scope: auto\n`
+  /** @type {Array<[string, ReturnType<typeof wytyczneBota>]>} */
+  const postacie = [
+    ['\n      - applyTo: "src/**/*.{ts,tsx}, lib/**"\n        files: "docs/a.md, docs/b.md" # komentarz', [{ pliki: ['docs/a.md', 'docs/b.md'], obiekt: true }]],
+    ["\n      - { files: 'docs/a.md', applyTo: '**/*' }\n      - CLAUDE.md # komentarz", [{ pliki: ['docs/a.md'], obiekt: true }, { pliki: ['CLAUDE.md'], obiekt: false }]],
+    ['\n    - "docs/a.md"', [{ pliki: ['docs/a.md'], obiekt: false }]],
+    [' ["CLAUDE.md", docs/a.md]', [{ pliki: ['CLAUDE.md'], obiekt: false }, { pliki: ['docs/a.md'], obiekt: false }]],
+  ]
+  for (const [wpisy, oczekiwane] of postacie) assert.deepEqual(wytyczneBota(z(wpisy)), oczekiwane, wpisy)
+  assert.match(ostrzezenieWytycznychZDocs(z('\n      - "docs/a.md"'), tak).join(), /docs\/a\.md samym tekstem/)
+  assert.match(ostrzezenieWytycznychZDocs(z('\n      - CLAUDE.md'), tak).join(), /nie ma docs\/learned-patterns\.md/)
+  assert.deepEqual(ostrzezenieWytycznychZDocs(z('\n      - CLAUDE.md'), () => false), [], 'projekt bez spisu')
 })
 
 // aa-exam PR #52 i dashboard PR #127: PR synca szablonu (sama maszyneria) czekal na recenzje bota. Slowo w tytule PR-a

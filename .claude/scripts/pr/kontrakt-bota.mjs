@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
+import { PLIK_INDEKSU } from '../wiedza/indeks.mjs'
 import { filtrySciezek } from './rozmiar.mjs'
 
 export const WYMAGANE_WYKLUCZENIA = ['!.claude/**', '!docs/**/*.md', '!**/CLAUDE.md']
@@ -63,6 +64,33 @@ function lista(tresc, klucz) {
   return wynik
 }
 
+/**
+ * Wpisy `filePatterns`: sam tekst albo obiekt `{ files, applyTo }` (w bloku albo w klamrach). `files` moze miec kilka sciezek po przecinku.
+ * @param {string} tresc
+ * @returns {Array<{ pliki: string[], obiekt: boolean }>}
+ */
+export function wytyczneBota(tresc) {
+  const linie = tresc.split('\n')
+  const start = linie.findIndex((l) => /^\s*filePatterns:\s*(#.*)?$/.test(l))
+  if (start === -1) return (lista(tresc, 'filePatterns') ?? []).map((p) => ({ pliki: [p], obiekt: false }))
+  /** @type {string[]} */
+  const wpisy = []
+  const wciecieKlucza = linie[start].search(/\S/)
+  for (const l of linie.slice(start + 1)) {
+    if (!l.trim() || l.trim().startsWith('#')) continue
+    const m = /^\s*-\s+(.*)$/.exec(l)
+    if (m) wpisy.push(m[1])
+    // Dalsze pole obiektu stoi glebiej niz klucz listy; inaczej to juz nastepny klucz configu.
+    else if (wpisy.length && l.search(/\S/) > wciecieKlucza) wpisy[wpisy.length - 1] += `\n${l.trim()}`
+    else break
+  }
+  return wpisy.map((w) => {
+    const files = /(?:^|[{,\n])\s*files:\s*("[^"]*"|'[^']*'|[^,}\n#]+)/.exec(w)
+    if (files) return { pliki: bezCudzyslowu(files[1]).split(',').map((p) => p.trim()).filter(Boolean), obiekt: true }
+    return { pliki: [bezCudzyslowu(w.replace(/\s#.*$/, ''))], obiekt: false }
+  })
+}
+
 /** @param {string} tresc @param {string} sekcja @param {string} klucz */
 function wSekcji(tresc, sekcja, klucz) {
   const start = tresc.split('\n').findIndex((l) => new RegExp(`^\\s*${sekcja}:\\s*(#.*)?$`).test(l))
@@ -87,13 +115,12 @@ export function odstepstwaKontraktu(tresc, { galaz = null, istnieje = () => true
   if (wartosc(tresc, 'language') !== 'pl-PL') wynik.push('language nie jest pl-PL')
   const galezie = lista(tresc, 'base_branches')
   if (galaz && galezie && !galezie.includes(galaz)) wynik.push(`base_branches nie obejmuje galezi docelowej ${galaz}`)
-  const wytyczne = lista(tresc, 'filePatterns')
-  if (!wytyczne?.length) wynik.push('knowledge_base.code_guidelines.filePatterns puste: bot nie zna regul projektu')
+  const wytyczne = wytyczneBota(tresc).flatMap((w) => w.pliki)
+  if (!wytyczne.length) wynik.push('knowledge_base.code_guidelines.filePatterns puste: bot nie zna regul projektu')
   else {
     const martwe = wytyczne.filter((p) => !p.includes('*') && !istnieje(p))
     if (martwe.length) wynik.push(`filePatterns wskazuje nieistniejace pliki: ${martwe.join(', ')}`)
   }
-  if (wSekcji(tresc, 'docstrings', 'mode') !== 'off') wynik.push('pre_merge_checks.docstrings.mode nie jest off: check wraca w kazdej recenzji')
   return wynik
 }
 
@@ -132,6 +159,22 @@ export function ostrzezenieKoduWDocs(tresc, plikiDocs) {
   return [`path_filters ma "${CALE_DOCS}", wiec bot nie recenzuje kodu w docs/ (plikow: ${kod.length}, np. ${kod[0]}): zamien ten wiersz na wykluczenia dokumentow z .claude/skills/coderabbit-setup/templates/coderabbit-base.yaml`]
 }
 
+/**
+ * Wytyczne z docs/, ktorych bot nie stosuje do kodu. Plik wpisany samym tekstem obowiazuje tylko w swoim katalogu, wiec spis regul z docs/
+ * nie dotyczyl zadnego pliku kodu (dashboard, 1.01.2027); dziala dopiero wpis { files, applyTo }. Ostrzezenie, nie odstepstwo, jak przy synchronizacji.
+ * @param {string} tresc
+ * @param {(plik: string) => boolean} istnieje
+ * @returns {string[]}
+ */
+export function ostrzezenieWytycznychZDocs(tresc, istnieje) {
+  const wpisy = wytyczneBota(tresc)
+  const wzor = (/** @type {string} */ p) => `- files: "${p}" i pod nim applyTo: "**/*"`
+  const tekstem = wpisy.filter((w) => !w.obiekt).flatMap((w) => w.pliki).filter((p) => p.startsWith('docs/'))
+  if (tekstem.length) return [`filePatterns podaje ${tekstem.join(', ')} samym tekstem, wiec bot nie stosuje tych regul do kodu: zamien na ${wzor(tekstem[0])}`]
+  if (wpisy.some((w) => w.pliki.includes(PLIK_INDEKSU)) || !istnieje(PLIK_INDEKSU)) return []
+  return [`filePatterns nie ma ${PLIK_INDEKSU}, wiec bot nie zna spisu regul projektu: dopisz ${wzor(PLIK_INDEKSU)}`]
+}
+
 /** @param {string} projekt @param {string} [czubek] @returns {string[]} sledzone pliki z docs/ (puste poza repozytorium) */
 export function plikiDocs(projekt, czubek) {
   const wyjscie = czubek ? git(projekt, ['ls-tree', '-r', '-z', '--name-only', czubek, '--', 'docs']) : git(projekt, ['ls-files', '-z', '--', 'docs'])
@@ -154,7 +197,12 @@ export function kontraktBota(projekt, { czubek, galaz } = {}) {
   const tresc = czytaj(PLIK)
   const ostrzezenia = ostrzezeniaBazy(czytaj('CLAUDE.md') ?? '', galaz ?? null)
   if (tresc === null) return { plik: false, odstepstwa: [`brak ${PLIK}`], ostrzezenia }
-  return { plik: true, odstepstwa: odstepstwaKontraktu(tresc, { galaz: galaz ?? null, istnieje: (p) => czytaj(p) !== null }), ostrzezenia: [...ostrzezenia, ...ostrzezeniaSynca(tresc), ...ostrzezenieKoduWDocs(tresc, plikiDocs(projekt, czubek))] }
+  const istnieje = (/** @type {string} */ p) => czytaj(p) !== null
+  return {
+    plik: true,
+    odstepstwa: odstepstwaKontraktu(tresc, { galaz: galaz ?? null, istnieje }),
+    ostrzezenia: [...ostrzezenia, ...ostrzezeniaSynca(tresc), ...ostrzezenieKoduWDocs(tresc, plikiDocs(projekt, czubek)), ...ostrzezenieWytycznychZDocs(tresc, istnieje)],
+  }
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

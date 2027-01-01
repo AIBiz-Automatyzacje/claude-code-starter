@@ -36,11 +36,6 @@ reviews:
       # PR synca szablonu niesie samą maszynerię: bot pominął filtrami 146 ze 147 plików, a PR czekał na recenzję (aa-exam PR #52).
       - "chore(szablon)"
 
-  # Check nie zgłasza defektu, a wraca w każdej recenzji i zajmuje decyzję operatora (aa-exam PR #51).
-  pre_merge_checks:
-    docstrings:
-      mode: "off"
-
   # Filtry wspólne. STACK: dołącz dodatkowe wykluczenia z reference/stack-blocks.md.
   path_filters:
     - "!node_modules/**"
@@ -145,13 +140,12 @@ knowledge_base:
       - "{{CODING_RULES}}"
       - "{{STACK_RULES}}"
       - "CLAUDE.md"
+      # Plik z docs/ zawsze z `applyTo`: wpisany samym tekstem obowiązuje tylko w docs/, więc bot nie stosuje go do kodu.
+      - files: "docs/learned-patterns.md"
+        applyTo: "**/*"
   learnings:
     scope: auto
   issues:
     scope: auto
   pull_requests:
     scope: auto
-
-code_generation:
-  docstrings:
-    language: pl-PL
