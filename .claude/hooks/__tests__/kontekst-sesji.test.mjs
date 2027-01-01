@@ -144,7 +144,7 @@ test('stan zapisany atomowo: po kilku pomiarach w katalogu jest jeden plik sesji
 test('CLI: JSON z additionalContext dla zdarzenia, a przy błędnym wejściu i braku pliku kod 0 bez wyjścia', (t) => {
   const l = lawka(t, [odpowiedz(510_000)])
   /** @param {string} input */
-  const uruchom = (input) => spawnSync(process.execPath, [HOOK], { encoding: 'utf8', input, env: { ...process.env, TMPDIR: l.katalog } })
+  const uruchom = (input) => spawnSync(process.execPath, [HOOK], { encoding: 'utf8', input, env: { ...process.env, TMPDIR: l.katalog, TEMP: l.katalog, TMP: l.katalog } })
   const wejscie = { session_id: SESJA, transcript_path: l.transkrypt, cwd: l.katalog, hook_event_name: 'UserPromptSubmit', prompt: 'dalej' }
   const w = uruchom(JSON.stringify(wejscie))
   assert.equal(w.status, 0, w.stderr)

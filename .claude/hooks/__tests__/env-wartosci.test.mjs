@@ -146,7 +146,7 @@ test('CLI hooka: nieczytelne wejscie albo brak komendy = przepuszczenie (kod 0)'
 
 test('settings.json: hook PreToolUse dla Bash wskazuje env-wartosci.mjs', () => {
   const ustawienia = JSON.parse(readFileSync(resolve(HOOKI, '../settings.json'), 'utf8'))
-  const wpisy = ustawienia.hooks.PreToolUse.filter((/** @type {{ matcher: string }} */ w) => w.matcher === 'Bash')
+  const wpisy = ustawienia.hooks.PreToolUse.filter((/** @type {{ matcher: string }} */ w) => w.matcher.split('|').includes('Bash'))
   assert.ok(wpisy.some((/** @type {{ hooks: Array<{ command: string }> }} */ w) => w.hooks.some((h) => h.command === 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/env-wartosci.mjs"')))
 })
 
@@ -310,4 +310,17 @@ test('E1 po recenzji: obejscia zablokowane z rodzajem', () => {
 
 test('E1 po recenzji: opakowania, argumenty skryptu, stderr do pliku, git grep, filtry jq nazw — bez blokady', () => {
   for (const komenda of BEZ_BLOKADY_PO_RECENZJI) assert.deepEqual(ocenKomende(komenda), { blokada: false }, komenda)
+})
+
+test('PowerShell: plik .env* albo wypisanie wszystkich zmiennych = kod 2 ze wskazaniem Basha, reszta przechodzi', () => {
+  const wPowershellu = (/** @type {string} */ command) => uruchom({ tool_name: 'PowerShell', tool_input: { command } })
+  for (const komenda of ['Get-Content .env', 'Get-Content "C:\\Users\\Jan Kowalski\\app\\.env.e2e"', 'gci env:', 'Get-ChildItem Env:\\',
+    'powershell -c "type .env.local"', '[Environment]::GetEnvironmentVariables()']) {
+    const w = wPowershellu(komenda)
+    assert.equal(w.status, 2, komenda)
+    assert.match(w.stderr, /narzędziem Bash/)
+  }
+  for (const komenda of ['Get-Content .env.example', 'pnpm test', '$env:CI = "1"; pnpm test', 'Get-Content src/env.ts']) {
+    assert.equal(wPowershellu(komenda).status, 0, komenda)
+  }
 })

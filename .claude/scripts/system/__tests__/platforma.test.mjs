@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { bezCr, KATALOG_TYMCZASOWY, KOD_BRAKU_PROGRAMU, polecenie, powloka, uruchomZDemonem, zUkosnikami } from '../platforma.mjs'
+import { bezCr, KATALOG_TYMCZASOWY, KOD_BRAKU_PROGRAMU, polecenie, powloka, sciezkaSystemu, uruchomZDemonem, zUkosnikami } from '../platforma.mjs'
 
 const WINDOWS = { windows: true, sh: 'sh' }
 
@@ -34,6 +34,13 @@ test('katalog tymczasowy: /tmp poza Windows, os.tmpdir() na Windows', () => {
 test('zUkosnikami: separator Windows na `/`; na POSIX `\\` w nazwie pliku zostaje', () => {
   assert.equal(zUkosnikami('src\\lib\\a.ts', '\\'), 'src/lib/a.ts')
   assert.equal(zUkosnikami('src/dziwna\\nazwa.ts', '/'), 'src/dziwna\\nazwa.ts')
+})
+
+test('sciezkaSystemu: ścieżka Git Basha na postać z dyskiem tylko na Windows, inne bez zmian', () => {
+  const pary = [['/c/Users/Jan Kowalski/app', 'c:/Users/Jan Kowalski/app'], ['/cygdrive/d/x', 'd:/x'], ['/c', 'c:/'],
+    ['/tmp/x', '/tmp/x'], ['C:\\app', 'C:\\app'], ['src/c/a.ts', 'src/c/a.ts']]
+  for (const [wejscie = '', wynik] of pary) assert.equal(sciezkaSystemu(wejscie, true), wynik)
+  assert.equal(sciezkaSystemu('/c/Users', false), '/c/Users')
 })
 
 test('bezCr: CRLF na LF, samotny CR zostaje', () => {

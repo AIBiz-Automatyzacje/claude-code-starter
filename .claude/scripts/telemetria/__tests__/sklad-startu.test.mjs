@@ -17,11 +17,11 @@ const SKILL = 'Base directory for this skill: /repo/.claude/skills/dev-plan\n\nP
 /** @param {string} type @param {Record<string, unknown>} pola @param {string} [tresc] tekst wysłany do modelu */
 const zalacznik = (type, pola, tresc) => ({ type: 'attachment', attachment: { type, ...pola }, ...(tresc ? { rendered: [{ type: 'text', text: tresc }] } : {}) })
 
-/** @param {{ tokeny?: number, start?: string, wejscie?: string, skill?: boolean, shape?: boolean, cwd?: string, sesja?: string }} [o] */
-function zapis({ tokeny = 100_000, start = '2026-12-19T12:00:00.000Z', wejscie = 'claude-desktop', skill = true, shape = true, cwd = '/repo', sesja = 'sesja-1' } = {}) {
+/** @param {{ tokeny?: number, start?: string, wejscie?: string, skill?: boolean, trescSkilla?: string, shape?: boolean, cwd?: string, sesja?: string }} [o] */
+function zapis({ tokeny = 100_000, start = '2026-12-19T12:00:00.000Z', wejscie = 'claude-desktop', skill = true, trescSkilla = SKILL, shape = true, cwd = '/repo', sesja = 'sesja-1' } = {}) {
   return [
     { type: 'user', message: { content: '/dev-plan wymagania.md' } },
-    ...(skill ? [{ type: 'user', isMeta: true, message: { content: [{ type: 'text', text: SKILL }] } }] : []),
+    ...(skill ? [{ type: 'user', isMeta: true, message: { content: [{ type: 'text', text: trescSkilla }] } }] : []),
     zalacznik('deferred_tools_delta', { addedNames: ['CronCreate', `mcp__${KONEKTOR}__search_issues`, 'mcp__plugin_figma_figma__whoami', 'mcp__ccd_pr__bind_pr'] }, 'nazwy'),
     zalacznik('mcp_instructions_delta', { addedNames: [KONEKTOR, 'plugin:figma:figma', 'computer-use'], addedBlocks: ['## Sentry', '## Figma', '## Ekran'] }, 'instrukcje'),
     zalacznik('skill_listing', {}, 'The following skills are available:\n\n- dev-plan: Planowanie zadania\n  drugi wiersz opisu\n- figma:figma-use: Use Figma\n- loop: Run a prompt'),
@@ -64,6 +64,7 @@ test('suma pochodzi z pierwszej odpowiedzi, a szacunek składników jest do niej
   const s = jest(skladStartu(zapis({ tokeny: 121_457 }), zProjektu))
   assert.equal(s.tokeny, 121_457)
   assert.equal(s.skill, 'dev-plan')
+  assert.equal(jest(skladStartu(zapis({ trescSkilla: SKILL.replace('/repo/.claude/skills/', 'C:\\repo\\.claude\\skills\\') }), zProjektu)).skill, 'dev-plan', 'ścieżka Windows')
   const suma = s.pozycje.reduce((x, p) => x + p.tokeny, 0)
   assert.ok(Math.abs(suma - 121_457) <= s.pozycje.length, `suma składników ${suma}`)
 })

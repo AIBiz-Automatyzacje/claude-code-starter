@@ -1,0 +1,30 @@
+# Cały zestaw testów maszynerii na macOS: bash 3.2, narzędzia BSD (sed, ps, stat) i dysk bez rozróżniania wielkości liter różnią się od
+# Linuksa z maszyneria.yml, a na Macu pracuje część kursantów i operator. Osobny workflow z tego samego powodu co windows.yml:
+# publikuj-mobile.yml czeka na wynik `maszyneria`.
+name: macos
+
+on:
+  push:
+    branches: [main, 'popr/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testy-mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # /bin/bash to systemowy bash 3.2, ten sam, którego użyje osoba bez Homebrew.
+      - name: Doctor uruchamia się w systemowym bashu
+        run: /bin/bash .claude/scripts/doctor/doctor.sh || test $? -eq 1
+      - name: Testy skryptów
+        run: pnpm test

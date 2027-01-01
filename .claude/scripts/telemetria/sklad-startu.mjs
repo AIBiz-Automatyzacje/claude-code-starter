@@ -95,7 +95,7 @@ export function skladStartu(wpisy, czyZProjektu) {
     if (w.type === 'attachment') dodajZalacznik(obiekt(w.attachment), tekst(w.rendered), dodaj, czyZProjektu)
     if (w.type !== 'user') continue
     const t = tekst(obiekt(w.message).content)
-    const tresc = /^Base directory for this skill: .*\/([\w-]+)\s/.exec(t)
+    const tresc = /^Base directory for this skill: .*[\\/]([\w-]+)\s/.exec(t)
     if (tresc) skill = tresc[1] ?? null
     if (tresc) dodaj(`treść skilla ${skill}`, czyZProjektu('skill', String(skill)) ? PROJEKT : PODLACZONE, t)
     else dodaj('wiadomość operatora', WIADOMOSC, t)

@@ -18,6 +18,13 @@ export const KATALOG_TYMCZASOWY = NA_WINDOWS ? tmpdir() : '/tmp'
 /** @param {string} sciezka @param {string} [separator] separator systemu @returns {string} sciezka z `/` (jak w gicie i planach) */
 export const zUkosnikami = (sciezka, separator = sep) => (separator === '/' ? sciezka : sciezka.split(separator).join('/'))
 
+/**
+ * Sciezka bezwzgledna z Git Basha (`/c/Users/x`, `/cygdrive/c/…`) w postaci, ktora zna node na Windows (`c:/Users/x`). Bez tego
+ * resolve() robi z niej `C:\\c\\Users\\x`, czyli plik spoza projektu. Poza Windows bez zmian: tam `/c/…` to zwykly katalog.
+ * @param {string} sciezka @param {boolean} [windows] @returns {string}
+ */
+export const sciezkaSystemu = (sciezka, windows = NA_WINDOWS) => (windows ? sciezka.replace(/^\/(?:cygdrive\/)?([A-Za-z])(?=\/|$)/, '$1:').replace(/^([A-Za-z]:)$/, '$1/') : sciezka)
+
 /** @param {string} tekst @returns {string} tekst z koncami linii LF (Git for Windows domyslnie zapisuje pliki z CRLF) */
 export const bezCr = (tekst) => tekst.replace(/\r\n/g, '\n')
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Hook PreToolUse (Bash): blokuje komende, ktora wypisalaby wartosci z plikow .env* do transkryptu (P20 A10). Sesje vibersi
+// Hook PreToolUse (Bash, PowerShell): blokuje komende, ktora wypisalaby wartosci z plikow .env* do transkryptu (P20 A10). Sesje vibersi
 // wypisaly tak hasla bazy i konta testowego (etap 2, `grep -n "E2E_" .env.e2e`) i adres konta testowego (etap 3,
 // `grep '^E2E_TEST_EMAIL=' .env.e2e | cut -d= -f2`). Wartosc w transkrypcie zostaje w nim na zawsze, a agenci workflowu
 // czytaja .env* tymi samymi komendami co sesja.
@@ -12,6 +12,8 @@
 // zmiennych srodowiska) oraz xtrace (`set -x`, `bash -x`: powloka wypisuje rozwiniete komendy z wartosciami zmiennych).
 // Dozwolone jak przy plikach: wynik do zmiennej (`U=$(coolify … --show-sensitive | jq -r .url)`), filtr bez wartosci
 // w potoku (`| jq -r 'keys[]'`, `| cut -d= -f1`), przekierowanie do pliku.
+// PowerShell: skladni nie rozbieramy, wiec komenda, ktora wymienia plik .env* albo wypisuje wszystkie zmienne, jest zablokowana ze
+// wskazaniem narzedzia Bash. Szablon wylacza to narzedzie w settings.json; hook jest na wypadek, gdy ktos je wlaczy.
 // Kod wyjscia 2 = blokada z powodem na stderr (Claude Code przekazuje go modelowi); nieczytelne wejscie = przepuszczenie.
 
 import { readFileSync, realpathSync } from 'node:fs'
@@ -421,6 +423,25 @@ export function ocenKomende(komenda, wypisuje = true) {
   return { blokada: false }
 }
 
+/**
+ * Slowa komendy PowerShell: tekst w cudzyslowie w calosci (sciezka ze spacja) i jego czesci (`powershell -c "Get-Content .env"`).
+ * @param {string} komenda @returns {string[]}
+ */
+export function slowaPowershella(komenda) {
+  const cytaty = [...komenda.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => m[1] ?? m[2] ?? '')
+  return [...cytaty, ...komenda.split(/[\s"'`;|&(){}<>,=@]+/)].filter(Boolean)
+}
+
+/** @param {string} komenda tresc wywolania narzedzia PowerShell @returns {string | null} powod blokady */
+export function ocenPowershell(komenda) {
+  const slowa = slowaPowershella(komenda).map((s) => s.replaceAll('\\', '/'))
+  const plik = slowa.find(czyPlikEnv)
+  const cel = plik ?? slowa.find((s) => /^env:\/?\*?$/i.test(s) || /GetEnvironmentVariables$/i.test(s) || s === '--show-sensitive')
+  if (!cel) return null
+  return `Hook env-wartosci: komenda PowerShell używa ${cel}, a hook nie umie ocenić, czy nie wypisze sekretów do transkryptu.\n`
+    + 'Zrób to narzędziem Bash (Git Bash): tam nazwy kluczy, obecność i wartość do zmiennej przechodzą.'
+}
+
 /** @param {Ocena & { blokada: true }} ocena @returns {string} powod blokady z bezpieczna alternatywa */
 export function powodOceny(ocena) {
   if (ocena.rodzaj === 'show-sensitive') {
@@ -448,16 +469,19 @@ export function powodBlokady(plik) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let komenda = ''
+  let powershell = false
   try {
     const wejscie = JSON.parse(readFileSync(0, 'utf8'))
     komenda = typeof wejscie?.tool_input?.command === 'string' ? wejscie.tool_input.command : ''
+    powershell = wejscie?.tool_name === 'PowerShell'
   } catch {
     process.stderr.write('env-wartosci: nieczytelne wejście hooka — komenda przepuszczona\n')
     process.exit(0)
   }
-  const ocena = ocenKomende(komenda)
-  if (ocena.blokada) {
-    process.stderr.write(`${powodOceny(ocena)}\n`)
+  const ocena = powershell ? null : ocenKomende(komenda)
+  const powod = powershell ? ocenPowershell(komenda) : ocena?.blokada ? powodOceny(ocena) : null
+  if (powod) {
+    process.stderr.write(`${powod}\n`)
     process.exit(KOD_BLOKADY)
   }
 }

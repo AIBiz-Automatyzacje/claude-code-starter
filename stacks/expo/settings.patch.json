@@ -13,7 +13,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/mobile-anti-pattern-check.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/mobile-anti-pattern-check.sh\""
           }
         ]
       }
