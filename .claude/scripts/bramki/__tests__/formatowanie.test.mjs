@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 import { zatwierdz } from '../akceptacja.mjs'
 import { zmianyFazy } from '../diff.mjs'
-import { bramkaFormatowanie, naprawFormat, plikiZWyjscia, sprawdzFormat } from '../formatowanie.mjs'
+import { bramkaFormatowanie, formatujPlikStanu, naprawFormat, plikiZWyjscia, poprawFormatFazy, sprawdzFormat } from '../formatowanie.mjs'
 import { FIXTURES, commit, git, noweRepo, usun, zapisz } from './repo-testowe.mjs'
 
 const CLI = resolve(FIXTURES, '..', '..', 'formatowanie.mjs')
@@ -48,6 +48,45 @@ test('bramka: porazka za plik fazy z gotowym poleceniem; plik sprzed fazy i doku
     assert.match(w.trafienia[0].opis, /formatowanie\.mjs --pliki 'src\/nowy\.ts,src\/z nazwa\.ts'$/)
   } finally {
     usun(repo)
+  }
+})
+
+// Exam Platform 2026-12-30: faza stanela na pustej linii, ktora wrocila w drugim przebiegu bramek.
+test('poprawFormatFazy: formatuje pliki fazy i zostawia porazke tylko za plik, ktorego formater nie poprawil', () => {
+  const { repo, baza } = projekt({ 'src/stary.ts': 'const s = 1;\n' })
+  try {
+    zapisz(repo, { 'src/nowy.ts': 'const n = 1;\n', 'docs/active/x/known-issues.md': 'uwaga;\n' })
+    const w = poprawFormatFazy(repo, baza)
+    assert.deepEqual([w.status, w.trafienia, w.powod], ['ok', [], 'sformatowano: src/nowy.ts'])
+    assert.equal(readFileSync(join(repo, 'src/nowy.ts'), 'utf8'), 'const n = 1\n')
+    assert.equal(readFileSync(join(repo, 'src/stary.ts'), 'utf8'), 'const s = 1;\n', 'plik sprzed fazy bez zmian')
+    assert.equal(readFileSync(join(repo, 'docs/active/x/known-issues.md'), 'utf8'), 'uwaga;\n')
+    zapisz(repo, { 'src/oporny.ts': 'const o = 1;\n' })
+    const zle = poprawFormatFazy(repo, baza)
+    assert.deepEqual([zle.status, zle.trafienia.map((t) => t.plik)], ['porazka', ['src/oporny.ts']])
+    assert.match(zle.trafienia[0].opis, /formater nie poprawil pliku/)
+  } finally {
+    usun(repo)
+  }
+})
+
+test('plik stanu: formater zmienil dane albo padl = wraca tresc sprzed proby; projekt bez format:check = bez zmian', () => {
+  const { repo } = projekt()
+  const bez = projekt({}, { lint: 'eslint .' })
+  const plik = 'docs/active/x/.autopilot-state.json'
+  const stan = `${JSON.stringify({ fazy: [1, 2] }, null, 2)}\n`
+  try {
+    for (const r of [repo, bez.repo]) zapisz(r, { [plik]: stan })
+    assert.equal(formatujPlikStanu(bez.repo, plik).status, 'ok')
+    for (const zepsuty of ["require('node:fs').writeFileSync(process.argv.at(-1), '{}')", 'process.exit(2)']) {
+      writeFileSync(join(repo, 'node_modules/.bin/prettier'), `#!/usr/bin/env node\n${zepsuty}\n`)
+      assert.equal(formatujPlikStanu(repo, plik).status, 'zostalo')
+      assert.equal(readFileSync(join(repo, plik), 'utf8'), stan)
+      assert.equal(spawnSync(process.execPath, [CLI, '--projekt', repo, '--plik-stanu', plik]).status, 0)
+    }
+  } finally {
+    usun(repo)
+    usun(bez.repo)
   }
 })
 

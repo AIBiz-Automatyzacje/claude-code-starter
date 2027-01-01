@@ -150,7 +150,8 @@ Bramka bez narzędzia w projekcie nie blokuje, więc działa tylko to, co zainst
 podsumowania „Kontrole, które nie działały”. `/sync-template` proponuje ich dodanie przy każdej aktualizacji.
 
 Siła testów: Stryker psuje linie zmienione w fazie i sprawdza, czy testy to zauważą. Test znajduje obok kodu (`x.test.ts` przy `x.ts`)
-albo w osobnym katalogu (`tests/unit/lib/x.test.ts` dla `src/lib/x.ts`), po tej samej nazwie pliku.
+albo w osobnym katalogu (`tests/unit/lib/x.test.ts` dla `src/lib/x.ts`), po tej samej nazwie pliku. Pliki w katalogach z nawiasem
+(`app/[id]/page.tsx`) psuje w całości, bo nie przyjmuje dla nich zakresu linii, więc trwa to dłużej, a wynik i tak dotyczy tylko zmienionych linii.
 
 Pierwszy bieg testów w Strykerze ma limit 10 minut (domyślnie Stryker daje 5, za mało na duży zestaw). Inny limit ustawisz w
 `stryker.config.json`, kluczem `dryRunTimeoutMinutes` (przy ustawieniach w pliku `.mjs` albo `.js` musisz go wpisać sam). Cały
@@ -163,7 +164,7 @@ Bramka `kopie` nie wymaga instalacji. Szuka funkcji, która ma w projekcie drug�
 ostrzega: trafienia są w dzienniku zadania. Listę kopii w całym projekcie pokaże `node .claude/scripts/bramki/kopie.mjs`.
 
 Bramka `formatowanie` uruchamia skrypt `format:check` z `package.json` (Prettier albo Biome); projekt bez tego skryptu ją pomija.
-W trakcie faz sprawdza kod, a dokumenty zadania formatuje dopiero archiwizacja i start `/dev-pr`, osobnym commitem
+W trakcie faz autopilot sam formatuje zmieniony kod i staje tylko wtedy, gdy formater nie poradzi sobie z plikiem. Dokumenty zadania formatuje dopiero archiwizacja i start `/dev-pr`, osobnym commitem
 `style(<zadanie>): formatowanie`. Niesformatowanych plików spoza zadania nie rusza, tylko je zgłasza, bo CI projektu i tak na nich stanie.
 
 W nowym projekcie, od pierwszego commita:

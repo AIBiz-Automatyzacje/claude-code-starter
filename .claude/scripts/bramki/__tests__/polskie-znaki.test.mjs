@@ -179,3 +179,34 @@ test('slowaBezZnakow: slowo zlozone, odmiana spoza slownika i poprawna pisownia 
   assert.deepEqual(slowaBezZnakow('bladSieci haslowy Błąd hasła Powo\u0301d'.normalize('NFC')), [])
   assert.deepEqual(slowaBezZnakow('Blad za bledem, Blad'), [{ zapis: 'Blad', poprawnie: 'Błąd' }, { zapis: 'bledem', poprawnie: 'błędem' }])
 })
+
+// Exam Platform 2026-12-30: skrypt z poleceniami `usun` i `ponow` wymagal trzech pytan do operatora o wyjatki od pisowni.
+const SKRYPT = `import { parseArgs } from 'node:util'
+
+const INSTRUKCJA = \`
+Użycie: node src/scripts/osoby.ts <polecenie>
+  usun <adres> [--zapisz]        usunięcie osoby razem z certyfikatami
+  ponow [--zapisz] < lista.json  ponowienie żądań z listy
+\`
+const { positionals: [polecenie] } = parseArgs({ allowPositionals: true })
+switch (polecenie) {
+  case 'usun': break
+  case 'ponow': throw new Error('Polecenie ponow czyta listę z wejścia')
+  default: throw new Error('Podaj polecenie "usun" albo "ponow", np. osoby.ts usun adres')
+}
+`
+
+test('nazwy polecen skryptu w jego instrukcji i komunikatach nie daja trafien', () => {
+  assert.deepEqual(bramka({ 'src/scripts/osoby.ts': SKRYPT }).trafienia, [])
+})
+
+test('skrypt z poleceniami: prawdziwy blad pisowni dalej jest trafieniem, takze slowem rownym nazwie polecenia', () => {
+  const zle = ["Error('Nie mozna usun tej osoby')", "Error('Haslo jest puste')", "Error('Usun osobe recznie')"].map((e) => `throw new ${e}`).join('\n')
+  const opisy = bramka({ 'src/scripts/osoby.ts': `${SKRYPT}${zle}\n` }).trafienia.map((t) => /„([^”]+)”/.exec(t.opis)?.[1])
+  for (const slowo of ['usun', 'Haslo', 'Usun']) assert.ok(opisy.includes(slowo), `${slowo}: ${opisy.join(', ')}`)
+})
+
+test('porownanie ze slowem w zwyklym pliku aplikacji nie czyni go nazwa polecenia', () => {
+  const kod = "export const opis = (s: string) => (s === 'blad' ? 'blad zapisu danych' : 'ok')\n"
+  assert.deepEqual(bramka({ 'src/opis.ts': kod }).trafienia.length, 1)
+})

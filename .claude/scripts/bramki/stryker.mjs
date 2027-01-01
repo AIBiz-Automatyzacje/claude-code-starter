@@ -3,7 +3,7 @@
 // celem, wiec bramka nie daje porazki. Raport JSON czytany i usuwany (drzewo robocze zostaje czyste).
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -25,6 +25,11 @@ export const KATALOG_ROBOCZY = '.stryker-tmp'
 const CZEKANIE_NA_BLOKADE_SEKUND = 600
 const BLOKADA_PORZUCONA_SEKUND = 1200
 const KROK_CZEKANIA_MS = 1000
+const PLIK_PROCESU = 'pid'
+// Stryker czyta sciezke jak wzorzec, wiec `app/[examId]/x.ts` nie pasuje do pliku o tej nazwie, a zakresu linii przy wzorcu nie przyjmuje
+// (Exam Platform: kazda strona w katalogu z nawiasem). Przecinek dzieli liste --mutate. Samo `(auth)` i `@modal` wzorcem nie jest.
+const SCIEZKA_JAK_WZORZEC = /[[\]{}*?,]|[!+@]\(|^!/
+const ZNAKI_WZORCA = /[[\]{}()*?,!+@]/g
 const PARA_TESTU = /^(.+)\.(?:test|spec)\.([cm]?[jt]sx?)$/
 // Exam Platform trzyma testy w tests/unit/…, wiec sama regula „test obok kodu” dawalaby tam zawsze `pominieta`.
 const KATALOG_TESTOW = /^(?:tests?|__tests__|specs?)$/
@@ -43,7 +48,7 @@ const PADLE_TESTY = /One or more tests failed in the initial test run:\n([\s\S]*
 const PADLYCH_W_POWODZIE = 5
 
 /** @typedef {import('./uruchom.mjs').WynikBramki} WynikBramki */
-/** @typedef {{ mutatorName: string, replacement?: string, status: string, testsCompleted?: number, coveredBy?: string[], location: { start: { line: number } } }} Mutant */
+/** @typedef {{ mutatorName: string, replacement?: string, status: string, testsCompleted?: number, coveredBy?: string[], location: { start: { line: number }, end?: { line: number } } }} Mutant */
 /** @typedef {{ files: Record<string, { mutants: Mutant[] }> }} RaportStrykera */
 
 /**
@@ -86,14 +91,34 @@ export function paryTestu(test, pliki) {
   return kandydaci.filter((k) => k.podobienstwo === najlepsze).map((k) => k.kod)
 }
 
+/** @param {import('./diff.mjs').ZmianyFazy} zmiany @returns {string[]} pliki produkcyjne z para testu zmieniona w fazie */
+function plikiDoMutacji(zmiany) {
+  return [...new Set(zmiany.pliki.flatMap((p) => paryTestu(p, zmiany.pliki).filter((kod) => zmiany.dodaneLinie[kod]?.length)))].sort()
+}
+
 /**
- * Argumenty --mutate `plik:od-do` dla plikow produkcyjnych z para testu zmieniona w fazie.
+ * Argumenty --mutate `plik:od-do`. Plik, ktorego sciezke Stryker czytalby jak wzorzec, idzie w calosci, ze znakami wzorca zamienionymi na `?`
+ * (dowolny jeden znak); wynik do linii fazy zaweza wtedy `mutantFazy`.
  * @param {import('./diff.mjs').ZmianyFazy} zmiany
  * @returns {string[]}
  */
 export function zakresyStrykera(zmiany) {
-  const produkcyjne = zmiany.pliki.flatMap((p) => paryTestu(p, zmiany.pliki).filter((kod) => zmiany.dodaneLinie[kod]?.length))
-  return [...new Set(produkcyjne)].sort().flatMap((p) => zakresy(zmiany.dodaneLinie[p]).map(([od, doLinii]) => `${p}:${od}-${doLinii}`))
+  return plikiDoMutacji(zmiany).flatMap((p) => (SCIEZKA_JAK_WZORZEC.test(p)
+    ? [p.replace(ZNAKI_WZORCA, '?')]
+    : zakresy(zmiany.dodaneLinie[p]).map(([od, doLinii]) => `${p}:${od}-${doLinii}`)))
+}
+
+/**
+ * Czy mutant z raportu dotyczy linii fazy. Dla plikow z zakresem rozstrzyga sam Stryker; dla plikow podanych w calosci warunek jest ten sam,
+ * co u niego: caly mutant miesci sie w jednym zakresie. Pliki spoza fazy, do ktorych `?` tez pasowal, odpadaja.
+ * @param {import('./diff.mjs').ZmianyFazy} zmiany
+ * @returns {(plik: string, m: Mutant) => boolean}
+ */
+function mutantFazy(zmiany) {
+  const pliki = plikiDoMutacji(zmiany)
+  if (!pliki.some((p) => SCIEZKA_JAK_WZORZEC.test(p))) return () => true
+  return (plik, { location: { start, end } }) => pliki.includes(plik)
+    && (!SCIEZKA_JAK_WZORZEC.test(plik) || zakresy(zmiany.dodaneLinie[plik]).some(([od, doLinii]) => od <= start.line && (end ?? start).line <= doLinii))
 }
 
 /**
@@ -118,8 +143,22 @@ export function katalogBlokady(projekt) {
   return join(tmpdir(), `stryker-blokada-${createHash('sha256').update(resolve(projekt)).digest('hex').slice(0, 16)}`)
 }
 
+/** @param {string} katalog blokada @returns {boolean} true, gdy proces, ktory ja zalozyl, juz nie istnieje; bez zapisanego numeru procesu nie wiadomo */
+function wlascicielNieZyje(katalog) {
+  const plik = join(katalog, PLIK_PROCESU)
+  const pid = existsSync(plik) ? Number(readFileSync(plik, 'utf8')) : 0
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (e) {
+    return e instanceof Error && 'code' in e && e.code === 'ESRCH'
+  }
+}
+
 /**
- * Jeden przebieg Strykera na projekt naraz. Blokada starsza niz BLOKADA_PORZUCONA_SEKUND zostala po zabitym procesie.
+ * Jeden przebieg Strykera na projekt naraz. Blokada jest porzucona, gdy proces, ktory ja zalozyl, juz nie istnieje (zabity builder),
+ * albo gdy jest starsza niz BLOKADA_PORZUCONA_SEKUND.
  * @template T
  * @param {string} projekt
  * @param {() => T} praca
@@ -132,12 +171,13 @@ export function zBlokada(projekt, praca, o = {}) {
   for (;;) {
     try {
       mkdirSync(katalog)
+      writeFileSync(join(katalog, PLIK_PROCESU), String(process.pid))
       break
     } catch (e) {
       if (!(e instanceof Error && 'code' in e && e.code === 'EEXIST')) throw e
     }
     const wiek = wiekSekund(katalog)
-    if (wiek !== null && wiek > BLOKADA_PORZUCONA_SEKUND) {
+    if (wiek !== null && (wiek > BLOKADA_PORZUCONA_SEKUND || wlascicielNieZyje(katalog))) {
       rmSync(katalog, { recursive: true, force: true })
       continue
     }
@@ -177,17 +217,34 @@ function limitPierwszegoBiegu(ustawienia, minuty) {
 
 /**
  * Zabity Stryker nie sprzata po sobie: w Vibersi zostala kopia projektu, 554 MB. Jego procesy potomne moga jeszcze chwile pisac do katalogu,
- * a nieudane sprzatanie nie moze zabrac fazie wynikow pozostalych bramek.
- * @param {string} projekt @param {WynikBramki} wynik @returns {WynikBramki}
+ * a nieudane sprzatanie nie moze zabrac fazie wynikow bramek.
+ * @param {string} projekt @returns {string | null} kod bledu, gdy katalog zostal
  */
-function poZabiciu(projekt, wynik) {
+function usunKatalogRoboczy(projekt) {
   try {
     rmSync(join(projekt, KATALOG_ROBOCZY), { recursive: true, force: true, maxRetries: 3, retryDelay: 500 })
-    return wynik
+    return null
   } catch (e) {
     if (!(e instanceof Error && 'code' in e)) throw e
-    return { ...wynik, powod: `${wynik.powod}; katalog ${KATALOG_ROBOCZY} zostal (${e.code}), mozna go usunac` }
+    return String(e.code)
   }
+}
+
+/** @param {string} projekt @param {WynikBramki} wynik @returns {WynikBramki} */
+function poZabiciu(projekt, wynik) {
+  const kod = usunKatalogRoboczy(projekt)
+  return kod ? { ...wynik, powod: `${wynik.powod}; katalog ${KATALOG_ROBOCZY} zostal (${kod}), mozna go usunac` } : wynik
+}
+
+/**
+ * Usuwa kopie projektu po przerwanym Strykerze, zanim pozostale bramki wezma ja za kod (Exam Platform: 1927 falszywych bledow ESLint).
+ * Pracujacego Strykera nie rusza: katalog usuwa tylko po zajeciu blokady, a na trwajacy przebieg jednostki czeka.
+ * @param {string} projekt
+ * @param {{ czekajSekund?: number }} [o]
+ */
+export function posprzatajPoStrykerze(projekt, o = {}) {
+  if (!existsSync(join(projekt, KATALOG_ROBOCZY))) return
+  zBlokada(projekt, () => usunKatalogRoboczy(projekt), { czekajSekund: o.czekajSekund ?? SUFIT_SEKUND_JEDNOSTKI })
 }
 
 /** @param {string} wyjscie @returns {string[]} nazwy testow, ktore padly w pierwszym biegu Strykera */
@@ -231,7 +288,8 @@ export function bramkaStryker(projekt, narzedzie, zmiany, o = {}) {
   /** @type {RaportStrykera} */
   const dane = JSON.parse(readFileSync(raport, 'utf8'))
   rmSync(raport)
-  const przezyte = Object.entries(dane.files).flatMap(([plik, { mutants }]) => mutants.filter((m) => STATUSY_PRZEZYTE.has(m.status)).map((m) => ({ plik, m })))
+  const zFazy = mutantFazy(zmiany)
+  const przezyte = Object.entries(dane.files).flatMap(([plik, { mutants }]) => mutants.filter((m) => STATUSY_PRZEZYTE.has(m.status) && zFazy(plik, m)).map((m) => ({ plik, m })))
   const niesprawdzone = przezyte.filter(({ m }) => bezBiegu(m))
   const trafienia = przezyte.filter(({ m }) => !bezBiegu(m))
     .map(({ plik, m }) => ({ plik, linia: m.location.start.line, regula: `stryker/${m.mutatorName}`, opis: `${m.status}: ${m.replacement ?? ''}` }))
@@ -243,7 +301,24 @@ export function bramkaStryker(projekt, narzedzie, zmiany, o = {}) {
 }
 
 /**
- * Stryker dla plikow jednej jednostki (tryb buildera): zmiany od bazy zawezone do listy, przebiegi w kolejce.
+ * bramkaStryker w kolejce przebiegow projektu, na czystym katalogu roboczym.
+ * @param {string} projekt
+ * @param {{ bin: string, konfiguracja: string | null }} narzedzie
+ * @param {import('./diff.mjs').ZmianyFazy} zmiany
+ * @param {{ czekajSekund?: number, sufitSekund?: number, minutyPierwszegoBiegu?: number }} [o]
+ * @returns {WynikBramki}
+ */
+export function strykerWKolejce(projekt, narzedzie, zmiany, o = {}) {
+  if (!zakresyStrykera(zmiany).length) return bramkaStryker(projekt, narzedzie, zmiany)
+  const wynik = zBlokada(projekt, () => {
+    usunKatalogRoboczy(projekt)
+    return bramkaStryker(projekt, narzedzie, zmiany, o)
+  }, o)
+  return wynik ?? { status: 'pominieta', sekundy: null, trafienia: [], powod: 'inny przebieg Strykera w tym projekcie nie skonczyl sie w czasie czekania' }
+}
+
+/**
+ * Stryker dla plikow jednej jednostki (tryb buildera): zmiany od bazy zawezone do listy, krotszy sufit.
  * @param {string} projekt
  * @param {{ bin: string, konfiguracja: string | null }} narzedzie
  * @param {import('./diff.mjs').ZmianyFazy} zmiany
@@ -252,8 +327,5 @@ export function bramkaStryker(projekt, narzedzie, zmiany, o = {}) {
  * @returns {WynikBramki}
  */
 export function strykerJednostki(projekt, narzedzie, zmiany, pliki, o = {}) {
-  const zawezone = zmianyPlikow(zmiany, pliki)
-  if (!zakresyStrykera(zawezone).length) return bramkaStryker(projekt, narzedzie, zawezone)
-  const wynik = zBlokada(projekt, () => bramkaStryker(projekt, narzedzie, zawezone, { sufitSekund: SUFIT_SEKUND_JEDNOSTKI, minutyPierwszegoBiegu: MINUTY_PIERWSZEGO_BIEGU_JEDNOSTKI }), o)
-  return wynik ?? { status: 'pominieta', sekundy: null, trafienia: [], powod: 'inny przebieg Strykera w tym projekcie nie skonczyl sie w czasie czekania' }
+  return strykerWKolejce(projekt, narzedzie, zmianyPlikow(zmiany, pliki), { ...o, sufitSekund: SUFIT_SEKUND_JEDNOSTKI, minutyPierwszegoBiegu: MINUTY_PIERWSZEGO_BIEGU_JEDNOSTKI })
 }

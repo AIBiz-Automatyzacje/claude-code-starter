@@ -7,6 +7,7 @@ import { join, posix } from 'node:path'
 
 import { pakietPliku } from '../bramki/pakiety.mjs'
 import { akcja, sprawdzBudzet } from './budzet-pliku.mjs'
+import { chronionePlikiPlanu } from './chronione.mjs'
 import { sprawdzCzesci } from './czesci-pr.mjs'
 import { uwagiImporterow } from './importerzy.mjs'
 import { bezOgonkow, ekranyFigmy, poleTekstowe, sciezkaOrigin } from './plan-techniczny.mjs'
@@ -450,7 +451,7 @@ export function rozmiarZadania({ fazy, iu, decyzja }, opcje = {}) {
  * @param {string} projekt katalog projektu (sciezki planu sa wzgledne wobec niego)
  * @param {{ wzgledemRepo?: boolean, zadanieWToku?: boolean }} [opcje] wzgledemRepo=false: bez regul budzetu i importerow wobec
  *   stanu repo (bramka po fazie 1); zadanieWToku: plan zadania, ktore juz ma docs/active/ (bramka gotowosci, odswiez) — brak
- *   decyzji startowych i decyzji o rozmiarze IU albo zadania to uwagi, nie bledy (zadania zaplanowane przed tymi regulami)
+ *   decyzji startowych, decyzji o rozmiarze IU albo zadania i chroniony plik to uwagi, nie bledy (zadania zaplanowane przed tymi regulami)
  * @returns {Wynik}
  */
 export function sprawdzPlan(plan, projekt, opcje = {}) {
@@ -474,6 +475,9 @@ export function sprawdzPlan(plan, projekt, opcje = {}) {
     scenariusze(iu, projekt, planu, flowy, w)
   }
   for (const iu of jednostki) weryfikacja(iu, flowy, w)
+  const chronione = chronionePlikiPlanu(jednostki, projekt)
+  ;(opcje.zadanieWToku ? w.uwagi : w.bledy).push(...chronione.wiersze)
+  w.uwagi.push(...chronione.wzmianki)
   for (const id of plan.wymagania.filter((r) => !jednostki.some((iu) => new RegExp(`\\b${r}\\b`).test(iu.wymagania)))) {
     w.uwagi.push(`${id}: wymaganie ze „Śledzenia wymagań” bez IU (pole Wymagania żadnej jednostki go nie wymienia)`)
   }

@@ -9,6 +9,8 @@ import { zUkosnikami } from '../system/platforma.mjs'
 
 // Duzy diff fazy (lockfile, wygenerowane typy) nie moze wywrocic bramek limitem bufora.
 const BUFOR_GITA = 64 * 1024 * 1024
+// Kopia projektu, na ktorej pracuje Stryker: bez wpisu w .gitignore git podaje ja jako nowe pliki fazy.
+const KATALOG_STRYKERA = /(?:^|\/)\.stryker-tmp\//
 
 /** @typedef {Record<string, number[]>} LinieDodane plik -> numery linii dodanych lub zmienionych (strona nowa) */
 /** @typedef {{ pliki: string[], dodaneLinie: LinieDodane, diffU0: string }} ZmianyFazy */
@@ -83,7 +85,7 @@ export function zmianyFazy(repo, baza) {
   const diffU0 = git(repo, ['diff', '-U0', '--no-color', '--no-renames', '--no-ext-diff', '--relative', baza, '--'])
   const dodaneLinie = parsujDiffU0(diffU0)
   const zmienione = git(repo, ['diff', '--name-only', '--no-renames', '--relative', '--diff-filter=AM', baza, '--']).split('\n').filter(Boolean)
-  const niesledzone = git(repo, ['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
+  const niesledzone = git(repo, ['ls-files', '--others', '--exclude-standard']).split('\n').filter((p) => p && !KATALOG_STRYKERA.test(p))
   for (const plik of niesledzone) {
     const tresc = readFileSync(join(repo, plik), 'utf8')
     // Ostatnia linia bez znaku konca linii tez jest linia fazy.

@@ -33,9 +33,13 @@ test('kazdy builder dostaje blok testow jednostki z komenda Strykera dla swoich 
   assert.equal(wynik.status, 'completed')
   const pierwszy = String(prompty.get('build:IU-1'))
   assert.match(pierwszy, /=== TESTY JEDNOSTKI PRZED ODDANIEM \(jedna runda/)
-  assert.ok(pierwszy.includes(`bramki.mjs --stryker-pliki 'src/lib/cena.ts,src/lib/cena.test.ts,app/(tabs)/[id].tsx' --baza ${BAZA}\``), 'pliki jednostki bez dopiskow, w apostrofach, i baza fazy w komendzie')
+  assert.ok(pierwszy.includes(`bramki.mjs --stryker-pliki 'src/lib/cena.ts,src/lib/cena.test.ts,app/(tabs)/[id].tsx' --baza ${BAZA} > /tmp/stryker-docs-active-x-faza-2-IU-1.json;`), 'pliki jednostki bez dopiskow, w apostrofach, i baza fazy w komendzie')
   assert.ok(String(prompty.get('build:IU-2')).includes(`--stryker-pliki 'src/lib/rabat.ts' --baza ${BAZA}`))
   assert.doesNotMatch(String(prompty.get('build:IU-2')), /cena\.ts/, 'builder nie dostaje plikow innej jednostki')
+  // Exam Platform 2026-12-30: dwa buildery fali pisaly do stryker.log i jeden odczytal cudzy wynik.
+  const wyniki = ['build:IU-1', 'build:IU-2'].map((e) => new Set(String(prompty.get(e)).match(/\/tmp\/stryker-[\w-]+\.(?:json|log)/g)))
+  assert.deepEqual([...wyniki[1]].sort(), ['/tmp/stryker-docs-active-x-faza-2-IU-2.json', '/tmp/stryker-docs-active-x-faza-2-IU-2.log'])
+  assert.equal([...wyniki[0]].filter((p) => wyniki[1].has(p)).length, 0, 'jednostki fali nie dziela pliku wyniku')
 })
 
 test('blok mowi o jednej rundzie, o narzedziu, ktorego nie ma, i o polu wyniku', async () => {
