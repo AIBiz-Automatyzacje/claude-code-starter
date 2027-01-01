@@ -23,31 +23,12 @@ function wytnij(zrodlo, kotwica, koniec) {
 }
 
 // eslint-disable-next-line no-new-func -- ekstrakcja funkcji z pliku workflowu tego repo, nie z inputu
-const { dolozOs, zOsia } = new Function(`${wytnij(review, 'const PREFIKS_UWAGI =', '\n')}
-  ${wytnij(review, 'const POCZATEK_TRESCI_ZN =', '\n')}
-  ${wytnij(review, 'function dolozOs(', '\n}')}
-  ${wytnij(review, 'const zOsia =', '\n')}
-  return { dolozOs, zOsia }`)()
+const zOsia = new Function(`${wytnij(review, 'const zOsia =', '\n')}\nreturn zOsia`)()
 
 // eslint-disable-next-line no-new-func -- jw.
 const otwartePoReview = new Function(`${wytnij(autopilot, 'function otwartePoReview(', '\n}')}\nreturn otwartePoReview`)()
 
-test('dolozOs: os z _zrodlo po pliku, wadze i typie; przy kilku kandydatach po poczatku opisu; bez dopasowania — bez osi', () => {
-  const potwierdzone = [
-    { severity: 'P2', typ: 'KOD', plik: 'src/a.ts:3', opis: 'brak sprawdzenia roli w handlerze', _zrodlo: 'security' },
-    { severity: 'P2', typ: 'KOD', plik: 'src/a.ts:3', opis: 'zapytanie w petli daje N+1 przy liscie', _zrodlo: 'performance' },
-    { severity: 'P2', typ: 'KOD', plik: 'src/b.ts:9', opis: 'stan rozjechany po bledzie', _zrodlo: 'correctness' },
-  ]
-  const zwrocone = [
-    { severity: 'P2', typ: 'KOD', plik: 'src/a.ts:3', opis: 'zapytanie w petli daje N+1 przy liscie ofert' },
-    { severity: 'P2', typ: 'KOD', plik: 'src/a.ts:3', opis: 'brak sprawdzenia roli w handlerze publikacji' },
-    { severity: 'P2', typ: 'KOD', plik: 'src/b.ts:9', opis: 'scribe przepisal opis inaczej' },
-    { severity: 'P2', typ: 'KOD', plik: 'src/c.ts:1', opis: 'nieznany' },
-  ]
-  assert.deepEqual(dolozOs(zwrocone, potwierdzone).map((/** @type {{ os?: string }} */ f) => f.os), ['performance', 'security', 'correctness', undefined])
-})
-
-test('zOsia: wynik zapasowy (scribe padl) niesie os zamiast pola wewnetrznego _zrodlo', () => {
+test('zOsia: wynik review niesie os zamiast pola wewnetrznego _zrodlo', () => {
   assert.deepEqual(zOsia([{ severity: 'P1', typ: 'KOD', plik: 'a', opis: 'x', _zrodlo: 'correctness' }, { severity: 'P3', typ: 'KOD', plik: 'b', opis: 'y', _zrodlo: '?' }]),
     [{ severity: 'P1', typ: 'KOD', plik: 'a', opis: 'x', os: 'correctness' }, { severity: 'P3', typ: 'KOD', plik: 'b', opis: 'y' }])
 })
@@ -59,5 +40,4 @@ test('otwartePoReview przenosi os do stanu fazy; finding bez osi zostaje bez pol
     { severity: 'P3', typ: 'KOD', plik: 'c', opis: 'z', os: 'correctness' },
   ])
   assert.deepEqual(wynik, [{ severity: 'P2', typ: 'KOD', plik: 'a', opis: 'x', os: 'security' }, { severity: 'P1', typ: 'KOD', plik: 'b', opis: 'y' }])
-  assert.match(review, /findings: dolozOs\(przywrocIdUwag\(wynik\.findings \|\| \[\], potwierdzone\), potwierdzone\)/)
 })

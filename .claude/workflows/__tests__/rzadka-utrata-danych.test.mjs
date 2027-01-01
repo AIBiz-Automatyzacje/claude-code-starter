@@ -28,7 +28,7 @@ async function review(osie, { duplikaty = [], werdykt = 'AGREE' } = {}) {
     if (etykieta.startsWith('verify-batch:')) return { werdykty: [0, 1, 2, 3].map((indeks) => ({ indeks, etykieta: werdykt, dowod: '', uzasadnienie: '' })) }
     if (!etykieta.startsWith('scribe:')) return null
     doScribe = JSON.parse(/Findings \(JSON\):\n([\s\S]*?)\n\nPrzebiegi/.exec(prompt)?.[1] ?? '[]')
-    return { fazaNumer: 4, findings: doScribe, liczniki: {}, severityGate: 'CZYSTE', raportSciezka: 'r.md' }
+    return { fazaNumer: 4, zKsiegowania: [], raportSciezka: 'r.md' }
   })
   return { wynik, wywolania, findingi: doScribe }
 }
