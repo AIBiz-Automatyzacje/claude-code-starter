@@ -13,6 +13,7 @@ import { zAktualnymCennikiem } from './cennik.mjs'
 import { MIN_KRYTYCZNYCH_DO_WYNIKU, OCENIACZ, PROG_KODU_SESJI, TYP_POMIARU, anomalie, czyPipeline, efortPerKlasa, findingiPerOs, jakoscBota, kodWPlanowaniu, kontekstPerKlasa, kosztOceniacza, kosztPerEtap, kwantyl, niezawodnosc, pomiaryPominiec, skillePerNazwa, skutecznoscRecenzentow, skilleZOdziedziczonymKontekstem, ucieczkiBota, zatrzymaniaPerSkill } from './raport-sekcje.mjs'
 import { otwarteTrafienia, plikKluczy } from './klucze.mjs'
 import { miaryZmian } from './raport-miary.mjs'
+import { OPIS_WYLACZONEJ, wylaczona } from './wylacznik.mjs'
 import { zbierzWszystko } from './zbieranie.mjs'
 import { LIMIT_CZEKANIA_S } from './zatrzymania.mjs'
 import { PLIK_BLEDOW, PLIK_DANYCH, odczytajRekordy } from './zapis.mjs'
@@ -37,7 +38,9 @@ const DO_WYL = new Date(Date.parse(op.do) + 24 * 3600 * 1000).toISOString().slic
 const ODNIESIENIE_CTX = 'odniesienie 20.09: mechaniczny haiku 89k, orkiestracyjny opus 121k, reviewer 125k, sceptyk 123k, builder 135k'
 const CELE_CTX = 'cele po It. 3a: mechaniczny ~9–10k, orkiestracyjny/sceptyk/naprawiacz opus ~25–26k, naprawiacz haiku ~21k, reviewer ~29k, builder ~38k'
 
-if (!op['bez-skanu']) {
+if (!op['bez-skanu'] && wylaczona()) {
+  process.stderr.write(`${OPIS_WYLACZONEJ} — raport tylko z danych zebranych wczesniej\n`)
+} else if (!op['bez-skanu']) {
   zbierzWszystko({ projekty: op.projekty, plik: op.plik, bledy: op.bledy, terazMs: Date.now(), szybko: false, sesjeWToku: new Set(), pominSesje: new Set() })
 }
 const wszystkie = [...odczytajRekordy(op.plik).ostatnie.values()].map(zAktualnymCennikiem)

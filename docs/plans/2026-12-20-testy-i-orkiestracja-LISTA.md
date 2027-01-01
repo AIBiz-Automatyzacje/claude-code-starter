@@ -128,6 +128,9 @@ brak wyniku kontroli naprawy i kod w nieznanym rozszerzeniu.
 
 PR #53 zamyka odczyt haseł z `.env` drogami innymi niż `cat`: narzędzia `Read`, `Grep` i `Monitor` oraz kod w `node -e`, `python -c` i heredocu.
 
+PR #54 dodaje ostrzeżenie w CI i w raporcie `/dev-pr`, gdy kontrola padła zamiast sprawdzić kod, wyłącznik i opis telemetrii
+oraz sprawdzanie wersji Node i `psql` w doctorze.
+
 ## Co musisz pamiętać jako operator
 
 - Zmiany hooków, ustawień `.claude/` i konfiguracji bramek w projekcie robisz sam albo przez `/sync-template`. Gdy chcesz,

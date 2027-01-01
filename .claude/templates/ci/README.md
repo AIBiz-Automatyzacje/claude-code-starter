@@ -26,7 +26,11 @@ Decyduje skrypt `.claude/scripts/bramki/ci.mjs`, więc poprawki zakresu przychod
   treści repo, a `main` go szuka. Jedna inna linia w kodzie = pełna kontrola.
 - **W każdej wątpliwości biegnie wszystko:** brak zielonego wyniku z ostatnich 90 dni, błąd GitHuba, nieznana historia.
 
-Powód decyzji jest w podsumowaniu przebiegu, np. „Zakres kontroli: dokumenty (sama dokumentacja, żaden test tego nie czyta)”.
+**Kontrola, która padła:** gdy w jobie `bramki domknięcia` przewróci się samo narzędzie (np. knip nie wczytał ustawień), check zostaje
+zielony, bo to nie jest błąd w kodzie PR-a. Podsumowanie przebiegu pokazuje wtedy ostrzeżenie „Kontrola nie zadziałała” z nazwą
+i powodem, a `/dev-pr` przepisuje je do raportu. Do naprawy narzędzia ta kontrola niczego nie sprawdza.
+
+Powód decyzji o zakresie jest w podsumowaniu przebiegu, np. „Zakres kontroli: dokumenty (sama dokumentacja, żaden test tego nie czyta)”.
 
 ## Instalacja (raz na projekt)
 

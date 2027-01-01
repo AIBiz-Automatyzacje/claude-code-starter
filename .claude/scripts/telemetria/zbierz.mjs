@@ -6,6 +6,7 @@
 //   node .claude/scripts/telemetria/zbierz.mjs --skan --szybko   tylko pliki zmienione od ostatniego skanu
 //   node .claude/scripts/telemetria/zbierz.mjs --hook            hook Stop: wejscie hooka na stdin, tryb szybki,
 //                                                                zawsze exit 0 i pusty stdout (bledy → log)
+//   node .claude/scripts/telemetria/zbierz.mjs --wylacz | --wlacz   wylacznik na caly komputer (wylacznik.mjs)
 // Nadpisania sciezek (testy): --projekty <kat> --plik <jsonl> --bledy <log> --znacznik <plik>
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -13,6 +14,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { OPIS_WYLACZONEJ, przelacz, wylaczona } from './wylacznik.mjs'
 import { zbierzWszystko } from './zbieranie.mjs'
 import { PLIK_BLEDOW, PLIK_DANYCH, zapiszBlad } from './zapis.mjs'
 import { KATALOG_PROJEKTOW } from './zrodla.mjs'
@@ -27,6 +29,8 @@ const { values: opcje } = parseArgs({
     skan: { type: 'boolean', default: false },
     szybko: { type: 'boolean', default: false },
     hook: { type: 'boolean', default: false },
+    wylacz: { type: 'boolean', default: false },
+    wlacz: { type: 'boolean', default: false },
     projekty: { type: 'string', default: KATALOG_PROJEKTOW },
     plik: { type: 'string', default: PLIK_DANYCH },
     bledy: { type: 'string', default: PLIK_BLEDOW },
@@ -78,9 +82,22 @@ function glowna() {
   return wynik
 }
 
-if (!opcje.skan && !opcje.hook) {
-  process.stderr.write('Uzycie: zbierz.mjs --skan [--szybko] | --hook\n')
+if ([opcje.skan, opcje.hook, opcje.wylacz, opcje.wlacz].filter(Boolean).length !== 1) {
+  process.stderr.write('Uzycie: zbierz.mjs --skan [--szybko] | --hook | --wylacz | --wlacz\n')
   process.exit(2)
+}
+
+if (opcje.wylacz || opcje.wlacz) {
+  przelacz(opcje.wylacz)
+  process.stdout.write(opcje.wylacz
+    ? `Telemetria wyłączona we wszystkich projektach na tym komputerze. Nie działa też ostrzeżenie doctora o kluczach w transkryptach.\nZebrane dane zostały w ${opcje.plik} — możesz usunąć ten plik.\n`
+    : 'Telemetria włączona we wszystkich projektach na tym komputerze. Następny pełny skan obejmie też pracę z czasu, gdy była wyłączona.\n')
+  process.exit(0)
+}
+
+if (wylaczona()) {
+  if (opcje.skan) process.stdout.write(`${OPIS_WYLACZONEJ} — nic nie skanuje\n`)
+  process.exit(0)
 }
 
 if (opcje.hook) {

@@ -635,7 +635,7 @@ function odczytRyzyka(stdout) {
 }
 
 // Wynik ci-pr.mjs. Nieczytelny wynik to `nieznane`: ani zielone, ani czerwone — o bramce rozstrzyga wtedy odczyt agenta.
-/** @param {unknown} stdout @returns {{ stan: string, padle: any[], wToku: string[], powod?: string }} */
+/** @param {unknown} stdout @returns {{ stan: string, padle: any[], wToku: string[], niesprawdzone?: string[], powod?: string }} */
 function odczytCi(stdout) {
   let ci
   try {
@@ -646,7 +646,9 @@ function odczytCi(stdout) {
   if (!ci || !['zielone', 'czerwone', 'w-toku', 'brak'].includes(ci.stan)) {
     return { stan: 'nieznane', padle: [], wToku: [], powod: String((ci && ci.powod) || stdout || 'brak wyniku ci-pr.mjs').slice(0, 200) }
   }
-  return { stan: ci.stan, padle: Array.isArray(ci.padle) ? ci.padle : [], wToku: Array.isArray(ci.wToku) ? ci.wToku : [] }
+  // Kontrole, ktore padly w zielonym checku: nie zatrzymuja merge'a, ale operator ma o nich przeczytac w raporcie.
+  const niesprawdzone = Array.isArray(ci.niesprawdzone) && ci.niesprawdzone.length ? { niesprawdzone: ci.niesprawdzone } : {}
+  return { stan: ci.stan, padle: Array.isArray(ci.padle) ? ci.padle : [], wToku: Array.isArray(ci.wToku) ? ci.wToku : [], ...niesprawdzone }
 }
 
 const nazwyPadlych = (ci) => ci.padle.map((p) => p.nazwa).join(', ')

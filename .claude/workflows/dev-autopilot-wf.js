@@ -906,7 +906,7 @@ ${BLOK_DLUGIE_KOMENDY}
    ZAKAZ \`supabase db query -f\` jako fallbacku: CLI wysyla plik jako JEDNO prepared statement, wiec
    seed z \`begin; do $$ ... $$; commit;\` pada na "cannot insert multiple commands into a prepared
    statement" (42601) — to narzedzie do jednozdaniowych sprawdzen, nie do seedow. Brak psql ->
-   status "niepowodzenie" z instrukcja instalacji w detal (brew install libpq / apt install postgresql-client / Windows: scoop install postgresql).
+   status "niepowodzenie" z instrukcja instalacji w detal (brew install libpq && brew link --force libpq / apt install postgresql-client / Windows: scoop install postgresql).
    Bledy duplikatow przy nieidempotentnym seedzie odnotuj, nie failuj.
 4. KONTO TESTOWE: sprawdz czy user E2E_TEST_EMAIL istnieje (GET /auth/v1/admin/users przez
    service_role). Brak -> utworz (POST /auth/v1/admin/users, email_confirm:true, haslo E2E_TEST_PASSWORD).

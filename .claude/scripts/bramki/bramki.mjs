@@ -42,6 +42,7 @@ import { bramkaStacku } from './stack.mjs'
 import { KATALOG_ROBOCZY, posprzatajPoStrykerze, strykerJednostki, strykerWKolejce } from './stryker.mjs'
 import { bramkaTestyUsuniete } from './testy-usuniete.mjs'
 import { bramkaTsc } from './tsc.mjs'
+import { TYTUL_OSTRZEZENIA_CI } from './uruchom.mjs'
 import { bramkaVitestTypecheck } from './vitest-typecheck.mjs'
 
 const KOD_PORAZKI = 1
@@ -130,6 +131,19 @@ async function bramkiKatalogu(projekt, baza, zmiany, korzen, faza, { bezStrykera
   return wyniki
 }
 
+/**
+ * Kontrola, ktora padla (`blad`), nie daje porazki, wiec w CI check jest zielony, choc nikt nic nie sprawdzil. Ostrzezenie idzie na
+ * stderr, bo ci.yml zapisuje stdout do pliku, a GitHub czyta polecenia z obu strumieni: dziala tez w projektach ze starsza kopia ci.yml.
+ * Po tytule poznaje je ci-pr.mjs (raport /dev-pr).
+ * @param {Record<string, WynikBramki>} wyniki
+ */
+function ostrzezWCi(wyniki) {
+  const tresc = (/** @type {string} */ t) => t.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
+  for (const [nazwa, w] of Object.entries(wyniki)) {
+    if (w.status === 'blad') process.stderr.write(`::warning title=${TYTUL_OSTRZEZENIA_CI}::${tresc(`${nazwa}: ${w.powod ?? 'bez powodu'}`)}\n`)
+  }
+}
+
 /** @param {string} komunikat @returns {never} */
 function zleArgumenty(komunikat) {
   process.stderr.write(`bramki: ${komunikat}\nUzycie: bramki.mjs --baza <commit> [--faza N] [--bez-strykera] [--popraw-format] [--stryker-pliki <a,b>] [--projekt <katalog>] | --dopisz-sume | --scal-sume | --posprzataj [--projekt <katalog>]\n`)
@@ -204,5 +218,6 @@ if (a.dopiszSume) {
     zleArgumenty(e.message)
   }
   process.stdout.write(`${JSON.stringify(wyniki, null, 1)}\n`)
+  if (process.env.GITHUB_ACTIONS === 'true') ostrzezWCi(wyniki)
   if (Object.values(wyniki).some((w) => w.status === 'porazka')) process.exitCode = KOD_PORAZKI
 }

@@ -139,7 +139,7 @@ autopilota, **UWAGA** nie blokuje.
 | supabase CLI | jest katalog `supabase/` | `brew install supabase/tap/supabase` | `scoop install supabase` (najpierw `scoop bucket add` jak wyżej) |
 | agent-browser (globalnie) | plan ma scenariusze `[E2E]` | `npm install -g agent-browser && agent-browser install` | te same komendy w Git Bash |
 | jq | hook projektu go woła | `brew install jq` | `winget install --id jqlang.jq -e` |
-| psql | testy E2E z seedami bazy | `brew install libpq` | `scoop install postgresql` |
+| psql | scenariusze `[E2E]` i baza e2e; BRAK, gdy są już seedy | `brew install libpq && brew link --force libpq` | `scoop install postgresql` |
 | Dynamic Workflows | zawsze | włącza szablon (`enableWorkflows` w `.claude/settings.json`) | tak samo |
 | CodeRabbit (aplikacja GitHub) | opcjonalnie: bot recenzji PR dla `/dev-pr` | `/coderabbit-setup`; bez bota `/dev-pr --bez-bota` (wybór zapisuje się w `.claude/projekt.json`) | tak samo |
 
@@ -218,6 +218,25 @@ projekcie ESLint wprowadzaj osobnym zadaniem sprzątającym.
   nie używa. Osobny agent sprawdza, czy test nie osłabł; poprawka bez potwierdzenia jest cofana. Błąd w kodzie aplikacji trafia do „Decyzji przed PR”.
   Gdy ten sam plik zrobi tak w dwóch różnych runach, podsumowanie zadania i następne kroki podają go do naprawy przyczyny.
   Lista z całej historii projektu: `node .claude/scripts/telemetria/niestabilne.mjs`.
+
+## Telemetria: co zbiera i jak ją wyłączyć
+
+Po każdej odpowiedzi Claude'a hook czyta zapisy sesji Claude Code z `~/.claude/projects/`, czyli ze **wszystkich projektów na tym
+komputerze**, także tych bez szablonu. Dzięki temu raport porównuje koszt, czas i jakość pracy między projektami.
+
+- **Co zapisuje:** nazwy projektów, zadań i plików, modele, liczbę tokenów, koszt, czas, wyniki kontroli i powód zatrzymania. Treści
+  rozmów ani kodu nie kopiuje. Szuka też wzorców kluczy w zapisach autopilota i zapisuje miejsce, bez wartości klucza.
+- **Gdzie:** `~/.claude/telemetry/` na Twoim dysku. Skrypty telemetrii niczego nie wysyłają.
+
+Wyłączenie działa od razu we wszystkich projektach na komputerze (projekt ze starszym szablonem najpierw potrzebuje `/sync-template`):
+
+```bash
+node .claude/scripts/telemetria/zbierz.mjs --wylacz
+```
+
+Tracisz wtedy raport kosztów, wykrywanie testów niestabilnych w kolejnych zadaniach i ostrzeżenie doctora o kluczu w zapisach sesji.
+Zebrane wcześniej dane są w `~/.claude/telemetry/pipeline.jsonl`; możesz usunąć ten plik. Z powrotem włącza `--wlacz`, a następny
+pełny skan obejmie też pracę z czasu, gdy telemetria była wyłączona.
 
 ## Testy E2E (opcjonalne)
 
