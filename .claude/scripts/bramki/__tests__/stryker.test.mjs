@@ -295,17 +295,28 @@ test('zBlokada: blokada po zabitym procesie jest przejmowana od razu, a zywego p
 test('zBlokada: kilka procesow przejmuje naraz porzucona blokade; zaden nie pada i nigdy nie pracuja dwa', async () => {
   const { repo } = projekt()
   const blokada = katalogBlokady(repo)
+  const martwy = String(numerMartwegoProcesu())
+  // Kazda praca zostawia blokade martwego procesu, wiec nastepna zawsze zaczyna sie od przejecia.
   const kod = `
-    import { rmdirSync, mkdirSync } from 'node:fs'
+    import { rmdirSync, mkdirSync, writeFileSync } from 'node:fs'
     import { zBlokada } from ${JSON.stringify(new URL('../stryker.mjs', import.meta.url).href)}
-    for (let i = 0; i < 20; i++) zBlokada(process.argv[1], () => { mkdirSync(process.argv[1] + '/sam'); rmdirSync(process.argv[1] + '/sam') }, { czekajSekund: 0 })`
+    const [, repo, blokada, martwy] = process.argv
+    let prac = 0
+    for (let i = 0; i < 150; i++) zBlokada(repo, () => {
+      mkdirSync(repo + '/sam')
+      rmdirSync(repo + '/sam')
+      writeFileSync(blokada + '/pid', martwy)
+      prac++
+    }, { czekajSekund: 0 })
+    console.log(prac)`
   try {
     mkdirSync(blokada)
-    writeFileSync(join(blokada, 'pid'), String(numerMartwegoProcesu()))
-    const bledy = await Promise.all(Array.from({ length: 6 }, () => new Promise((gotowe) => {
-      execFile(process.execPath, ['--input-type=module', '-e', kod, repo], (_, __, stderr) => gotowe(stderr))
+    writeFileSync(join(blokada, 'pid'), martwy)
+    const wyniki = await Promise.all(Array.from({ length: 6 }, () => new Promise((gotowe) => {
+      execFile(process.execPath, ['--input-type=module', '-e', kod, repo, blokada, martwy], (_, stdout, stderr) => gotowe({ prac: Number(stdout), stderr }))
     })))
-    assert.deepEqual(bledy, Array(6).fill(''))
+    assert.deepEqual(wyniki.map((w) => w.stderr), Array(6).fill(''))
+    assert.ok(wyniki.reduce((n, w) => n + w.prac, 0) > 6, JSON.stringify(wyniki))
   } finally {
     rmSync(blokada, { recursive: true, force: true })
     usun(repo)
