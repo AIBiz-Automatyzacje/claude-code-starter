@@ -38,7 +38,7 @@ jobs:
       - name: Testy skryptów
         if: always()
         run: >-
-          node --test
+          node --test --test-timeout=600000
           '.claude/scripts/system/__tests__/*.test.mjs'
           '.claude/scripts/doctor/__tests__/doctor.test.mjs'
           '.claude/scripts/bramki/__tests__/*.test.mjs'

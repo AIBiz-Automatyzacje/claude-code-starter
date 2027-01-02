@@ -16,7 +16,10 @@ import { dataLokalna, skrotSha1, zapiszDecyzje } from '../zapis-linii.mjs'
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'makieta.mjs')
 const SMOKE = 'docs/operator/2026-12-18-sklep-smoke.md'
 const PLAN = 'docs/plans/2026-12-01-001-feat-sklep-plan.md'
-const DZIS = dataLokalna(new Date())
+// Stały zegar dla testu i dla procesu CLI: data brana z systemu rozjeżdżała się z adnotacją, gdy przebieg trafił na północ.
+const TERAZ = new Date(2026, 11, 18, 12)
+const DZIS = dataLokalna(TERAZ)
+const ZEGAR = `data:text/javascript,${encodeURIComponent(`const D = Date; globalThis.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(${TERAZ.getTime()}) } }`)}`
 
 /** @typedef {{ status: number | null, stderr: string, json: any }} Wynik */
 /**
@@ -48,7 +51,7 @@ async function zProjektem(ile, cialo) {
   const punkt = (/** @type {number} */ i) => punktyWizualne(tekst(), skrotSha1)[i]
   /** @type {Kontekst['cli']} */
   const cli = (a, wejscie) => {
-    const w = spawnSync(process.execPath, [CLI, a[0], '--smoke', SMOKE, ...a.slice(1), '--projekt', projekt], {
+    const w = spawnSync(process.execPath, ['--import', ZEGAR, CLI, a[0], '--smoke', SMOKE, ...a.slice(1), '--projekt', projekt], {
       encoding: 'utf8', env: { ...process.env, TMPDIR: projekt }, input: typeof wejscie === 'string' ? wejscie : JSON.stringify(wejscie ?? []),
     })
     return { status: w.status, stderr: w.stderr, json: w.stdout ? JSON.parse(w.stdout) : null }
@@ -56,7 +59,7 @@ async function zProjektem(ile, cialo) {
   /** @type {Kontekst['operator']} */
   const operator = async (i, decyzja, dane = {}) => {
     const p = punkt(i)
-    assert.equal((await zapiszDecyzje({ plik, katalogStanu: join(projekt, 'stan'), punkt: p.id, linia: p.tekst, decyzja, ...dane })).wynik, 'zapisano')
+    assert.equal((await zapiszDecyzje({ plik, katalogStanu: join(projekt, 'stan'), punkt: p.id, linia: p.tekst, decyzja, teraz: TERAZ, ...dane })).wynik, 'zapisano')
   }
   try {
     await cialo({ plik, cli, punkt, tekst, operator, id: punktyWizualne(tekst(), skrotSha1).map((p) => p.id) })

@@ -1,6 +1,7 @@
 // Serwer narzedzia makiet (P24 IU-5) na prawdziwym node:http: punkty fixture'u etapu 4 w katalogu tymczasowym, decyzje z tokenem
 // i bez, konflikt 409, zgloszenie do kolejki, SSE `punkty` i `przeladuj`, statyka bez wyjscia poza katalog, proxy poza prefiksem.
 
+import { pbkdf2 } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -20,6 +21,7 @@ const ZADANIE = 'etap-4-dodawanie-i-moderacja'
 const SMOKE = `docs/operator/2026-10-18-${ZADANIE}-smoke.md`
 const PLAN = 'docs/plans/2026-10-17-001-feat-etap-4-plan.md'
 const TOKEN = 'a'.repeat(32)
+const LIMIT_ZDARZENIA_MS = 15_000
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
 
 /** @typedef {{ port: number, projekt: string, stan: string, plik: string, cel: string[], przeladuj: () => void }} Kontekst */
@@ -105,18 +107,19 @@ const punktLinii = (plik, nr) => {
 }
 
 /**
- * Odbiera zdarzenia SSE do pierwszego o nazwie `nazwa`.
+ * Odbiera zdarzenia SSE do pierwszego o nazwie `nazwa`; po LIMIT_ZDARZENIA_MS porażka z nazwą zdarzenia zamiast wiszącego przebiegu.
  * @param {number} port @param {string} nazwa @param {() => void} poPolaczeniu
  * @returns {Promise<string>}
  */
 function czekajNaZdarzenie(port, nazwa, poPolaczeniu) {
   return new Promise((ok, nie) => {
+    const limit = setTimeout(() => { nie(new Error(`brak zdarzenia „${nazwa}” w ${LIMIT_ZDARZENIA_MS} ms`)); r.destroy() }, LIMIT_ZDARZENIA_MS)
     const r = request({ host: '127.0.0.1', port, path: `/__makieta/api/zdarzenia?t=${TOKEN}` }, (odp) => {
       let bufor = ''
       odp.on('data', (c) => {
         bufor += c.toString()
         if (bufor.includes(': start')) { bufor = bufor.replace(': start\n\n', ''); poPolaczeniu() }
-        if (bufor.includes(`event: ${nazwa}\n`)) { r.destroy(); ok(nazwa) }
+        if (bufor.includes(`event: ${nazwa}\n`)) { clearTimeout(limit); r.destroy(); ok(nazwa) }
       })
     })
     r.on('error', (b) => (b.message.includes('socket hang up') ? undefined : nie(b)))
@@ -193,6 +196,15 @@ test('zmiana pliku smoke\'u wysyła SSE punkty; POST api/przeladuj z tokenem wys
   await czekajNaZdarzenie(port, 'przeladuj', () => void zapytaj(port, { method: 'POST', path: '/__makieta/api/przeladuj', headers: zTokenem }))
   assert.equal((await zapytaj(port, { method: 'POST', path: '/__makieta/api/przeladuj' })).status, 403)
 }))
+
+test('zapis smoke\'u tuż po starcie serwera też wysyła SSE punkty, gdy odczyty w tle czekają w kolejce', async () => {
+  // Zajęta pula wątków Node: odczyt w tle zlecony przy starcie serwera ruszyłby dopiero po zapisie niżej (tak zawisł przebieg na macOS).
+  const zajete = Promise.all(Array.from({ length: 8 }, () => new Promise((ok) => pbkdf2('a', 'b', 1_000_000, 64, 'sha512', ok))))
+  await zSerwerem(async ({ port, plik }) => {
+    await czekajNaZdarzenie(port, 'punkty', () => writeFileSync(plik, `${readFileSync(plik, 'utf8')}\n- [ ] dopisane przez sesję\n`))
+  })
+  await zajete
+})
 
 test('statyka: strona i styl z katalogu strony; ../ i PNG spoza listy ekranów = 404; PNG z listy = bajty', () => zSerwerem(async ({ port, cel }) => {
   const strona = await zapytaj(port)

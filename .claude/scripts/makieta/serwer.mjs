@@ -14,7 +14,7 @@
 // tokenu z linku startowego (`x-makieta-token`, SSE — w query), POST z obcym `Origin` = 403. Odpowiedzi API: { data, error }.
 
 import { timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, extname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -165,6 +165,17 @@ function cialoDecyzji(c) {
   return { punkt, linia, decyzja, notatka, urzadzenie, szerokosc, ekran, zrzut }
 }
 
+/** @param {string} plik @returns {string} odcisk do wykrycia zmiany; plik nieczytelny (usuniety, zablokowany przez edytor) to tez stan */
+function odciskPliku(plik) {
+  try {
+    const s = statSync(plik)
+    return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`
+  } catch {
+    // Odczyt biegnie w setInterval: wyjatek zatrzymalby serwer w trakcie przegladu.
+    return 'brak'
+  }
+}
+
 /**
  * @param {OpcjeSerwera} o
  * @returns {{ serwer: import('node:http').Server, przeladuj: () => void, zamknij: () => Promise<void> }}
@@ -188,8 +199,16 @@ export function utworzSerwer({ projekt, smoke, aplikacja, token, katalogStanu, k
   const rozeslij = (zdarzenie) => {
     for (const res of sluchacze) if (!res.writableEnded) res.write(`event: ${zdarzenie}\ndata: {}\n\n`)
   }
-  const naZmiane = () => rozeslij('punkty')
-  watchFile(plikSmoke, { interval: ODSTEP_OBSERWACJI_MS }, naZmiane)
+  // Punkt odniesienia czytany synchronicznie, zanim serwer przyjmie zadanie. `watchFile` bierze go z pierwszego odczytu w tle:
+  // zapis, ktory zdazyl przed nim, uznawal za stan wyjsciowy i nie zglaszal go nigdy.
+  let ostatniOdcisk = odciskPliku(plikSmoke)
+  const obserwacja = setInterval(() => {
+    const odcisk = odciskPliku(plikSmoke)
+    if (odcisk === ostatniOdcisk) return
+    ostatniOdcisk = odcisk
+    rozeslij('punkty')
+  }, ODSTEP_OBSERWACJI_MS)
+  obserwacja.unref()
   const puls = setInterval(() => { for (const res of sluchacze) if (!res.writableEnded) res.write(': puls\n\n') }, ODSTEP_PULSU_MS)
   puls.unref()
 
@@ -363,7 +382,7 @@ export function utworzSerwer({ projekt, smoke, aplikacja, token, katalogStanu, k
     serwer,
     przeladuj: () => rozeslij('przeladuj'),
     zamknij: () => new Promise((ok) => {
-      unwatchFile(plikSmoke, naZmiane)
+      clearInterval(obserwacja)
       clearInterval(puls)
       const otwarte = [...sluchacze]
       sluchacze.clear()
